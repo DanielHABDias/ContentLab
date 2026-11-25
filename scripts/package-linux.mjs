@@ -30,7 +30,7 @@ step('Compilando a interface');
 execFileSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit' });
 
 step('Copiando aplicativo');
-const skipTests = source => !/\.test\.(js|jsx)$/.test(source) && !source.includes(`${path.sep}test${path.sep}`) && !source.includes(`${path.sep}e2e${path.sep}`);
+const skipTests = source => !source.includes(`${path.sep}__pycache__`) && !source.endsWith('.pyc') && !/\.test\.(js|jsx)$/.test(source) && !source.includes(`${path.sep}test${path.sep}`) && !source.includes(`${path.sep}e2e${path.sep}`);
 await cp(path.join(root, 'dist'), path.join(staging, 'app', 'dist'), { recursive: true });
 await cp(path.join(root, 'src'), path.join(staging, 'app', 'src'), { recursive: true, filter: skipTests });
 await cp(path.join(root, 'tools'), path.join(staging, 'app', 'tools'), { recursive: true, filter: source => !source.includes('__pycache__') });

@@ -19,6 +19,7 @@
     "mcp": "node src/adapters/mcp-server.js",
     "doctor": "node scripts/bootstrap.mjs --check",
     "prepare:local": "node scripts/bootstrap.mjs --prepare",
+    "qa:face-swap": "node scripts/qa-face-swap.mjs",
     "qa:e2e": "node scripts/qa-e2e.mjs",
     "package:linux": "node scripts/package-linux.mjs",
     "app": "node scripts/start.mjs",

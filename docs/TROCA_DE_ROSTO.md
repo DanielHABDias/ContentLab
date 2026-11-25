@@ -1,93 +1,95 @@
-# Troca de rosto — motor próprio do Content Lab
+# Troca de rosto — motor neural local de pesquisa
 
-A aba usa um motor Python original do Content Lab: detecção YuNet, seleção de identidade SFace, alinhamento em cinco landmarks, ajuste de cor e composição fotográfica com bordas suaves. **Não instala, importa ou executa FaceFusion.** Não usa HyperSwap, ArcFace, seus checkpoints ou código. FaceFusion 3.9.2 foi consultado somente como referência de parâmetros e comportamento.
+O Content Lab executa código próprio em Python/ONNX Runtime com **HyperSwap 1a 256 + ArcFace w600k_r50**, detecção YOLO Face e refinamento de landmarks. Não importa, chama, instala ou empacota o aplicativo FaceFusion. O compositor fotográfico anterior foi retirado do caminho de produção e permanece somente em fixtures de comparação, excluídas do pacote.
 
-Este motor transfere pixels da foto, não sintetiza um rosto neural. Expressões, cabelo, perfil, iluminação e oclusões limitam o resultado. Não foi medida equivalência visual com FaceFusion; os valores equivalentes de configuração não demonstram paridade de imagem. Use foto frontal nítida e vídeo com uma pessoa visível no primeiro quadro.
+Este perfil é destinado a **pesquisa não comercial**, conforme a finalidade declarada pelo usuário, que também relata autorização verbal para aproveitar os arquivos locais. Isso registra o escopo desta instalação, não constitui concessão geral de uso ou redistribuição para outros usuários. Os pesos permanecem locais e fora do Git. Não há download automático nem checkbox de confirmação. O aviso curto de uso de mídias e rostos próprios/autorizados permanece na aba.
 
-## Uso e prévias
+## Usar nesta instalação
 
-1. Prepare o runtime e os dois modelos descritos abaixo. A aba mostra os caminhos padrão e permite escolher outro Python e outra pasta de modelos em **Configurar motor**.
-2. Escolha foto e vídeo pelos diálogos nativos. A foto e um player do vídeo aparecem na aba; o navegador pode não decodificar todos os codecs aceitos pelo FFmpeg. Cancelar o diálogo preserva a escolha anterior.
-3. Escolha a pasta (Downloads do sistema por padrão, respeitando `XDG_DOWNLOAD_DIR`) e opcionalmente um nome `.mp4`. Arquivos existentes são preservados.
-4. Envie à fila. Não há checkbox nem campo obrigatório de confirmação na API; permanece o aviso curto de uso de mídias e rostos próprios ou autorizados.
-5. Acompanhe preparação, composição, codificação e verificação. Ao concluir, o MP4 é reproduzível na própria aba, com controles e seek. “Mostrar arquivo” abre sua pasta.
+O ambiente independente já foi preparado offline em `.tools/venvs/face-swap/bin/python`, usando wheels existentes em cache. Os modelos fornecidos pelo usuário foram copiados do checkout local autorizado para `.tools/models/face-swap-neural/`, com comparação SHA-256 antes/depois de cada cópia. O manifesto local registra origem, versão, hashes e escopo informado; nenhum peso foi versionado. Os caminhos padrão acompanham a raiz de ferramentas configurada no app.
 
-Os jobs `face.swap` são independentes dos projetos, identificados na mesma fila FIFO de render/transcrição/voz. Cancelamento encerra o grupo de processos e o namespace PID, com SIGKILL após 2 s se necessário. Falha/cancelamento não publica resultado parcial. A saída é publicada com hard link atômico que recusa EEXIST, inclusive numa corrida. Filesystems sem hard links falham preservando o destino. Limpar histórico preserva os arquivos, mas remove a autorização de streaming daquele job pelo app. Uma queda abrupta pode deixar `.contentlab-face-*` na pasta de destino: confira a fila antes de limpar manualmente. Jobs interrompidos não são repetidos automaticamente.
+Abra **Troca de rosto**, selecione uma foto frontal nítida e o vídeo pelos diálogos nativos, confira as prévias e envie à fila. O maior rosto do primeiro quadro é a referência de identidade. O resultado aparece como player MP4, com controles e seek. Downloads do sistema é a pasta inicial (incluindo `XDG_DOWNLOAD_DIR`); pode ser alterada e persistida. Arquivos existentes nunca são sobrescritos. Sem nome informado, é gerado um nome único.
 
-## Runtime independente e instalação explícita
+Em **Configurar motor**, é possível escolher outro Python e outra pasta de modelos. Configurações do adaptador FaceFusion e da antiga pasta YuNet/SFace são migradas para o novo perfil; Python e pasta de saída escolhidos são preservados. Uma nova pasta de modelos escolhida explicitamente é respeitada e validada. Não há fallback silencioso para composição fotográfica.
 
-Requisitos testados: Linux, Python 3.12, NumPy 2.5.5, opencv-python-headless 5.1.0.95, FFmpeg/FFprobe com H.264/AAC, ffconcat e bitstream filter `setts`, e `/usr/bin/bwrap` com namespaces de usuário/rede/PID habilitados. Os pacotes estão fixados em `src/face-swap/requirements.txt`. O padrão segue os runtimes Python do Content Lab: `<tools>/venvs/face-swap/bin/python`; modelos ficam separados em `<tools>/models/face-swap/`. A raiz `<tools>` acompanha a configuração de armazenamento do app.
+## Runtime e isolamento
 
-Preparação manual de desenvolvimento, a partir de wheels previamente obtidos e verificados:
+Requisitos verificados: Linux, Python 3.12, NumPy 2.5.5, opencv-python-headless 5.1.0.95, onnxruntime 1.32.0, FFmpeg/FFprobe com H.264/AAC e `setts`, e `/usr/bin/bwrap` com namespaces de usuário/rede/PID permitidos. Versões estão em `src/face-swap/requirements.txt`. A inspeção estática verifica executável, modelos, hashes e bubblewrap; imports e sessões são confirmados ao processar.
+
+Para outro ambiente, preparação explícita a partir de wheels previamente obtidos e verificados:
 
 ```bash
 python3 -m venv .tools/venvs/face-swap
 .tools/venvs/face-swap/bin/python -m pip install --no-index --find-links /caminho/para/wheels -r src/face-swap/requirements.txt
 ```
 
-O app não executa pip, baixa pesos ou abre servidores de terceiros. Escolher um Python permite usar um ambiente já preparado. Na inspeção, verifica executável, modelos, hashes e bubblewrap sem iniciar Python; as dependências de importação são confirmadas na execução. O runtime precisa ter NumPy/OpenCV, não FaceFusion. Outros sistemas operacionais exigem uma implementação equivalente de isolamento antes de habilitar execução.
+O processo usa `python -I`, ignorando PYTHONPATH/user site. `onnxruntime.disable_telemetry_events()` é chamado antes de descobrir providers ou criar sessões. Sockets Python são bloqueados; o namespace de rede também bloqueia conexões de dependências nativas e subprocessos. Nenhum servidor de terceiros é iniciado. Sem isolamento, o job falha; não há execução alternativa com rede. O filesystem não é totalmente isolado: bibliotecas, GPU e arquivos selecionados precisam estar acessíveis. Use runtimes e pesos confiáveis.
 
-O processo roda dentro de namespace de rede e PID do bubblewrap, com `python -I` (ignorando PYTHONPATH/user site). O motor não importa ONNX Runtime nem bibliotecas de telemetria, não possui download/HTTP e bloqueia sockets Python. A rede também fica inacessível a dependências nativas e subprocessos. Se o isolamento falhar, não existe fallback com rede. Não se trata de sandbox completo do filesystem: bibliotecas, GPU e os arquivos selecionados precisam estar acessíveis; use runtime/modelos confiáveis.
+O pacote ONNX Runtime instalado neste desktop usa **CPU**, validada por inferência real. Se outro runtime preparado disponibilizar CUDA, o motor tenta CUDA com CPU disponível; em falha, descarta as sessões, recria em CPU e repete a operação uma vez. O fallback é testado com runtime simulado; CUDA real não foi validada. Threads são limitadas ao menor valor entre 8 e CPUs lógicas. Não há suporte anunciado a ROCm/DirectML/TensorRT nesta implementação nem promessa universal de velocidade/memória.
 
-Na validação desta mudança, o runtime foi preparado **offline**, com wheels já existentes no cache local, em `.tools/venvs/face-swap`. Não foi executada a instalação do FaceFusion nem repetida a abertura anteriormente bloqueada.
+## Modelos obrigatórios e procedência
 
-## Modelos, procedência e termos verificados
+Oito modelos são usados no perfil ativo. A presença e SHA-256 de todos são verificados antes de executar; pesos ausentes, trocados ou ponteiros LFS são recusados. Os arquivos `.hash` da origem foram preservados no cache, mas o contrato do Content Lab fixa SHA-256 próprio em `src/face-swap/models.js`.
 
-Os únicos pesos aceitos são os dois objetos do OpenCV Zoo abaixo. O app verifica SHA-256 e recusa outro conteúdo, incluindo um ponteiro Git LFS no lugar do binário. Não há pesos no repositório nem download automático. Obtenha os binários e os respectivos termos separadamente pelos fornecedores, mantenha LICENSE/NOTICE aplicáveis junto à instalação e coloque-os na pasta de modelos escolhida.
-
-| Arquivo | Função | Licença declarada upstream | SHA-256 |
-| --- | --- | --- | --- |
-| `face_detection_yunet_2023mar.onnx` | Detecção e cinco landmarks | MIT | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` |
-| `face_recognition_sface_2021dec.onnx` | Embedding de referência | Apache-2.0 | `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79` |
-
-Fontes verificadas em 2026-11-25: [YuNet: modelo e termos](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), [licença MIT](https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE), [identidade LFS YuNet](https://raw.githubusercontent.com/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx); [SFace: modelo](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface), [licença Apache-2.0](https://github.com/opencv/opencv_zoo/blob/main/models/face_recognition_sface/LICENSE), [identidade LFS SFace](https://raw.githubusercontent.com/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx). Esses termos permitem usos comerciais nas condições das respectivas licenças; não substituem direitos sobre pessoas e mídias. Nenhum peso foi redistribuído.
-
-FaceFusion declara OpenRAIL-AS no `LICENSE.md` local (apenas a declaração, sem termos completos). Seu HyperSwap declara ResearchRAIL; o reconhecimento ArcFace do checkout declara Non-Commercial. Não foram escolhidos para este motor. NumPy/OpenCV são dependências externas; preserve seus avisos ao distribuir o runtime. Esta mudança não copia código, modelos, imagens nem assets do FaceFusion.
-
-## Defaults reais da referência e correspondência
-
-Fonte: checkout local FaceFusion **3.9.2**, lido sem executar: `facefusion.ini`, `facefusion/config.py`, `facefusion/program.py`, `facefusion/choices.py`, `facefusion/types.py`, `facefusion/face_selector.py`, `facefusion/ffmpeg.py`, `facefusion/ffmpeg_builder.py`, `facefusion/processors/modules/face_swapper/{core,choices}.py`. O ini encontrado tem valores em branco: `get_*_value` aplica os fallbacks do código. Encoders/providers dependem do runtime disponível; isso não pode ser fixado universalmente a partir do ini.
-
-| Parâmetro | Default efetivo da referência sem overrides | Motor Content Lab |
+| Arquivo | Declaração de licença/inventário | SHA-256 |
 | --- | --- | --- |
-| Processor | `face_swapper` | Composição fotográfica original; sem rede de síntese |
-| Swapper / pixel boost / weight | `hyperswap_1a_256`, primeiro tamanho `256x256`, `0.5` | Alinhamento 256 px; sem HyperSwap ou interpolação de embeddings (weight não equivalente) |
-| Detector | `yolo_face`, último tamanho permitido `640x640`, score `0.5`, ângulo `0`, margem zero | YuNet em canvas 640×640 com letterbox, score 0.5; modelo/NMS distintos |
-| Landmarker | `2dfan4`, score `0.5` | Cinco landmarks do detector, sem refinamento 68 pontos |
-| Seleção | `reference`, `large-small`; posição 0, quadro 0; distância `0.3`; filtros de idade/gênero/raça vazios | Maior rosto da foto e do quadro 0; SFace para comparar faces por meia distância cosseno `<0.3`; embeddings/calibração diferentes e sem referências adicionais geradas pelo swapper |
-| Máscara | `box`, blur `0.3`, padding `0 0 0 0` | Box suavizado, sem padding; blur 0.3, cálculo e alinhamento próprios. Não usa parser/occluder |
-| Vídeo | Qualidade `80`, preset `veryfast`, escala `1.0`; FPS sem override | H.264 `libx264`, CRF 10 (equivalente à conversão de qualidade 80), `veryfast`, escala 1; preserva PTS e duração de cada frame, inclusive VFR |
-| Encoder default | Primeiro disponível na ordem dos tipos; normalmente `libx264`. A consulta **somente ao FFmpeg local**, sem FaceFusion, confirmou libx264 | libx264; sem B frames para manter controle explícito da duração do último pacote, diferença de compressão |
-| Áudio | Primeiro encoder disponível; ordem começa em `flac`, depois `aac`; qualidade 80 e volume 100. FFmpeg local tem FLAC e AAC, portanto o seletor da referência privilegia FLAC antes de adaptações do container | Copia pacotes AAC sem recodificar; outros codecs viram AAC q=1.6 (equivalente ao parâmetro de qualidade 80), volume inalterado. Divergência para compatibilidade MP4/browser |
-| Threads/device | `8`, device `0`, primeiro execution provider disponível; disponibilidade depende de ONNX Runtime/hardware | Até 8 threads limitadas às CPUs lógicas. OpenCV DNN CUDA se build/driver suportarem, senão CPU; falha em detecção/embedding CUDA recria sessões CPU e repete a operação. Sem ROCm/DirectML/TensorRT |
-| Workflow/memória | `auto`, `memory`, `strict`; distribuição de 2 frames; temporário PNG/BGR24 | Frame a frame, BGR24; PNGs temporários para preservar timestamps VFR. Maior uso de disco; não replica o scheduler de GPU do FaceFusion |
-| Classificação e análise de conteúdo | Módulos próprios do FaceFusion | Não são incorporados. Permanecem aviso de uso autorizado, modelos verificados, arquivos escolhidos explicitamente, isolamento e proteção de saída; não há classificador semântico de conteúdo neste motor |
+| `hyperswap_1a_256.onnx` | ResearchRAIL (declared); local non-commercial research profile | `c0e98a8a03a238f461ed3d2570e426b49f46745ee400854a60dceeb70c246add` |
+| `arcface_w600k_r50.onnx` | Non-Commercial research | `f1f79dc3b0b79a69f94799af1fffebff09fbd78fd96a275fd8f0cbbea23270d1` |
+| `yoloface_8n.onnx` | GPL-3.0 (declared) | `821cdbb1e65fbbabdde7dd0933f754797a343e56fd962729c61ffcefcd135929` |
+| `2dfan4.onnx` | MIT (declared) | `678c6fa539d52335a31c980feefdf4a6e02d781d83dce00af8a894f114557285` |
+| `fan_68_5.onnx` | OpenRAIL-M (declared) | `ea05f7d9d014ae1d9cdc6e9c72643d8f00d198b5db3fdd384148ddff499a613e` |
+| `nsfw_1.onnx` | Apache-2.0 (declared) | `3debfd72763bc931dd308f57d1e9299ae13bb309d14ddbdc17ce8f1fd42f96af` |
+| `nsfw_2.onnx` | Apache-2.0 (declared) | `5aae1806ce44e3c27fab0a7d44eed581dd25ca71a4387ff809a191c98239c1be` |
+| `nsfw_3.onnx` | MIT (declared) | `778139fb930240ac39812a1480295bfc5dc2cec8a8e46ee6b453481d600c0fa2` |
 
-O primeiro commit tinha escolhido `one`, até 4 threads e libx264 explicitamente. Era um perfil do adaptador, **não uma reprodução dos defaults**. Agora foi removido. Configurações legadas `installation` são ignoradas; a UI/API não solicitam um checkout do FaceFusion.
+Fontes dos artefatos e declarações: [FaceFusion models 3.3.0](https://huggingface.co/facefusion/models-3.3.0/tree/main), [models 3.0.0](https://huggingface.co/facefusion/models-3.0.0/tree/main), [HyperSwap](https://github.com/facefusion/facefusion-labs/tree/master/hyperswap), [política InsightFace](https://github.com/deepinsight/insightface#license). Os hashes locais de HyperSwap e ArcFace coincidem com os SHA-256 publicados nas páginas oficiais dos respectivos binários.
 
-## FPS, áudio, progresso e limites
+Os rótulos não substituem termos completos: o LICENSE oficial HyperSwap consultado contém somente ResearchRAIL-MS e copyright; o código 3.9.2 declara ResearchRAIL. InsightFace distingue código MIT dos pesos destinados a pesquisa não comercial. O usuário declarou essa finalidade e autorização verbal; este perfil não anuncia permissão comercial nem direitos gerais de redistribuição. A licença do código do Content Lab não relicencia os pesos. Preserve os termos/avisos dos fornecedores na instalação. A aprovação local não deve ser interpretada como autorização para distribuir modelos junto ao app.
 
-O FFprobe lê os timestamps reais dos frames. O FFmpeg decodifica sem reamostragem; os PNGs são codificados com os mesmos PTS (timebase de saída de 1 µs) e duração final explícita. Orientação de exibição e sample aspect ratio são considerados. O áudio mantém seu offset relativo ao início do vídeo. A saída H.264 4:2:0 exige dimensões pares; em vez de redimensionar silenciosamente, o job explica o ajuste necessário. HDR/10-bit passa por BGR24/8-bit e pode perder gama/cor; não há promessa de preservar HDR. Grandes arquivos exigem espaço para PNGs e MP4.
+O cache também contém modelos opcionais da referência para completude do material fornecido. FairFace não é executado: os filtros demográficos estão desligados no perfil padrão e não alimentam o swapper. XSeg/BiSeNet não são usados na máscara box padrão; Kim Vocal não é necessário para preservar o áudio original por mux. Esses quatro artefatos não são dependências de execução deste perfil e não são empacotados.
 
-Preparação/verificação usam indicador indeterminado. Processamento mostra frames realmente compostos sobre o total contado pelo FFprobe; codificação usa o contador `frame=` do próprio FFmpeg. As barras são por etapa, sem simular uma porcentagem global. Falta de rosto na foto ou no primeiro quadro falha com instrução; frames sem correspondência posterior ficam intactos. Erros de codec, disco, runtime ou modelos aparecem no job. O motor não garante identidade correta em cenas com múltiplas pessoas, expressão extrema, cortes ou oclusões.
+## Correspondência com o FaceFusion 3.9.2
 
-## Streaming local e contrato
+Referência confirmada no checkout local `../FaceFusion`, commit `decc6c9d8f8e014878624452c6e8fe208726b4ec`, sem executá-lo. O ini estava sem overrides relevantes. A documentação web de outras versões não foi usada para escolher defaults. O código é próprio, implementando os contratos de tensores, coordenadas e operações matemáticas dos modelos locais.
 
-- `GET /api/v1/face-swap`: caminhos de Python/modelos/saída, prontidão estática e problema detectado.
-- `POST /api/v1/face-swap/configure`: `python`, `modelsDirectory` e/ou `outputDirectory`; configurações locais, sem instalação ou downloads.
-- `POST /api/v1/face-swap/select`: `kind: photo|video|python`. Abre o diálogo nativo no servidor; foto/vídeo retornam `id`, caminho e URL opaca. Não aceita um caminho de mídia enviado pelo cliente para autorizar leitura.
-- `POST /api/v1/face-swap/start`: `sourceId`, `targetId`, nome opcional e destino opcional. IDs devem corresponder a escolhas nativas da sessão; não há campo de consentimento obrigatório.
-- `GET /api/v1/face-swap/media?selection=<token>`: somente escolhas nativas registradas, validando inode/tamanho/mtime. `?job=<id>` serve somente MP4 de um job `face.swap` concluído. Sem parâmetro de leitura de caminho arbitrário. Usa o streaming existente com Range/206/416 e no-store.
-- Fila/cancelamento/limpeza pelos endpoints atuais `/queue`; `POST /face-swap/reveal` abre a pasta de um job concluído.
+| Etapa | Default local 3.9.2 | Content Lab |
+| --- | --- | --- |
+| Síntese | HyperSwap 1a, crop 256×256, pixel boost 256×256, weight 0.5 | Mesmo checkpoint e dimensões; weight neutro sem mistura de identidade do destino. A saída opcional `mask` do checkpoint não substitui a máscara box, como no caminho padrão de referência |
+| Identidade | ArcFace w600k_r50, alinhamento arcface_112_v2/112px, embedding L2 de 512 valores | Mesmo checkpoint, normalização e sistema de coordenadas. Não usa SFace nem converte embeddings sem validação |
+| Entrada/saída | RGB NCHW, faixa [-1,1] no swapper; saída normalizada para BGR | Mesmos contratos float32 de entrada/saída, confirmados pela inspeção ONNX; pesos internos podem conter operações fp16 |
+| Detecção | YOLO Face 640×640, score 0.5, NMS 0.4, ângulo 0, margem zero | Mesmo modelo, BGR [0,1], redução sem upscaling, padding superior/esquerdo e limiares |
+| Landmarks | FAN 68/5 para estimativa/ângulo e 2DFAN4 com score >0.5 para refinar cinco pontos | Mesmos modelos, escala e derivação olhos/nariz/cantos da boca; os cinco pontos refinados alimentam identidade e síntese |
+| Crop | arcface_128, transformação parcial afim robusta, INTER_AREA e borda replicada | Mesmo template e operações; nenhum anchor arbitrário do compositor antigo |
+| Seleção | reference, posição 0/quadro 0, large-small, meia distância cosseno <0.3 | Mesmo critério sobre embeddings ArcFace. Frames sem correspondência ficam intactos; ausência de rosto inicial falha com orientação |
+| Máscara/mescla | box, blur 0.3, padding zero, projeção inversa e mistura alfa | Mesma geometria/escala de blur e mesclagem; projeção em quadro inteiro em vez da otimização por ROI. Não há ajuste de cor fotográfico adicional |
+| Temporal | tracker score 0.0 (desligado) | Sem smoother inventado; detector/refinamento/embedding por quadro. O modelo e os landmarks determinam a estabilidade |
+| Vídeo | Qualidade 80, veryfast, escala 1.0, FPS sem override | libx264 CRF 10, veryfast, escala 1; PTS originais, inclusive VFR; sem B frames para duração final explícita |
+| Áudio | Encoder selecionado por disponibilidade; qualidade 80, volume 100 | Pacotes AAC copiados; demais codecs convertidos para AAC q=1.6 para compatibilidade MP4/player; offset mantido. Divergência explícita do seletor de encoder da referência |
+| Memória | strict pode liberar modelos/sessões entre frames | Sessões próprias reutilizadas dentro de um job; maior RAM e menos custo de recarga. Um job por vez na fila existente |
+| Conteúdo | Três modelos com decisão por maioria; vídeo usa taxa de amostras positivas | Mesmos checkpoints e interpretação de scores. Foto e amostras do vídeo a cada ~1 s; qualquer amostra com maioria positiva bloqueia, critério mais conservador que a taxa global >10% da referência. Não há opção de desativação |
 
-Tokens de entrada são voláteis (até 64 escolhas recentes); reabrir o servidor exige selecionar entradas novamente. Jobs já enfileirados guardam sua seleção no closure, mesmo se o token de prévia expirar. O payload de entrada não é persistido pelo JobQueue. Caminhos/resultados permanecem no histórico local. As proteções existentes de origem, host e cliente se aplicam às rotas novas.
+Usar os mesmos modelos e parâmetros reduz divergências, mas não comprova paridade visual. Versão do runtime, backend numérico, interpolação/ROI e casos difíceis ainda podem diferir. A pesquisa anterior de licenças/contratos permanece registrada no checkpoint local, não como permissão geral de distribuição.
 
-## Validação e pendências para uso
+## Fila, progresso, saída e streaming
 
-Validado offline: testes de UI abrem a aba pelo `App`, selecionam entradas pelo contrato do diálogo, verificam imagem/players, enviam sem checkbox, conferem fases, barras de frames e resultado; testes HTTP cobrem tokens, recusa de caminhos arbitrários, arquivos alterados, seek/Range, saída por job, migração, FIFO, cancelamento, limpeza e colisões. O subprocesso simulado valida argv isolado e eventos estruturados.
+Os jobs `face.swap` compartilham o slot FIFO existente e são visualmente separados dos projetos. Preparação/verificação são indeterminadas; processamento mostra quadros realmente concluídos sobre o total do FFprobe; codificação usa `frame=` do FFmpeg. Não se estima uma porcentagem global artificial. O resultado do job registra frames, faces processadas, FPS, provider, tratamento do áudio e fases observadas, inclusive codificação que pode ser rápida demais para um ciclo de polling da UI.
 
-O teste Python de integração executa **composição real de pixels e FFmpeg**, com mídia inteiramente sintética e detecções/identidades de fixture. Compara contagem/timestamps/duração CFR (30000/1001) e VFR, pixels alterados e pacotes AAC idênticos. Também testa a transição de falha CUDA para CPU com objeto simulado. O mesmo pipeline passou dentro do **bubblewrap real com namespace de rede/PID**, usando o runtime independente instalado offline. Não importa FaceFusion, ONNX Runtime ou pesos reais.
+Cancelamento encerra o grupo de processos e o namespace PID, com SIGKILL após 2 s se necessário. A saída só é publicada após sucesso e FFprobe confirmar vídeo/duração. O hard link atômico recusa EEXIST, inclusive em corrida. Falha/cancelamento limpa temporários e não publica vídeo parcial. Filesystems sem hard links falham preservando arquivos existentes. Queda abrupta pode deixar `.contentlab-face-*`; confira a fila antes de limpar manualmente. Limpar histórico mantém arquivos, mas remove a autorização de streaming do job.
 
-**Não validado:** inferência YuNet/SFace com pesos, detecção/seleção reais, CUDA real, qualidade visual em rostos, cenas complexas, HDR e amplo conjunto de codecs/offsets. Os dois modelos não estão presentes nesta instalação e não foram baixados. Para usar, falta obter esses dois binários licenciados/verificados, colocá-los na pasta configurada e testar um clipe curto e foto autorizados. Não há necessidade de instalar FaceFusion. A abertura anterior reportada como conexão Microsoft não foi repetida.
+A foto e o vídeo entram somente pelo diálogo nativo: `POST /face-swap/select` retorna token opaco e URL. `GET /face-swap/media?selection=<token>` verifica arquivo, inode, tamanho e mtime; `?job=<id>` serve somente saída de job concluído. Não aceita caminho arbitrário de leitura. O streaming existente fornece Range/206/416, seek e no-store, com as proteções de origem/host do app. Tokens voláteis cobrem até 64 escolhas recentes; jobs enfileirados preservam sua seleção mesmo quando o token de prévia expira. Não é enviada mídia a serviços externos.
 
-Comandos: `npm test -- src/face-swap src/ui/FaceSwapScreen.test.jsx src/ui/App.test.jsx src/server/http-server.test.js src/server/native-dialog.test.js src/ui/QueueScreen.test.jsx`; `npm run build`. O teste de pixels requer o runtime em `.tools/venvs/face-swap/bin/python` ou `CONTENTLAB_FACE_TEST_PYTHON`; sem ele, fica explicitamente marcado como skipped. A fixture fica em `src/face-swap/test/`, excluída do pacote de distribuição pelo filtro de testes existente.
+`POST /face-swap/start` recebe `sourceId`, `targetId`, nome/destino opcionais; não exige checkbox/campo de consentimento. `GET /face-swap` informa prontidão; `/configure` permite Python/modelos/saída; `/reveal` abre a pasta concluída. Consulta, cancelamento e limpeza usam `/queue` existente. O payload de entrada não é persistido pelo JobQueue; resultados/caminhos ficam no histórico local.
+
+## Validação executada e limites
+
+- UI automatizada parte de `App`, abre a aba, seleciona entradas pelo contrato do diálogo, confere imagem/players, envio sem confirmação, barras reais por etapa e player de saída. Backend cobre tokens, caminhos recusados, arquivos alterados, Range, migração, FIFO, cancelamento e proteção de saída.
+- Contratos neurais com runtime **simulado** verificam 512 valores, normalização, uso da saída neural, fallback CPU, telemetria desligada antes das sessões e decisão de conteúdo por maioria.
+- Inferência **real**, com os modelos locais, passou pelo servidor HTTP/seleção/fila/adapter/bubblewrap, sem rede e sem executar FaceFusion. As cinco fixtures são ilustrações faciais procedurais originais: frontal, boca aberta, perfil aproximado, oclusão parcial e deslocamento. Todas foram detectadas e corresponderam à referência. O teste confirmou áudio AAC byte a byte, timestamps, contagem/duração de cinco frames e Range no resultado.
+- Foi gerado comparativo visual entrada/compositor anterior/neural. A inspeção mostrou que o neural acompanha a boca aberta sem o retângulo de fotografia do baseline; a oclusão parcial ainda produz artefatos e a máscara padrão não garante preservar a mão. As ilustrações têm identidades semelhantes: o cosseno ArcFace não melhorou no neural e não é um indicador suficiente de qualidade aqui. Não foi declarada vitória por métrica nem equivalência fotorealista.
+- O muxer comum também passou com CFR 30000/1001 e VFR em mídia sintética. O provider real testado foi CPU. CUDA/fallback real em GPU, rostos fotorealistas, perfil de cabeça 3D real, oclusões complexas e paridade contra um vídeo efetivamente renderizado pelo FaceFusion **não foram validados**. Não foi lida mídia pessoal nem repetida a abertura bloqueada do aplicativo FaceFusion.
+
+Artefatos ficam em `.contentlab/qa-neural-*/`: `verification.json`, `metrics.json`, `comparison.jpg`, `input.mp4`, `baseline.mp4`, `neural.mp4`. Nada disso é versionado. A comparação não é uma análise de vídeos pessoais de Daniel.
+
+Limites de formatos: MP4 H.264 4:2:0 exige dimensões pares; o motor pede ajuste em vez de redimensionar silenciosamente. BGR24/8-bit não preserva HDR/10-bit. PNGs temporários podem consumir muito disco. O navegador pode não decodificar todos os formatos de entrada aceitos por FFmpeg. Cenas sem rosto no primeiro quadro, cortes ou múltiplas pessoas podem exigir outro vídeo de pesquisa; não há garantia de identidade correta em todos os casos.
+
+Para repetir: `npm test -- src/face-swap src/ui/FaceSwapScreen.test.jsx src/ui/App.test.jsx src/server/http-server.test.js src/server/native-dialog.test.js src/ui/QueueScreen.test.jsx`; `npm run build`. O teste explícito com pesos é `npm run qa:face-swap`: usa apenas fixtures procedurais próprias e não baixa modelos. Pode receber `CONTENTLAB_FACE_TEST_PYTHON` e `CONTENTLAB_FACE_TEST_MODELS`. Os testes Python de contratos/pixels comuns precisam do runtime local e ficam marcados como skipped se ele não existir. Fixtures estão em `src/face-swap/test/`, excluído do pacote pelo filtro de testes existente.

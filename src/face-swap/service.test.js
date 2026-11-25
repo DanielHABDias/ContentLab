@@ -118,3 +118,14 @@ test('legacy installation config is ignored and no confirmation field is require
   const job = await app.faceSwapStart(input); expect((await app.mediaOps.jobs.waitFor(job.id)).state).toBe('completed');
   expect(adapter.run.mock.calls[0][0]).not.toHaveProperty('installation');
 });
+
+test('migrates photographic model configuration to the neural profile and preserves explicit new configuration', async () => {
+  const { app, root } = await fixture();
+  await mkdir(path.join(app.dataDirectory, 'face-swap'), { recursive: true });
+  await writeFile(path.join(app.dataDirectory, 'face-swap/settings.json'), JSON.stringify({ python: process.execPath, modelsDirectory: '/legacy/yunet-sface', outputDirectory: root }));
+  const migrated = await app.faceSwapStatus();
+  expect(migrated.profile).toBe('hyperswap-research-v1'); expect(migrated.modelsDirectory).toContain('models/face-swap-neural'); expect(migrated.python).toBe(process.execPath); expect(migrated.outputDirectory).toBe(root);
+  const custom = path.join(root, 'chosen-models'); await mkdir(custom);
+  await app.faceSwapConfigure({ modelsDirectory: custom });
+  expect((await app.faceSwapStatus()).modelsDirectory).toBe(custom);
+});

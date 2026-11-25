@@ -14,6 +14,9 @@ import cv2 as cv
 spec = importlib.util.spec_from_file_location('contentlab_engine', Path(__file__).parent.parent / 'engine.py')
 engine = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(engine)
+baseline_spec = importlib.util.spec_from_file_location('baseline', Path(__file__).with_name('photographic_baseline.py'))
+baseline = importlib.util.module_from_spec(baseline_spec)
+baseline_spec.loader.exec_module(baseline)
 
 
 class SyntheticVision:
@@ -26,6 +29,9 @@ class SyntheticVision:
 
     def matches(self, image, face, reference):
         return True
+
+    def swap(self, photo, source_face, frame, face):
+        return baseline.composite(photo, source_face, frame, face)
 
 
 def probe(file):
@@ -69,15 +75,4 @@ with tempfile.TemporaryDirectory(prefix='contentlab-engine-fixture-') as folder:
     vfr = root / 'vfr.mp4'
     engine.run(['ffmpeg', '-v', 'error', '-safe', '0', '-f', 'concat', '-i', str(playlist), '-fps_mode', 'vfr', '-c:v', 'libx264', str(vfr)])
     check(source, vfr, root / 'vfr-work')
-    # GPU failure contract is tested without loading any inference weights.
-    vision = object.__new__(engine.Vision)
-    vision.gpu = True
-    vision.cv = type('CV', (), {'error': ValueError})
-    transitions = []
-    vision.create = lambda: transitions.append('cpu')
-    def fail_once():
-        if not transitions:
-            raise ValueError('fixture CUDA failure')
-        return 'recovered'
-    assert vision.retry_cpu(fail_once) == 'recovered' and not vision.gpu
     print('ENGINE_FIXTURE_OK: real pixels, CFR/VFR timestamps, frame count, AAC packets; detection/identity simulated')

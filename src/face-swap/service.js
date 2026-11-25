@@ -27,7 +27,9 @@ export class FaceSwapService {
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     // Migration: old installation paths are deliberately ignored, never executed.
     const tools = this.app.setup.toolsDirectory;
-    return { python: saved.python || path.join(tools, 'venvs/face-swap/bin/python'), modelsDirectory: saved.modelsDirectory || path.join(tools, 'models/face-swap'), outputDirectory: saved.outputDirectory || await this.downloads() };
+    const currentProfile = 'hyperswap-research-v1';
+    const selectedModels = saved.modelsDirectory && (saved.profile === currentProfile || await stat(path.join(saved.modelsDirectory, 'hyperswap_1a_256.onnx')).then(() => true, () => false)) ? saved.modelsDirectory : path.join(tools, 'models/face-swap-neural');
+    return { profile: currentProfile, python: saved.python || path.join(tools, 'venvs/face-swap/bin/python'), modelsDirectory: selectedModels, outputDirectory: saved.outputDirectory || await this.downloads() };
   }
   async status() {
     await this.app.ready();
@@ -75,7 +77,7 @@ export class FaceSwapService {
           signal.throwIfAborted();
           workspace = await mkdtemp(path.join(directory, '.contentlab-face-'));
           const temporary = path.join(workspace, 'output.mp4');
-          await this.adapter.run({ runtime: config, source: photo, target: video, output: temporary, workspace, signal, progress });
+          const rendered = await this.adapter.run({ runtime: config, source: photo, target: video, output: temporary, workspace, signal, progress });
           signal.throwIfAborted(); progress({ stage: 'validating', phase: 'Conferindo vídeo de saída', done: 0, total: null });
           const info = await lstat(temporary);
           const probe = await this.app.media.probe(temporary);
@@ -85,7 +87,7 @@ export class FaceSwapService {
           try { await link(temporary, output); }
           catch (error) { if (error.code === 'EEXIST') throw fail('OUTPUT_EXISTS', 'Um arquivo surgiu no destino durante o processamento. Ele foi preservado; escolha outro nome.'); throw error; }
           if (signal.aborted) { await rm(output); signal.throwIfAborted(); }
-          progress({ stage: 'completed', done: 1, total: 1, phase: 'Concluído' }); return { output };
+          progress({ stage: 'completed', done: 1, total: 1, phase: 'Concluído' }); return { output, metrics: rendered?.metrics || null };
         } finally { if (workspace) await rm(workspace, { recursive: true, force: true }); this.reservations.delete(output); }
       } });
       // Queued cancellation never enters run(), so release its reservation as well.

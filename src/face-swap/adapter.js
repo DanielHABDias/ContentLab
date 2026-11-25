@@ -23,8 +23,8 @@ export async function localFile(value, extensions) {
 export class FaceSwapEngine {
   constructor({ launch = spawn, platform = process.platform, sandbox = '/usr/bin/bwrap' } = {}) { this.launch = launch; this.platform = platform; this.sandbox = sandbox; }
   async inspect({ python, modelsDirectory }) {
-    await access(absolute(python), constants.X_OK).catch(() => { throw fail('RUNTIME_MISSING', 'Prepare o ambiente Python do motor (NumPy e OpenCV). Veja a documentação.'); });
-    const directory = await realpath(absolute(modelsDirectory)).catch(() => { throw fail('MODELS_MISSING', 'Selecione a pasta com os modelos YuNet e SFace. Nenhum download será feito.'); });
+    await access(absolute(python), constants.X_OK).catch(() => { throw fail('RUNTIME_MISSING', 'Prepare o ambiente Python do motor (NumPy, OpenCV e ONNX Runtime). Veja a documentação.'); });
+    const directory = await realpath(absolute(modelsDirectory)).catch(() => { throw fail('MODELS_MISSING', 'Selecione a pasta com os modelos HyperSwap, ArcFace e dependências do perfil de pesquisa. Nenhum download será feito.'); });
     for (const model of FACE_MODELS) {
       const file = path.join(directory, model.file);
       const info = await stat(file).catch(() => null);
@@ -34,12 +34,13 @@ export class FaceSwapEngine {
     }
     if (this.platform !== 'linux') throw fail('ISOLATION_UNAVAILABLE', 'O isolamento local deste motor está disponível no Linux.');
     await access(this.sandbox, constants.X_OK).catch(() => { throw fail('ISOLATION_UNAVAILABLE', 'Instale bubblewrap para bloquear a rede do processo.'); });
-    return { python, modelsDirectory: directory, version: 'contentlab-aligned-v1' };
+    return { python, modelsDirectory: directory, version: 'contentlab-hyperswap-research-v1' };
   }
   async run({ runtime, source, target, output, workspace, signal, progress }) {
     const { python, modelsDirectory } = await this.inspect(runtime);
     const args = ['--unshare-net', '--unshare-pid', '--die-with-parent', '--new-session', '--bind', '/', '/', '--dev-bind', '/dev', '/dev', '--proc', '/proc', '--chdir', workspace,
-      python, '-I', runner, '--models', modelsDirectory, '--source', source, '--target', target, '--output', output, '--workspace', workspace];
+      python, '-B', '-I', runner, '--models', modelsDirectory, '--source', source, '--target', target, '--output', output, '--workspace', workspace];
+    let metrics = null; const stages = new Set();
     await new Promise((resolve, reject) => {
       if (signal.aborted) { reject(fail('CANCELLED', 'Cancelado')); return; }
       const child = this.launch(this.sandbox, args, { cwd: workspace, shell: false, detached: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, OMP_NUM_THREADS: '1', HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', DO_NOT_TRACK: '1', OPENCV_LOG_LEVEL: 'ERROR' } });
@@ -56,6 +57,8 @@ export class FaceSwapEngine {
           if (line.startsWith('CONTENTLAB ')) {
             try {
               const event = JSON.parse(line.slice(11));
+              if (event.stage) stages.add(event.stage);
+              if (event.metrics) metrics = { frames: event.metrics.frames, facesComposited: event.metrics.facesComposited, audio: event.metrics.audio, fps: event.metrics.fps, provider: event.metrics.provider };
               if (event.phase) progress({ phase: String(event.phase).slice(0, 160), stage: event.stage || 'preparing', done: Number.isFinite(event.done) ? event.done : 0, total: Number.isFinite(event.total) && event.total > 0 ? event.total : null });
               if (event.error) lastError = String(event.error).slice(0, 300);
             } catch { /* unrelated log */ }
@@ -69,6 +72,6 @@ export class FaceSwapEngine {
     });
     const info = await lstat(output);
     if (!info.isFile() || info.size === 0) throw fail('OUTPUT_MISSING', 'O processo não produziu um vídeo válido.');
-    return { output };
+    return { output, metrics: metrics ? { ...metrics, stages: [...stages] } : null };
   }
 }
