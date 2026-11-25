@@ -14,3 +14,9 @@ test.skipIf(!existsSync(python))('neural model contracts, CPU fallback and conte
   const result = await promisify(execFile)(python, ['-B', '-I', path.resolve('src/face-swap/test/neural_contract_fixture.py')], { timeout: 30000 });
   expect(result.stdout).toContain('NEURAL_CONTRACT_OK');
 }, 35000);
+
+
+test.skipIf(!existsSync(python))('content analysis evaluates all video samples before deciding and before synthesis', async () => {
+  const result = await promisify(execFile)(python, ['-B', '-I', path.resolve('src/face-swap/test/content_rate_fixture.py')], { timeout: 30000, maxBuffer: 1024 * 1024 });
+  expect(result.stdout).toContain('CONTENT_RATE_REGRESSION_OK');
+}, 35000);

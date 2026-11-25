@@ -72,25 +72,71 @@ def ffquote(value):
     return "'" + str(value).replace("'", "'\\''") + "'"
 
 
+class ContentAnalysisFlagged(RuntimeError):
+    code = 'CONTENT_CHECK_FLAGGED'
+
+
+def content_rate_exceeded(flagged, total):
+    if total <= 0:
+        raise RuntimeError('Não foi possível obter amostras para analisar o vídeo.')
+    return flagged / total > .1
+
+
+def analyse_video_content(target, width, height, rate, frame_total, vision):
+    step = max(1, int(rate))
+    expected = len(range(0, frame_total, step))
+    report('analysing', 'Análise automática do vídeo · filtro de nudez/conteúdo sexual', 0, expected)
+    command = ['ffmpeg', '-v', 'error', '-i', str(target), '-map', '0:v:0', '-vf', 'select=not(mod(n\\,%d))' % step,
+               '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-']
+    decoder = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    sampled, flagged = 0, 0
+    try:
+        for _ in range(expected):
+            raw = decoder.stdout.read(width * height * 3)
+            if len(raw) != width * height * 3:
+                raise RuntimeError('Não foi possível concluir a análise automática do vídeo.')
+            import numpy as np
+            frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width, 3)
+            assessment = vision.content_assessment(frame)
+            sampled += 1
+            flagged += bool(assessment['flagged'])
+            report('analysing', 'Analisando vídeo · %d de %d amostras' % (sampled, expected), sampled, expected)
+        decoder.stdout.close()
+        if decoder.wait() != 0:
+            raise RuntimeError('Falha ao decodificar o vídeo para análise automática.')
+    finally:
+        decoder.stdout.close()
+        if decoder.poll() is None:
+            decoder.terminate()
+            try:
+                decoder.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                decoder.kill()
+                decoder.wait()
+    summary = {'samples': sampled, 'flaggedSamples': flagged, 'flaggedRate': flagged / sampled, 'threshold': .1}
+    if content_rate_exceeded(flagged, sampled):
+        raise ContentAnalysisFlagged('O filtro automático de nudez/conteúdo sexual sinalizou %d de %d amostras (%.1f%%; limite: mais de 10%%). Pode haver falso positivo. Nenhum arquivo de saída foi salvo.' % (flagged, sampled, 100 * flagged / sampled))
+    return summary
+
+
 def process(source, target, output, workspace, vision):
     import cv2 as cv
     import numpy as np
     cv.setNumThreads(max(1, min(8, os.cpu_count() or 1)))
     report('preparing', 'Preparando foto, referência e timestamps')
+    width, height, rate, intervals, sar, offset = metadata(target)
+    if width % 2 or height % 2:
+        raise RuntimeError('O MP4 H.264 requer dimensões pares; ajuste o vídeo antes de usar.')
+    analysis = analyse_video_content(target, width, height, rate, len(intervals), vision) if hasattr(vision, 'content_assessment') else None
+    report('preparing', 'Preparando foto e identidade de referência')
     photo = cv.imread(str(source), cv.IMREAD_COLOR)
     if photo is None:
         raise RuntimeError('Não foi possível decodificar a foto.')
-    if hasattr(vision, 'check_content'):
-        report('preparing', 'Analisando conteúdo da foto')
-        vision.check_content(photo)
     source_faces = vision.faces(photo)
     if not source_faces:
         raise RuntimeError('Nenhum rosto encontrado na foto de origem.')
     if hasattr(vision, 'prepare_source'):
         vision.prepare_source(photo, source_faces[0])
-    width, height, rate, intervals, sar, offset = metadata(target)
-    if width % 2 or height % 2:
-        raise RuntimeError('O MP4 H.264 requer dimensões pares; ajuste o vídeo antes de usar.')
     total = len(intervals)
     decoder = subprocess.Popen(['ffmpeg', '-v', 'error', '-i', str(target), '-map', '0:v:0', '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     reference, changed = None, 0
@@ -102,9 +148,6 @@ def process(source, target, output, workspace, vision):
             if len(raw) != count:
                 raise RuntimeError('O vídeo terminou antes dos timestamps informados.')
             frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width, 3).copy()
-            if hasattr(vision, 'check_content') and index % max(1, int(rate)) == 0:
-                report('processing', 'Analisando conteúdo do vídeo', index, total)
-                vision.check_content(frame)
             faces = vision.faces(frame)
             if index == 0:
                 if not faces:
@@ -165,7 +208,7 @@ def process(source, target, output, workspace, vision):
             encoder.terminate()
             encoder.wait(timeout=2)
     report('validating', 'Vídeo codificado; conferindo saída')
-    return {'frames': total, 'facesComposited': changed, 'audio': 'copy' if copy_audio else 'aac', 'fps': str(rate), 'provider': getattr(vision, 'providers', ['fixture'])[0]}
+    return {'frames': total, 'facesComposited': changed, 'audio': 'copy' if copy_audio else 'aac', 'fps': str(rate), 'provider': getattr(vision, 'providers', ['fixture'])[0], 'contentAnalysis': analysis}
 
 
 def main():
@@ -187,5 +230,5 @@ if __name__ == '__main__':
         main()
     except Exception as error:
         message = str(error) if isinstance(error, RuntimeError) else 'Confira NumPy/OpenCV, modelos locais e codecs; o motor não conseguiu processar.'
-        print('CONTENTLAB ' + json.dumps({'error': message}), flush=True)
+        print('CONTENTLAB ' + json.dumps({'error': message, 'code': getattr(error, 'code', 'FACE_ENGINE_PROCESS')}), flush=True)
         sys.exit(1)

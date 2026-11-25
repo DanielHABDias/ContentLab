@@ -48,11 +48,7 @@ name,inputs=next(item for item in FakeRuntime.calls if item[0]=='hyperswap_1a_25
 assert inputs['source'].shape==(1,512) and inputs['target'].shape==(1,3,256,256)
 assert np.array_equal(inputs['source'][0],identity)
 assert abs(float(inputs['target'].mean())-(30/127.5-1))<1e-6
-vision.check_content(frame)
+assert vision.content_assessment(frame)['flagged'] is False
 FakeRuntime.blocked=True
-try:
-    vision.check_content(frame)
-    raise AssertionError('content guard did not block')
-except RuntimeError as error:
-    assert 'conteúdo bloqueou' in str(error)
+assert vision.content_assessment(frame)['flagged'] is True
 print('NEURAL_CONTRACT_OK: identity512, normalization, neural output, CPU fallback, telemetry disabled before sessions, content guard')

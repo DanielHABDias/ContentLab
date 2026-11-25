@@ -62,6 +62,7 @@ test('queue distinguishes standalone jobs, displays failure/cancel states and re
 test('shows stage-specific measured frame bars and a local MP4 player for completed jobs', async () => {
   localApi.processingQueue.mockResolvedValue({ jobs: [
     { id: 'prepare', kind: 'face.swap', label: 'Preparando', state: 'running', progress: { stage: 'preparing', phase: 'Lendo timestamps', done: 0, total: null } },
+    { id: 'analysis', kind: 'face.swap', label: 'Analisando', state: 'running', progress: { stage: 'analysing', phase: 'Analisando vídeo', done: 4, total: 13 } },
     { id: 'frames', kind: 'face.swap', label: 'Composição', state: 'running', progress: { stage: 'processing', phase: 'Compondo rostos', done: 3, total: 10 } },
     { id: 'encode', kind: 'face.swap', label: 'Encoder', state: 'running', progress: { stage: 'encoding', phase: 'Codificando MP4', done: 7, total: 10 } },
     { id: 'result', kind: 'face.swap', label: 'Final', state: 'completed', output: '/fixture/result.mp4' },
@@ -71,5 +72,7 @@ test('shows stage-specific measured frame bars and a local MP4 player for comple
   expect(screen.getByRole('progressbar', { name: 'Quadros · Processamento' })).toHaveAttribute('value', '3');
   expect(screen.getByRole('progressbar', { name: 'Quadros · Codificação' })).toHaveAttribute('value', '7');
   expect(screen.getByText('3 / 10 quadros')).toBeInTheDocument();
+  expect(screen.getByRole('progressbar', { name: 'Amostras · Análise do vídeo' })).toHaveAttribute('value', '4');
+  expect(screen.getByText('4 / 13 amostras')).toBeInTheDocument();
   const player = screen.getByLabelText('Resultado de Final'); expect(player).toHaveAttribute('controls'); expect(player).toHaveAttribute('src', '/api/v1/face-swap/media?job=result');
 });

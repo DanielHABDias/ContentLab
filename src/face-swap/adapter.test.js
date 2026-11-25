@@ -40,6 +40,8 @@ test('subprocess contract uses our engine and explicit frame counts, never FaceF
   expect(input.progress).toHaveBeenCalledExactlyOnceWith({ stage: 'processing', phase: 'Quadro', done: 2, total: 8 });
   adapter.launch = (command, args, options) => spawn(process.execPath, ['-e', "console.log('CONTENTLAB {\"error\":\"Modelos ausentes\"}'); process.exit(2)"], options);
   await expect(adapter.run(input)).rejects.toThrow('Modelos ausentes');
+  adapter.launch = (command, args, options) => spawn(process.execPath, ['-e', "console.log('CONTENTLAB {\"error\":\"Filtro sinalizou 2 de 13 amostras\",\"code\":\"CONTENT_CHECK_FLAGGED\"}'); process.exit(1)"], options);
+  await expect(adapter.run(input)).rejects.toMatchObject({ code: 'CONTENT_CHECK_FLAGGED', message: 'Filtro sinalizou 2 de 13 amostras' });
 });
 test('cancellation terminates the isolated-process fixture', async () => {
   const { runtime, input } = await fixture(); const controller = new AbortController();
