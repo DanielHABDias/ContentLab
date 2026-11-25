@@ -1,3 +1,4 @@
+import { FaceSwapService } from '../face-swap/service.js';
 import { GoogleSync } from '../integrations/google-sync.js';
 import { VOICE_MODES } from '../core/voice-modes.js';
 import { lstat, mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
@@ -35,7 +36,7 @@ import { BUNDLED_COMPONENTS } from '../timeline/components/catalog.js';
 const bundledDirectory = import.meta.url.startsWith('file:') ? path.join(path.dirname(fileURLToPath(import.meta.url)), '../timeline/components') : path.join(process.cwd(), 'src/timeline/components');
 
 export class LocalApplicationService {
-  constructor({ dataDirectory, dialog = new NativeDialog(), packages = new PackageService(), media = null, renderer = null, trash = new SystemTrash(), opener = new SystemOpener(), activities = new ActivityTracker(), setup = null, toolsDirectory = null, projectsDirectory = null, renderCacheDirectory = null, transcriber = null, voice = null, updater = null, apps = new AppsService() }) {
+  constructor({ dataDirectory, dialog = new NativeDialog(), packages = new PackageService(), media = null, renderer = null, trash = new SystemTrash(), opener = new SystemOpener(), activities = new ActivityTracker(), setup = null, toolsDirectory = null, projectsDirectory = null, renderCacheDirectory = null, transcriber = null, voice = null, updater = null, apps = new AppsService(), faceSwap = {} }) {
     this.apps = apps;
     this.dataDirectory = path.resolve(dataDirectory);
     this.projectsDirectory = path.resolve(projectsDirectory || path.join(this.dataDirectory, 'projects'));
@@ -48,6 +49,7 @@ export class LocalApplicationService {
     this.renderOutputReservations = new Set();
     this.mediaOps = new MediaOperations(this, { transcriber });
     this.narrationOps = new NarrationOperations(this, { voice });
+    this.faceSwap = new FaceSwapService(this, faceSwap);
     this.editOps = new EditOperations(this);
     this.productionOps = new ProductionOperations(this);
     this.settingsStore = new SettingsStore(this.dataDirectory, this.defaults);
@@ -597,11 +599,16 @@ export class LocalApplicationService {
     return await this.renderQueue.enqueue(project, { output, scale: preset.scale }, { projectPath: directory, presetId });
   }
 
+  faceSwapStatus() { return this.faceSwap.status(); }
+  faceSwapConfigure(input) { return this.faceSwap.configure(input); }
+  faceSwapStart(input) { return this.faceSwap.start(input); }
+  faceSwapReveal(input) { return this.faceSwap.reveal(input); }
+
   async processingQueue() {
     await this.ready();
     const projects = await this.registry.list({ withSize: false });
     const titles = new Map(projects.map(project => [project.path, project.title]));
-    const jobs = [...this.renderQueue.list(), ...this.mediaOps.jobs.list()].map(job => ({ ...job, label: job.label || `Render · ${titles.get(job.projectPath) || job.projectId}`, projectTitle: titles.get(job.projectPath) || job.projectId || 'Minha voz', queuePosition: this.workScheduler.position(job.id) }));
+    const jobs = [...this.renderQueue.list(), ...this.mediaOps.jobs.list()].map(job => ({ ...job, label: job.label || `Render · ${titles.get(job.projectPath) || job.projectId}`, projectTitle: job.kind === 'face.swap' ? 'Troca de rosto' : titles.get(job.projectPath) || job.projectId || 'Minha voz', output: job.output || (job.kind === 'face.swap' ? job.result?.output : null), queuePosition: this.workScheduler.position(job.id) }));
     const rank = job => job.state === 'running' ? 0 : job.state === 'queued' ? 1 : 2;
     jobs.sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (a.queuePosition ?? Infinity) - (b.queuePosition ?? Infinity) : (b.createdAt || b.startedAt || '').localeCompare(a.createdAt || a.startedAt || '')));
     return { jobs, concurrency: 1 };

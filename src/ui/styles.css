@@ -617,3 +617,23 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .publish-hero .publish-actions { flex: 0 1 auto; justify-content: flex-end; }
 
 .thumbnail-controls{margin:12px 0;padding:14px;border:1px solid var(--border,#3b3b49);border-radius:12px}.thumbnail-controls summary{cursor:pointer;font-weight:600}.thumbnail-controls fieldset{border:0;padding:12px 0;display:grid;gap:12px}.thumbnail-control-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.thumbnail-controls input[type=color]{width:100%;height:36px}
+
+/* Standalone local face tool, using the application's existing controls and queue. */
+.face-swap-screen { max-width: 1160px; }
+.face-swap-screen h1, .face-swap-card h2 { display: flex; align-items: center; gap: 10px; }
+.face-swap-install { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 22px; border: 1px solid var(--line, #ddd); border-radius: 16px; margin-bottom: 24px; }
+.face-swap-install h2, .face-swap-card h2 { margin: 8px 0 12px; }
+.face-swap-form { display: grid; gap: 20px; margin-bottom: 36px; }
+.face-swap-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.face-swap-card { border: 1px solid var(--line, #ddd); border-radius: 16px; padding: 24px; min-width: 0; }
+.face-swap-card p, .face-swap-install p, .face-swap-policy p { line-height: 1.6; }
+.face-swap-card label { display: grid; gap: 8px; max-width: 520px; margin-top: 18px; }
+.face-path { overflow-wrap: anywhere; font-size: .87rem; opacity: .8; }
+.face-output-folder { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.face-swap-policy { border-left: 3px solid var(--blue); padding: 4px 20px; }
+.face-consent { display: flex; gap: 12px; align-items: flex-start; line-height: 1.5; }
+.face-consent input { width: 18px; height: 18px; flex-shrink: 0; margin-top: 3px; }
+.processing-job.face-swap-job { border-left: 4px solid var(--blue); }
+@media (max-width: 760px) { .face-swap-inputs { grid-template-columns: 1fr; } .face-swap-install, .face-output-folder { align-items: flex-start; flex-direction: column; } }
+
+.face-swap-card input:not([type=checkbox]) { min-height: 44px; padding: 10px 12px; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }

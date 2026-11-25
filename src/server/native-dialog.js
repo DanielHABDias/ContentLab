@@ -31,8 +31,9 @@ export class NativeDialog {
     return this.#choose({ kind: 'file', title, label: 'Pacotes Content Lab', extensions: PACKAGE_EXT });
   }
 
-  async chooseMedia({ title = 'Importar mídia', multiple = false } = {}) {
-    return this.#choose({ kind: 'file', title, label: 'Mídias', extensions: MEDIA_EXT, multiple });
+  async chooseMedia({ title = 'Importar mídia', multiple = false, mediaType } = {}) {
+    const extensions = mediaType === 'image' ? ['png', 'jpg', 'jpeg', 'webp'] : mediaType === 'video' ? ['mp4', 'mov', 'mkv', 'webm'] : MEDIA_EXT;
+    return this.#choose({ kind: 'file', title, label: mediaType === 'image' ? 'Fotos' : mediaType === 'video' ? 'Vídeos' : 'Mídias', extensions, multiple });
   }
 
   async #choose(options) {

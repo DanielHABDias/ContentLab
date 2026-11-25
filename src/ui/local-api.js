@@ -19,6 +19,10 @@ async function request(pathname, options = {}) {
 const post = (pathname, input) => request(pathname, { method: 'POST', body: JSON.stringify(input) });
 
 export const localApi = {
+  faceSwapStatus: () => request('/face-swap'),
+  faceSwapConfigure: input => post('/face-swap/configure', input),
+  faceSwapStart: input => post('/face-swap/start', input),
+  faceSwapReveal: jobId => post('/face-swap/reveal', { jobId }),
   googleArchive: input => post('/google/archive', input || {}),
   googleConnector: () => request('/google/connector'),
   googleStatus: () => request('/google/status'),
@@ -60,7 +64,7 @@ export const localApi = {
   runProjectAction: input => request('/projects/action', { method: 'POST', body: JSON.stringify(input) }),
   chooseDirectory: title => request('/dialog/directory', { method: 'POST', body: JSON.stringify({ title }) }),
   choosePackage: title => request('/dialog/package', { method: 'POST', body: JSON.stringify({ title }) }),
-  chooseMedia: (title, multiple = false) => request('/dialog/media', { method: 'POST', body: JSON.stringify({ title, multiple }) }),
+  chooseMedia: (title, multiple = false, mediaType) => request('/dialog/media', { method: 'POST', body: JSON.stringify({ title, multiple, mediaType }) }),
   importPackage: input => request('/packages/import', { method: 'POST', body: JSON.stringify(input) }),
   inspectPackage: input => post('/packages/inspect', input),
   importMedia: input => request('/media/import', { method: 'POST', body: JSON.stringify(input) }),

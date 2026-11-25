@@ -84,6 +84,10 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
       if (narrationMatch && narrationRoutes[narrationMatch[1]]) return json(response, 200, await application[narrationRoutes[narrationMatch[1]]](await readJson(request)));
       if (request.method === 'POST' && url.pathname === '/api/v1/system/apps') return json(response, 200, await application.systemApps());
       if (request.method === 'POST' && url.pathname === '/api/v1/system/close-app') return json(response, 200, await application.systemCloseApp(await readJson(request)));
+      if (request.method === 'GET' && url.pathname === '/api/v1/face-swap') return json(response, 200, await application.faceSwapStatus());
+      const faceSwapRoutes = { configure: 'faceSwapConfigure', start: 'faceSwapStart', reveal: 'faceSwapReveal' };
+      const faceSwapMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/face-swap\/([a-z]+)$/);
+      if (faceSwapMatch && faceSwapRoutes[faceSwapMatch[1]]) return json(response, 200, await application[faceSwapRoutes[faceSwapMatch[1]]](await readJson(request)));
       if (request.method === 'GET' && url.pathname === '/api/v1/queue') return json(response, 200, await application.processingQueue());
       const queueRoutes = { cancel: 'cancelProcessingJob', 'cancel-all': 'cancelProcessingQueue', clear: 'clearProcessingHistory' };
       const queueMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/queue\/([a-z-]+)$/);

@@ -42,3 +42,10 @@ test('sistema sem seletor explica alternativa e ferramenta ausente vira mensagem
   const missing = new NativeDialog({ execute: vi.fn(async () => { throw Object.assign(new Error('spawn'), { code: 'ENOENT' }); }), platform: 'linux' });
   await expect(missing.chooseDirectory()).rejects.toThrow('instale zenity');
 });
+
+test('troca de rosto filtra fotos e vídeos nos seletores nativos', async () => {
+  const execute = fake(''); const dialog = new NativeDialog({ execute, platform: 'linux' });
+  await dialog.chooseMedia({ mediaType: 'image' }); await dialog.chooseMedia({ mediaType: 'video' });
+  expect(execute.mock.calls[0][1]).toContain('--file-filter=Fotos | *.png *.jpg *.jpeg *.webp');
+  expect(execute.mock.calls[1][1]).toContain('--file-filter=Vídeos | *.mp4 *.mov *.mkv *.webm');
+});
