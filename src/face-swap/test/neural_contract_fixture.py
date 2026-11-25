@@ -8,7 +8,6 @@ neural=importlib.util.module_from_spec(spec);spec.loader.exec_module(neural)
 class FakeRuntime:
     disabled=False
     calls=[]
-    blocked=False
     class SessionOptions: pass
     class GraphOptimizationLevel: ORT_ENABLE_ALL=1
     @classmethod
@@ -27,9 +26,6 @@ class FakeRuntime:
                 cls.calls.append((name,inputs))
                 if name=='arcface_w600k_r50':return [np.arange(1,513,dtype=np.float32)[None]]
                 if name=='hyperswap_1a_256':return [np.ones((1,3,256,256),np.float32),np.zeros((1,1,256,256),np.float32)]
-                if name=='nsfw_1':return [np.full((1,9,1),1 if cls.blocked else 0,np.float32)]
-                if name=='nsfw_2':return [np.float32([[1,0] if cls.blocked else [0,1]])]
-                if name=='nsfw_3':return [np.zeros((1,4),np.float32)]
                 raise AssertionError(name)
         return Session()
 
@@ -48,7 +44,4 @@ name,inputs=next(item for item in FakeRuntime.calls if item[0]=='hyperswap_1a_25
 assert inputs['source'].shape==(1,512) and inputs['target'].shape==(1,3,256,256)
 assert np.array_equal(inputs['source'][0],identity)
 assert abs(float(inputs['target'].mean())-(30/127.5-1))<1e-6
-assert vision.content_assessment(frame)['flagged'] is False
-FakeRuntime.blocked=True
-assert vision.content_assessment(frame)['flagged'] is True
-print('NEURAL_CONTRACT_OK: identity512, normalization, neural output, CPU fallback, telemetry disabled before sessions, content guard')
+print('NEURAL_CONTRACT_OK: identity512, normalization, neural output, CPU fallback, telemetry disabled before sessions')

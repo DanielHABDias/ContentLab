@@ -3,7 +3,7 @@ import { Image, Film, ScanFace, ListOrdered, Settings2 } from 'lucide-react';
 import { localApi } from './local-api.js';
 
 const states = { queued: 'Aguardando', running: 'Em execução', completed: 'Concluído', failed: 'Falhou', cancelled: 'Cancelado' };
-const stageNames = { analysing: 'Análise do vídeo', preparing: 'Preparação', processing: 'Processamento', encoding: 'Codificação', validating: 'Verificação', completed: 'Concluído' };
+const stageNames = { preparing: 'Preparação', processing: 'Processamento', encoding: 'Codificação', validating: 'Verificação', completed: 'Concluído' };
 const facesOnly = result => result.jobs.filter(job => job.kind === 'face.swap');
 
 export function FaceSwapScreen({ onOpenQueue }) {
@@ -39,7 +39,7 @@ export function FaceSwapScreen({ onOpenQueue }) {
         <details><summary><Settings2 size={16}/> Configurar motor</summary>
           <div className="face-engine-setting"><span>Python <small className="face-path">{config?.python || 'Carregando…'}</small></span><button className="button quiet" disabled={busy || !config} onClick={choosePython}>Escolher Python</button></div>
           <div className="face-engine-setting"><span>Modelos <small className="face-path">{config?.modelsDirectory || 'Carregando…'}</small></span><button className="button quiet" disabled={busy || !config} onClick={() => folder('modelsDirectory')}>Escolher pasta dos modelos</button></div>
-        <p className="face-path">Perfil: HyperSwap 1a, ArcFace w600k_r50, YOLO Face, 2DFAN4, FAN 68/5 e três modelos de análise de conteúdo.</p></details>
+        <p className="face-path">Perfil: HyperSwap 1a, ArcFace w600k_r50, YOLO Face, 2DFAN4, FAN 68/5.</p></details>
       </div>
     </section>
     <form onSubmit={submit} className="face-swap-form">
@@ -48,17 +48,16 @@ export function FaceSwapScreen({ onOpenQueue }) {
         <section className="face-swap-card" aria-labelledby="face-target-title"><span className="eyebrow">Passo 2</span><h2 id="face-target-title"><Film size={21}/> Vídeo de destino</h2><p>O maior rosto do primeiro quadro será a referência. Prefira vídeos com uma pessoa, de frente, sem grandes oclusões.</p><button type="button" className="button quiet" disabled={busy} onClick={() => pick('video', setTarget)}>Escolher vídeo</button><p className="face-path">{target?.path || 'Nenhum vídeo selecionado'}</p>{target && <video className="face-input-preview" aria-label="Vídeo de entrada selecionado" controls preload="metadata" src={target.url} onError={() => setError('Prévia indisponível neste navegador. O motor verifica os codecs ao processar.')}/>}</section>
       </div>
       <section className="face-swap-card" aria-labelledby="face-output-title"><span className="eyebrow">Passo 3</span><h2 id="face-output-title">Salvar vídeo</h2><p>O destino inicial é Downloads do sistema. Arquivos existentes são preservados.</p><div className="face-output-folder"><span className="face-path">{config?.outputDirectory || 'Carregando destino…'}</span><button type="button" className="button quiet" disabled={busy || !config} onClick={() => folder('outputDirectory')}>Alterar pasta</button></div><label>Nome do arquivo (opcional)<input value={filename} onChange={event => setFilename(event.target.value)} placeholder="Nome automático único .mp4" maxLength={184}/></label></section>
-      <div className="face-swap-policy"><strong>Síntese neural em 256 px · perfil de pesquisa</strong><p>HyperSwap 1a com identidade ArcFace, landmarks refinados e seleção por referência. Vídeo H.264, FPS e áudio preservados conforme o formato; áudio incompatível com MP4 é convertido para AAC. Acelerador compatível quando disponível, com fallback CPU.</p><p>Implementação independente, com os modelos do perfil padrão 3.9.2. O filtro automático de nudez/conteúdo sexual avalia amostras do vídeo antes da síntese e pode apresentar falsos positivos. Expressão, perfil e oclusões afetam o resultado; equivalência visual ainda precisa de medição.</p><small>Use apenas mídias e rostos autorizados. Tudo é processado localmente, sem telemetria e com rede isolada no Linux.</small></div>
+      <div className="face-swap-policy"><strong>Síntese neural em 256 px · perfil de pesquisa</strong><p>HyperSwap 1a com identidade ArcFace, landmarks refinados e seleção por referência. Vídeo H.264, FPS e áudio preservados conforme o formato; áudio incompatível com MP4 é convertido para AAC. Acelerador compatível quando disponível, com fallback CPU.</p><p>Implementação independente, com os modelos do perfil padrão 3.9.2. Expressão, perfil e oclusões afetam o resultado; equivalência visual ainda precisa de medição.</p><small>Tudo é processado localmente, sem telemetria e com rede isolada no Linux.</small></div>
       <button className="button primary" type="submit" disabled={busy || !config?.ready || !source || !target}><ScanFace size={18}/> {busy ? 'Aguarde…' : 'Enviar troca de rosto à fila'}</button>
     </form>
     <section aria-labelledby="face-jobs-title"><div className="section-title"><h2 id="face-jobs-title">Suas trocas de rosto</h2><span>{jobs.length} trabalhos</span></div>
       {!jobs.length ? <p className="empty-state">Os trabalhos desta ferramenta aparecem aqui e na fila de processamento.</p> : <ul className="processing-jobs">{jobs.slice(0, 8).map(job => {
-        const measured = job.progress?.total > 0 && ['processing', 'encoding', 'analysing'].includes(job.progress?.stage);
-        const units = job.progress?.stage === 'analysing' ? 'amostras' : 'quadros';
+        const measured = job.progress?.total > 0 && ['processing', 'encoding'].includes(job.progress?.stage);
         return <li key={job.id} className={`processing-job face-swap-job ${job.state}`}>
           <div className="processing-job-heading"><strong>{job.label}</strong><span className={`queue-state ${job.state}`}>{states[job.state]}</span></div>
           <p role="status">{job.state === 'running' && stageNames[job.progress?.stage] ? `${stageNames[job.progress.stage]} · ` : ''}{job.progress?.phase}{job.state === 'queued' && job.queuePosition ? ` · posição ${job.queuePosition}` : ''}</p>
-          {job.state === 'running' && <div className="face-stage-progress"><progress aria-label={measured ? `${units === 'amostras' ? 'Amostras' : 'Quadros'} · ${stageNames[job.progress.stage]}` : 'Preparando vídeo'} {...(measured ? { value: job.progress.done, max: job.progress.total } : {})}/>{measured && <span>{job.progress.done} / {job.progress.total} {units}</span>}</div>}
+          {job.state === 'running' && <div className="face-stage-progress"><progress aria-label={measured ? `Quadros · ${stageNames[job.progress.stage]}` : 'Preparando vídeo'} {...(measured ? { value: job.progress.done, max: job.progress.total } : {})}/>{measured && <span>{job.progress.done} / {job.progress.total} quadros</span>}</div>}
           {job.error && <p className="queue-error">{job.error}</p>}
           {job.state === 'completed' && job.output && <video className="face-result-preview" aria-label={`Resultado de ${job.label}`} src={localApi.faceSwapMediaUrl(job.id)} controls preload="metadata"/>}
           <div className="take-actions">{['queued', 'running'].includes(job.state) && <button className="mini-button" disabled={busy} onClick={() => act(async () => { await localApi.cancelProcessingJob(job.id); setJobs(facesOnly(await localApi.processingQueue())); })}>Cancelar trabalho</button>}{job.state === 'completed' && <button className="mini-button" disabled={busy} onClick={() => act(() => localApi.faceSwapReveal(job.id))}>Mostrar arquivo</button>}</div>

@@ -34,26 +34,5 @@ export const FACE_MODELS = [
     "license": "OpenRAIL-M (declared)",
     "purpose": "68-from-5 landmark estimator",
     "source": "https://huggingface.co/facefusion/models-3.0.0/blob/main/fan_68_5.onnx"
-  },
-  {
-    "file": "nsfw_1.onnx",
-    "sha256": "3debfd72763bc931dd308f57d1e9299ae13bb309d14ddbdc17ce8f1fd42f96af",
-    "license": "Apache-2.0 (declared)",
-    "purpose": "content analysis",
-    "source": "https://huggingface.co/facefusion/models-3.3.0/blob/main/nsfw_1.onnx"
-  },
-  {
-    "file": "nsfw_2.onnx",
-    "sha256": "5aae1806ce44e3c27fab0a7d44eed581dd25ca71a4387ff809a191c98239c1be",
-    "license": "Apache-2.0 (declared)",
-    "purpose": "content analysis",
-    "source": "https://huggingface.co/facefusion/models-3.3.0/blob/main/nsfw_2.onnx"
-  },
-  {
-    "file": "nsfw_3.onnx",
-    "sha256": "778139fb930240ac39812a1480295bfc5dc2cec8a8e46ee6b453481d600c0fa2",
-    "license": "MIT (declared)",
-    "purpose": "content analysis",
-    "source": "https://huggingface.co/facefusion/models-3.3.0/blob/main/nsfw_3.onnx"
   }
 ];

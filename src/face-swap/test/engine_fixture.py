@@ -20,6 +20,12 @@ baseline_spec.loader.exec_module(baseline)
 
 
 class SyntheticVision:
+    def content_assessment(self, frame):
+        raise AssertionError('Content classification must never run in the face-swap pipeline')
+
+    def check_content(self, frame):
+        raise AssertionError('Legacy content classification must never run')
+
     def faces(self, image):
         h, w = image.shape[:2]
         return [np.float32([0, 0, w, h, .32*w, .36*h, .68*w, .36*h, .5*w, .55*h, .37*w, .73*h, .63*w, .73*h, .99])]

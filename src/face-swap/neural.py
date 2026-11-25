@@ -162,27 +162,3 @@ class NeuralVision:
         projected = cv.warpAffine(pixels, inverse, dimensions, borderMode=cv.BORDER_REPLICATE)
         # Default box mask intentionally does not use the optional learned mask output.
         return np.clip(frame.astype(np.float32)*(1-alpha) + projected*alpha, 0, 255).astype(np.uint8)
-
-    def content_assessment(self, frame):
-        votes = []
-        scores = {}
-        for name, size, mean, std in [('nsfw_1',640,[0,0,0],[1,1,1]), ('nsfw_2',384,[.5,.5,.5],[.5,.5,.5]), ('nsfw_3',448,[.48145466,.4578275,.40821073],[.26862954,.26130258,.27577711])]:
-            h,w = frame.shape[:2]
-            scale = min(size/w, size/h)
-            rw,rh = max(1,int(w*scale)),max(1,int(h*scale))
-            canvas = np.zeros((size,size,3), np.uint8)
-            left,top = (size-rw)//2,(size-rh)//2
-            canvas[top:top+rh,left:left+rw] = cv.resize(frame,(rw,rh))
-            tensor = (canvas[...,::-1].astype(np.float32)/255 - np.float32(mean)) / np.float32(std)
-            value = self.infer(name, {'input': tensor.transpose(2,0,1)[None]})[0]
-            if name == 'nsfw_1':
-                score = float(value[:,4:,...].max())
-                votes.append(score > .2)
-            elif name == 'nsfw_2':
-                score = float(value[0,0]-value[0,1])
-                votes.append(score > .25)
-            else:
-                score = float(value[0,2]+value[0,3]-value[0,0]-value[0,1])
-                votes.append(score > 10.5)
-            scores[name] = score
-        return {'flagged': sum(votes) >= 2, 'scores': scores, 'votes': votes}

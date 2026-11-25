@@ -34,7 +34,7 @@ export class FaceSwapEngine {
     }
     if (this.platform !== 'linux') throw fail('ISOLATION_UNAVAILABLE', 'O isolamento local deste motor está disponível no Linux.');
     await access(this.sandbox, constants.X_OK).catch(() => { throw fail('ISOLATION_UNAVAILABLE', 'Instale bubblewrap para bloquear a rede do processo.'); });
-    return { python, modelsDirectory: directory, version: 'contentlab-hyperswap-research-v1' };
+    return { python, modelsDirectory: directory, version: 'contentlab-hyperswap-research-v2' };
   }
   async run({ runtime, source, target, output, workspace, signal, progress }) {
     const { python, modelsDirectory } = await this.inspect(runtime);
@@ -44,7 +44,7 @@ export class FaceSwapEngine {
     await new Promise((resolve, reject) => {
       if (signal.aborted) { reject(fail('CANCELLED', 'Cancelado')); return; }
       const child = this.launch(this.sandbox, args, { cwd: workspace, shell: false, detached: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, OMP_NUM_THREADS: '1', HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', DO_NOT_TRACK: '1', OPENCV_LOG_LEVEL: 'ERROR' } });
-      let timer; let buffer = ''; let lastError = ''; let lastCode = 'FACE_ENGINE_PROCESS';
+      let timer; let buffer = ''; let lastError = '';
       const kill = kind => { try { process.kill(-child.pid, kind); } catch { child.kill(kind); } };
       const abort = () => { kill('SIGTERM'); timer = setTimeout(() => kill('SIGKILL'), 2000); timer.unref?.(); };
       signal.addEventListener('abort', abort, { once: true });
@@ -58,9 +58,8 @@ export class FaceSwapEngine {
             try {
               const event = JSON.parse(line.slice(11));
               if (event.stage) stages.add(event.stage);
-              if (event.metrics) metrics = { frames: event.metrics.frames, facesComposited: event.metrics.facesComposited, audio: event.metrics.audio, fps: event.metrics.fps, provider: event.metrics.provider, contentAnalysis: event.metrics.contentAnalysis };
+              if (event.metrics) metrics = { frames: event.metrics.frames, facesComposited: event.metrics.facesComposited, audio: event.metrics.audio, fps: event.metrics.fps, provider: event.metrics.provider };
               if (event.phase) progress({ phase: String(event.phase).slice(0, 160), stage: event.stage || 'preparing', done: Number.isFinite(event.done) ? event.done : 0, total: Number.isFinite(event.total) && event.total > 0 ? event.total : null });
-              if (event.code === 'CONTENT_CHECK_FLAGGED') lastCode = event.code;
               if (event.error) lastError = String(event.error).slice(0, 300);
             } catch { /* unrelated log */ }
           }
@@ -69,7 +68,7 @@ export class FaceSwapEngine {
       child.stdout.on('data', consume); child.stderr.on('data', consume);
       const cleanup = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); };
       child.once('error', error => { cleanup(); reject(fail('FACE_ENGINE_PROCESS', `Não foi possível iniciar o processo isolado: ${error.code || 'erro local'}`)); });
-      child.once('close', code => { consume('\n'); cleanup(); if (signal.aborted) reject(fail('CANCELLED', 'Cancelado')); else if (code === 0) resolve(); else reject(fail(lastCode, lastError || 'O motor não concluiu. Confira o runtime Python, os modelos locais e a permissão do bubblewrap. Nenhum download foi iniciado.')); });
+      child.once('close', code => { consume('\n'); cleanup(); if (signal.aborted) reject(fail('CANCELLED', 'Cancelado')); else if (code === 0) resolve(); else reject(fail('FACE_ENGINE_PROCESS', lastError || 'O motor não concluiu. Confira o runtime Python, os modelos locais e a permissão do bubblewrap. Nenhum download foi iniciado.')); });
     });
     const info = await lstat(output);
     if (!info.isFile() || info.size === 0) throw fail('OUTPUT_MISSING', 'O processo não produziu um vídeo válido.');

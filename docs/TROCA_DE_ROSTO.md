@@ -29,7 +29,7 @@ O pacote ONNX Runtime instalado neste desktop usa **CPU**, validada por inferên
 
 ## Modelos obrigatórios e procedência
 
-Oito modelos são usados no perfil ativo. A presença e SHA-256 de todos são verificados antes de executar; pesos ausentes, trocados ou ponteiros LFS são recusados. Os arquivos `.hash` da origem foram preservados no cache, mas o contrato do Content Lab fixa SHA-256 próprio em `src/face-swap/models.js`.
+Cinco modelos são usados no perfil ativo. Os classificadores de conteúdo não são carregados, exigidos ou executados. A presença e SHA-256 de todos são verificados antes de executar; pesos ausentes, trocados ou ponteiros LFS são recusados. Os arquivos `.hash` da origem foram preservados no cache, mas o contrato do Content Lab fixa SHA-256 próprio em `src/face-swap/models.js`.
 
 | Arquivo | Declaração de licença/inventário | SHA-256 |
 | --- | --- | --- |
@@ -38,15 +38,12 @@ Oito modelos são usados no perfil ativo. A presença e SHA-256 de todos são ve
 | `yoloface_8n.onnx` | GPL-3.0 (declared) | `821cdbb1e65fbbabdde7dd0933f754797a343e56fd962729c61ffcefcd135929` |
 | `2dfan4.onnx` | MIT (declared) | `678c6fa539d52335a31c980feefdf4a6e02d781d83dce00af8a894f114557285` |
 | `fan_68_5.onnx` | OpenRAIL-M (declared) | `ea05f7d9d014ae1d9cdc6e9c72643d8f00d198b5db3fdd384148ddff499a613e` |
-| `nsfw_1.onnx` | Apache-2.0 (declared) | `3debfd72763bc931dd308f57d1e9299ae13bb309d14ddbdc17ce8f1fd42f96af` |
-| `nsfw_2.onnx` | Apache-2.0 (declared) | `5aae1806ce44e3c27fab0a7d44eed581dd25ca71a4387ff809a191c98239c1be` |
-| `nsfw_3.onnx` | MIT (declared) | `778139fb930240ac39812a1480295bfc5dc2cec8a8e46ee6b453481d600c0fa2` |
 
 Fontes dos artefatos e declarações: [FaceFusion models 3.3.0](https://huggingface.co/facefusion/models-3.3.0/tree/main), [models 3.0.0](https://huggingface.co/facefusion/models-3.0.0/tree/main), [HyperSwap](https://github.com/facefusion/facefusion-labs/tree/master/hyperswap), [política InsightFace](https://github.com/deepinsight/insightface#license). Os hashes locais de HyperSwap e ArcFace coincidem com os SHA-256 publicados nas páginas oficiais dos respectivos binários.
 
 Os rótulos não substituem termos completos: o LICENSE oficial HyperSwap consultado contém somente ResearchRAIL-MS e copyright; o código 3.9.2 declara ResearchRAIL. InsightFace distingue código MIT dos pesos destinados a pesquisa não comercial. O usuário declarou essa finalidade e autorização verbal; este perfil não anuncia permissão comercial nem direitos gerais de redistribuição. A licença do código do Content Lab não relicencia os pesos. Preserve os termos/avisos dos fornecedores na instalação. A aprovação local não deve ser interpretada como autorização para distribuir modelos junto ao app.
 
-O cache também contém modelos opcionais da referência para completude do material fornecido. FairFace não é executado: os filtros demográficos estão desligados no perfil padrão e não alimentam o swapper. XSeg/BiSeNet não são usados na máscara box padrão; Kim Vocal não é necessário para preservar o áudio original por mux. Esses quatro artefatos não são dependências de execução deste perfil e não são empacotados.
+O cache também contém modelos opcionais da referência para completude do material fornecido. FairFace não é executado: os filtros demográficos estão desligados no perfil padrão e não alimentam o swapper. XSeg/BiSeNet não são usados na máscara box padrão; Kim Vocal não é necessário para preservar o áudio original por mux. Esses artefatos, assim como os três classificadores de conteúdo ainda presentes no cache antigo, não são dependências de execução deste perfil e não são empacotados. Manter arquivos inativos no cache não os carrega na memória nem executa inferência.
 
 ## Correspondência com o FaceFusion 3.9.2
 
@@ -66,13 +63,13 @@ Referência confirmada no checkout local `../FaceFusion`, commit `decc6c9d8f8e01
 | Vídeo | Qualidade 80, veryfast, escala 1.0, FPS sem override | libx264 CRF 10, veryfast, escala 1; PTS originais, inclusive VFR; sem B frames para duração final explícita |
 | Áudio | Encoder selecionado por disponibilidade; qualidade 80, volume 100 | Pacotes AAC copiados; demais codecs convertidos para AAC q=1.6 para compatibilidade MP4/player; offset mantido. Divergência explícita do seletor de encoder da referência |
 | Memória | strict pode liberar modelos/sessões entre frames | Sessões próprias reutilizadas dentro de um job; maior RAM e menos custo de recarga. Um job por vez na fila existente |
-| Conteúdo | Três modelos com decisão por maioria; vídeo usa taxa de amostras positivas | Mesmos checkpoints e interpretação de scores. Somente o vídeo de destino é avaliado: amostras a cada ~1 s, agregadas no vídeo inteiro antes da síntese; bloqueio apenas se mais de 10% tiverem maioria positiva, conforme a referência. A foto de origem não recebe uma checagem extra que não existe nesse caminho da referência. Não há opção de desativação |
+| Conteúdo | Classificadores semânticos próprios da referência | Removidos por solicitação explícita do usuário; apenas aviso de uso autorizado. Não há análise, pontuação ou bloqueio semântico de foto/vídeo |
 
 Usar os mesmos modelos e parâmetros reduz divergências, mas não comprova paridade visual. Versão do runtime, backend numérico, interpolação/ROI e casos difíceis ainda podem diferir. A pesquisa anterior de licenças/contratos permanece registrada no checkpoint local, não como permissão geral de distribuição.
 
 ## Fila, progresso, saída e streaming
 
-Os jobs `face.swap` compartilham o slot FIFO existente e são visualmente separados dos projetos. Preparação/verificação são indeterminadas; a análise do vídeo mostra amostras efetivamente verificadas sobre o total; processamento mostra quadros realmente concluídos sobre o total do FFprobe; codificação usa `frame=` do FFmpeg. Não se estima uma porcentagem global artificial. O resultado do job registra frames, faces processadas, FPS, provider, tratamento do áudio, resumo agregado da análise e fases observadas, inclusive codificação que pode ser rápida demais para um ciclo de polling da UI.
+Os jobs `face.swap` compartilham o slot FIFO existente e são visualmente separados dos projetos. Preparação/verificação são indeterminadas; processamento mostra quadros realmente concluídos sobre o total do FFprobe; codificação usa `frame=` do FFmpeg. Não se estima uma porcentagem global artificial. O resultado do job registra frames, faces processadas, FPS, provider, tratamento do áudio e fases observadas, inclusive codificação que pode ser rápida demais para um ciclo de polling da UI.
 
 Cancelamento encerra o grupo de processos e o namespace PID, com SIGKILL após 2 s se necessário. A saída só é publicada após sucesso e FFprobe confirmar vídeo/duração. O hard link atômico recusa EEXIST, inclusive em corrida. Falha/cancelamento limpa temporários e não publica vídeo parcial. Filesystems sem hard links falham preservando arquivos existentes. Queda abrupta pode deixar `.contentlab-face-*`; confira a fila antes de limpar manualmente. Limpar histórico mantém arquivos, mas remove a autorização de streaming do job.
 
@@ -83,7 +80,7 @@ A foto e o vídeo entram somente pelo diálogo nativo: `POST /face-swap/select` 
 ## Validação executada e limites
 
 - UI automatizada parte de `App`, abre a aba, seleciona entradas pelo contrato do diálogo, confere imagem/players, envio sem confirmação, barras reais por etapa e player de saída. Backend cobre tokens, caminhos recusados, arquivos alterados, Range, migração, FIFO, cancelamento e proteção de saída.
-- Contratos neurais com runtime **simulado** verificam 512 valores, normalização, uso da saída neural, fallback CPU, telemetria desligada antes das sessões e decisão de conteúdo por maioria.
+- Contratos neurais com runtime **simulado** verificam 512 valores, normalização, uso da saída neural, fallback CPU e telemetria desligada antes das sessões.
 - Inferência **real**, com os modelos locais, passou pelo servidor HTTP/seleção/fila/adapter/bubblewrap, sem rede e sem executar FaceFusion. As cinco fixtures são ilustrações faciais procedurais originais: frontal, boca aberta, perfil aproximado, oclusão parcial e deslocamento. Todas foram detectadas e corresponderam à referência. O teste confirmou áudio AAC byte a byte, timestamps, contagem/duração de cinco frames e Range no resultado.
 - Foi gerado comparativo visual entrada/compositor anterior/neural. A inspeção mostrou que o neural acompanha a boca aberta sem o retângulo de fotografia do baseline; a oclusão parcial ainda produz artefatos e a máscara padrão não garante preservar a mão. As ilustrações têm identidades semelhantes: o cosseno ArcFace não melhorou no neural e não é um indicador suficiente de qualidade aqui. Não foi declarada vitória por métrica nem equivalência fotorealista.
 - O muxer comum também passou com CFR 30000/1001 e VFR em mídia sintética. O provider real testado foi CPU. CUDA/fallback real em GPU, rostos fotorealistas, perfil de cabeça 3D real, oclusões complexas e paridade contra um vídeo efetivamente renderizado pelo FaceFusion **não foram validados**. Não foi lida mídia pessoal nem repetida a abertura bloqueada do aplicativo FaceFusion.
@@ -94,8 +91,11 @@ Limites de formatos: MP4 H.264 4:2:0 exige dimensões pares; o motor pede ajuste
 
 Para repetir: `npm test -- src/face-swap src/ui/FaceSwapScreen.test.jsx src/ui/App.test.jsx src/server/http-server.test.js src/server/native-dialog.test.js src/ui/QueueScreen.test.jsx`; `npm run build`. O teste explícito com pesos é `npm run qa:face-swap`: usa apenas fixtures procedurais próprias e não baixa modelos. Pode receber `CONTENTLAB_FACE_TEST_PYTHON` e `CONTENTLAB_FACE_TEST_MODELS`. Os testes Python de contratos/pixels comuns precisam do runtime local e ficam marcados como skipped se ele não existir. Fixtures estão em `src/face-swap/test/`, excluído do pacote pelo filtro de testes existente.
 
-## Correção de falso bloqueio por critério mais restritivo
 
-A primeira versão neural interrompia no primeiro sample sinalizado. Isso diferia do critério agregado da referência e podia rejeitar um vídeo cuja taxa final não excederia 10%. Foi reproduzido com uma fixture de 13 amostras: 1 sinalizada interrompia antes e agora permite processar; 2/13 ainda bloqueia; exatamente 1/10 não bloqueia. A análise completa agora ocorre antes da síntese, evitando descartar trabalho neural no meio do vídeo. Não foi reaberta nem reprocessada mídia pessoal durante a depuração. O registro do job reportado mostrava bloqueio no meio do processamento, sem scores suficientes para concluir se a mídia era um falso positivo.
+## Aviso sem análise automática de conteúdo
 
-A mensagem agora identifica o filtro automático de nudez/conteúdo sexual, informa contagem/taxa de amostras e admite a possibilidade de falso positivo. Usa o código `CONTENT_CHECK_FLAGGED` e informa que nenhum arquivo de saída foi salvo; a aba nunca publica vídeos automaticamente. Não foi removida a verificação nem prometido que o mesmo vídeo necessariamente passará. A seleção de mídia continua sendo feita pelo usuário na aba.
+Por solicitação explícita do usuário, o motor não inclui classificadores semânticos de conteúdo: não examina nudez/conteúdo sexual, não calcula taxa de amostras nem bloqueia arquivos por essa classificação. A etapa de análise e seus modelos foram retirados do código e do contrato de dependências. Permanece somente o aviso curto de usar mídias e rostos próprios ou autorizados, sem checkbox obrigatório.
+
+Detecção de rostos, limiares de correspondência de identidade, alinhamento, máscara de mesclagem, validação de arquivos/saída e isolamento local continuam sendo requisitos técnicos do processamento. Não são filtros semânticos de conteúdo. A ausência de rosto ou um erro de codec/caminho continua podendo falhar com mensagem técnica.
+
+A regressão de pipeline usa fixtures que falham se qualquer interface antiga de classificação for chamada; o processamento passa sem chamá-las. O QA neural explícito também pode ser executado com uma pasta contendo apenas os cinco modelos ativos, sem nenhum classificador. Os arquivos antigos de classificação no cache não são executados. Jobs encerrados antes da mudança preservam suas mensagens históricas. A escolha de uso e permissões das mídias continua sendo do usuário.
