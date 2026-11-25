@@ -19,6 +19,8 @@ async function request(pathname, options = {}) {
 const post = (pathname, input) => request(pathname, { method: 'POST', body: JSON.stringify(input) });
 
 export const localApi = {
+  faceSwapSelect: kind => post('/face-swap/select', { kind }),
+  faceSwapMediaUrl: jobId => `/api/v1/face-swap/media?job=${encodeURIComponent(jobId)}`,
   faceSwapStatus: () => request('/face-swap'),
   faceSwapConfigure: input => post('/face-swap/configure', input),
   faceSwapStart: input => post('/face-swap/start', input),

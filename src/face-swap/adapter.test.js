@@ -4,49 +4,47 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { FaceFusionAdapter, absolute } from './adapter.js';
-
+import { FaceSwapEngine, absolute } from './adapter.js';
+import { FACE_MODELS } from './models.js';
 const roots = [];
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
 async function fixture() {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'face-adapter-')); roots.push(root);
-  await mkdir(path.join(root, 'facefusion')); await mkdir(path.join(root, '.venv/bin'), { recursive: true });
-  await writeFile(path.join(root, 'facefusion/metadata.py'), "METADATA = {'version': '3.9.2'}");
-  await writeFile(path.join(root, '.venv/bin/python'), '', { mode: 0o700 });
-  const output = path.join(root, 'result.mp4');
-  return { root, output, source: path.join(root, 'photo.png'), target: path.join(root, 'video.mp4') };
+  const root = await mkdtemp(path.join(os.tmpdir(), 'face-engine-')); roots.push(root);
+  const runtime = { python: process.execPath, modelsDirectory: root };
+  const input = { runtime, source: path.join(root, 'photo.png'), target: path.join(root, 'video.mp4'), output: path.join(root, 'result.mp4'), workspace: root, signal: new AbortController().signal, progress: vi.fn() };
+  return { root, runtime, input };
 }
-test('rejects relative, remote and control-character paths', () => {
+test('rejects remote, relative and control-character paths', () => {
   for (const value of ['relative.png', 'https://example.com/a.mp4', '//server/file', '/tmp/a\n.mp4', null]) expect(() => absolute(value)).toThrow();
 });
-test('inspects version and executable without launching FaceFusion; fails closed without isolation', async () => {
-  const { root } = await fixture(); const launch = vi.fn();
-  const adapter = new FaceFusionAdapter({ launch, sandbox: process.execPath });
-  expect((await adapter.inspect(root)).version).toBe('3.9.2'); expect(launch).not.toHaveBeenCalled();
-  await expect(new FaceFusionAdapter({ sandbox: '/does-not-exist' }).inspect(root)).rejects.toMatchObject({ code: 'ISOLATION_UNAVAILABLE' });
-  await expect(new FaceFusionAdapter({ platform: 'darwin' }).inspect(root)).rejects.toMatchObject({ code: 'ISOLATION_UNAVAILABLE' });
-  await writeFile(path.join(root, 'facefusion/metadata.py'), "METADATA = {'version': '4.0.0'}");
-  await expect(adapter.inspect(root)).rejects.toMatchObject({ code: 'FACEFUSION_VERSION' });
+test('inspection fails on missing or non-verified weights without invoking any Python', async () => {
+  const { root, runtime } = await fixture(); const launch = vi.fn(); const adapter = new FaceSwapEngine({ launch });
+  await expect(adapter.inspect({ ...runtime, python: '/does-not-exist' })).rejects.toMatchObject({ code: 'RUNTIME_MISSING' });
+  await expect(adapter.inspect(runtime)).rejects.toMatchObject({ code: 'MODELS_MISSING' });
+  await writeFile(path.join(root, FACE_MODELS[0].file), 'unverified weights');
+  await expect(adapter.inspect(runtime)).rejects.toMatchObject({ code: 'MODEL_CHECKSUM' });
+  expect(launch).not.toHaveBeenCalled();
 });
-test('process fixture exercises safe argv, progress, completion and errors without third-party runtime', async () => {
-  const { root, output, source, target } = await fixture(); const progress = vi.fn();
+test('subprocess contract uses our engine and explicit frame counts, never FaceFusion or inferred percentages', async () => {
+  const { runtime, input } = await fixture();
   const launch = vi.fn((command, args, options) => {
-    expect(args).toContain('--unshare-net'); expect(args).toContain('--die-with-parent');
-    expect(args.slice(-6)).toEqual([expect.stringMatching(/runner.py$/), root, source, target, output, root]);
-    expect(options.shell).toBe(false); expect(options.env.GRADIO_ANALYTICS_ENABLED).toBe('False');
-    return spawn(process.execPath, ['-e', `require('fs').writeFileSync(process.argv[1], 'fixture'); console.log('CONTENTLAB {"phase":"CPU fixture"}'); console.log('stage 45%');`, output], options);
+    expect(args).toContain('--unshare-net'); expect(args).toContain('--unshare-pid');
+    expect(args).toContain('-I'); expect(args).toContain('--models'); expect(args).toContain(runtime.modelsDirectory);
+    expect(args.find(arg => arg.endsWith('engine.py'))).toBeTruthy(); expect(args.join(' ')).not.toMatch(/facefusion|headless-run/i);
+    expect(options.shell).toBe(false); expect(options.env.DO_NOT_TRACK).toBe('1');
+    return spawn(process.execPath, ['-e', `require('fs').writeFileSync(process.argv[1], 'fixture'); console.log('CONTENTLAB {"stage":"processing","phase":"Quadro","done":2,"total":8}'); console.log('stage 45%');`, input.output], options);
   });
-  const adapter = new FaceFusionAdapter({ sandbox: process.execPath, launch });
-  await adapter.run({ installation: root, source, target, output, workspace: root, signal: new AbortController().signal, progress });
-  expect(await readFile(output, 'utf8')).toBe('fixture'); expect(progress).toHaveBeenCalledWith({ phase: 'CPU fixture', done: 0, total: null });
-  expect(progress).toHaveBeenCalledWith({ phase: 'Processando etapa do vídeo', done: 45, total: 100 });
+  const adapter = new FaceSwapEngine({ sandbox: process.execPath, launch }); adapter.inspect = vi.fn(async () => runtime);
+  await adapter.run(input);
+  expect(await readFile(input.output, 'utf8')).toBe('fixture');
+  expect(input.progress).toHaveBeenCalledExactlyOnceWith({ stage: 'processing', phase: 'Quadro', done: 2, total: 8 });
   adapter.launch = (command, args, options) => spawn(process.execPath, ['-e', "console.log('CONTENTLAB {\"error\":\"Modelos ausentes\"}'); process.exit(2)"], options);
-  await expect(adapter.run({ installation: root, source, target, output, workspace: root, signal: new AbortController().signal, progress })).rejects.toThrow('Modelos ausentes');
+  await expect(adapter.run(input)).rejects.toThrow('Modelos ausentes');
 });
-test('cancellation terminates the fixture process and rejects the job', async () => {
-  const { root, output, source, target } = await fixture(); const controller = new AbortController();
-  const adapter = new FaceFusionAdapter({ sandbox: process.execPath, launch: (command, args, options) => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], options) });
-  const pending = adapter.run({ installation: root, source, target, output, workspace: root, signal: controller.signal, progress: vi.fn() });
-  setTimeout(() => controller.abort(), 100);
+test('cancellation terminates the isolated-process fixture', async () => {
+  const { runtime, input } = await fixture(); const controller = new AbortController();
+  const adapter = new FaceSwapEngine({ sandbox: process.execPath, launch: (command, args, options) => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], options) });
+  adapter.inspect = vi.fn(async () => runtime);
+  const pending = adapter.run({ ...input, signal: controller.signal }); setTimeout(() => controller.abort(), 100);
   await expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
 });

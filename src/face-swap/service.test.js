@@ -13,12 +13,13 @@ async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'face-service-')); resources.push(root);
   const source = path.join(root, 'photo.png'); const target = path.join(root, 'video.mp4');
   await writeFile(source, 'synthetic photo'); await writeFile(target, 'synthetic video');
-  const adapter = { inspect: vi.fn(async installation => ({ root: installation, version: '3.9.2' })), run: vi.fn(async ({ output, progress }) => { progress({ phase: 'Fixture', done: 50, total: 100 }); await writeFile(output, 'synthetic result'); }) };
+  const adapter = { inspect: vi.fn(async runtime => ({ ...runtime, version: 'contentlab-aligned-v1' })), run: vi.fn(async ({ output, progress }) => { progress({ phase: 'Fixture', done: 50, total: 100 }); await writeFile(output, 'synthetic result'); }) };
   const media = { probe: vi.fn(async () => ({ streams: [{ codec_type: 'video', width: 16, height: 16 }], format: { duration: '1' } })) };
   const opener = { reveal: vi.fn() };
-  const app = new LocalApplicationService({ dataDirectory: path.join(root, 'data'), media, opener, faceSwap: { adapter, downloads: async () => root } });
-  await app.ready(); await app.faceSwapConfigure({ installation: root });
-  return { app, root, source, target, adapter, media, opener, input: { source, target, authorized: true, filename: 'result.mp4' } };
+  const app = new LocalApplicationService({ dataDirectory: path.join(root, 'data'), media, opener, dialog: { chooseMedia: async ({ mediaType }) => mediaType === 'image' ? source : target }, faceSwap: { adapter, downloads: async () => root } });
+  await app.ready();
+  const photo = await app.faceSwapSelect({ kind: 'photo' }); const video = await app.faceSwapSelect({ kind: 'video' });
+  return { app, root, source, target, adapter, media, opener, input: { sourceId: photo.id, targetId: video.id, filename: 'result.mp4' } };
 }
 test('HTTP entry point configures, queues standalone job, exposes result, reveals it and preserves history outputs', async () => {
   const { app, root, input, opener } = await fixture();
@@ -35,10 +36,9 @@ test('HTTP entry point configures, queues standalone job, exposes result, reveal
   await post('/queue/clear', {}); expect(await readFile(path.join(root, 'result.mp4'), 'utf8')).toBe('synthetic result');
   expect(await readdir(root)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^\.contentlab-face-/)]));
 });
-test('validates consent, media, output names and refuses existing files and reserved destinations', async () => {
+test('validates selected media and output names and refuses existing files and reserved destinations', async () => {
   const { app, root, input } = await fixture(); app.workScheduler.pause();
-  await expect(app.faceSwapStart({ ...input, authorized: false })).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
-  await expect(app.faceSwapStart({ ...input, source: 'https://example.com/photo.png' })).rejects.toMatchObject({ code: 'INVALID_PATH' });
+  await expect(app.faceSwapStart({ ...input, sourceId: 'https://example.com/photo.png' })).rejects.toMatchObject({ code: 'SELECTION_REQUIRED' });
   await expect(app.faceSwapStart({ ...input, filename: '../other.mp4' })).rejects.toMatchObject({ code: 'INVALID_OUTPUT' });
   const job = await app.faceSwapStart(input);
   await expect(app.faceSwapStart(input)).rejects.toMatchObject({ code: 'OUTPUT_EXISTS' });
@@ -90,4 +90,31 @@ test('concurrent requests reserve one destination only and running cancellation 
   await app.cancelProcessingJob({ jobId: running.id });
   expect((await app.mediaOps.jobs.waitFor(running.id)).state).toBe('cancelled');
   expect((await readdir(root)).some(name => name === 'result.mp4' || name.startsWith('.contentlab-face-'))).toBe(false);
+});
+
+test('previews require native selection or a completed job, support Range and reject arbitrary paths and changed media', async () => {
+  const { app, root, source, input } = await fixture();
+  const server = createContentLabServer({ application: app, staticDirectory: root }); resources.unshift(server);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}/api/v1/face-swap/media`;
+  const preview = await fetch(`${base}?selection=${input.sourceId}`, { headers: { range: 'bytes=1-4' } });
+  expect(preview.status).toBe(206); expect(preview.headers.get('content-range')).toBe('bytes 1-4/15');
+  expect(await preview.text()).toBe('ynth');
+  expect((await fetch(`${base}?selection=${input.targetId}`, { headers: { range: 'bytes=900-' } })).status).toBe(416);
+  const arbitrary = await fetch(`${base}?path=${encodeURIComponent(source)}`); expect(arbitrary.ok).toBe(false);
+  expect((await fetch(`${base}?job=missing`)).ok).toBe(false);
+  const job = await app.faceSwapStart(input); await app.mediaOps.jobs.waitFor(job.id);
+  const output = await fetch(`${base}?job=${job.id}`, { headers: { range: 'bytes=-6' } });
+  expect(output.status).toBe(206); expect(output.headers.get('content-type')).toBe('video/mp4'); expect(await output.text()).toBe('result');
+  await writeFile(source, 'changed by user');
+  await expect(app.faceSwapStart({ ...input, filename: 'new.mp4' })).rejects.toMatchObject({ code: 'SELECTION_CHANGED' });
+  expect((await fetch(`${base}?selection=${input.sourceId}`)).ok).toBe(false);
+});
+test('legacy installation config is ignored and no confirmation field is required', async () => {
+  const { app, root, input, adapter } = await fixture();
+  await mkdir(path.join(app.dataDirectory, 'face-swap'), { recursive: true });
+  await writeFile(path.join(app.dataDirectory, 'face-swap/settings.json'), JSON.stringify({ installation: '/legacy/FaceFusion', outputDirectory: root }));
+  const state = await app.faceSwapStatus(); expect(state).not.toHaveProperty('installation'); expect(state.python).toContain('venvs/face-swap/bin/python');
+  const job = await app.faceSwapStart(input); expect((await app.mediaOps.jobs.waitFor(job.id)).state).toBe('completed');
+  expect(adapter.run.mock.calls[0][0]).not.toHaveProperty('installation');
 });

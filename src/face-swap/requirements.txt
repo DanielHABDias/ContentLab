@@ -1,0 +1,3 @@
+# Install explicitly, preferably from a verified offline wheelhouse. No runtime pip/download.
+numpy==2.5.5
+opencv-python-headless==5.1.0.95

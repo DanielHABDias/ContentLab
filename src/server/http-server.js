@@ -84,8 +84,9 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
       if (narrationMatch && narrationRoutes[narrationMatch[1]]) return json(response, 200, await application[narrationRoutes[narrationMatch[1]]](await readJson(request)));
       if (request.method === 'POST' && url.pathname === '/api/v1/system/apps') return json(response, 200, await application.systemApps());
       if (request.method === 'POST' && url.pathname === '/api/v1/system/close-app') return json(response, 200, await application.systemCloseApp(await readJson(request)));
+      if (request.method === 'GET' && url.pathname === '/api/v1/face-swap/media') return await serveMedia(request, response, await application.faceSwapMedia({ selection: url.searchParams.get('selection'), jobId: url.searchParams.get('job') }));
       if (request.method === 'GET' && url.pathname === '/api/v1/face-swap') return json(response, 200, await application.faceSwapStatus());
-      const faceSwapRoutes = { configure: 'faceSwapConfigure', start: 'faceSwapStart', reveal: 'faceSwapReveal' };
+      const faceSwapRoutes = { select: 'faceSwapSelect', configure: 'faceSwapConfigure', start: 'faceSwapStart', reveal: 'faceSwapReveal' };
       const faceSwapMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/face-swap\/([a-z]+)$/);
       if (faceSwapMatch && faceSwapRoutes[faceSwapMatch[1]]) return json(response, 200, await application[faceSwapRoutes[faceSwapMatch[1]]](await readJson(request)));
       if (request.method === 'GET' && url.pathname === '/api/v1/queue') return json(response, 200, await application.processingQueue());

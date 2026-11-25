@@ -8,36 +8,38 @@ vi.mock('./KitPreview.jsx', () => ({ ScenePlayer: () => null, BackgroundPlayer: 
 vi.mock('./local-api.js', () => ({ OFFLINE_EVENT: 'contentlab:connection', localApi: {
   listProjects: vi.fn(async () => ({ projects: [] })), googleStatus: vi.fn(async () => ({ connected: false })),
   setupStatus: vi.fn(async () => ({ onboarding: { completedAt: 'now' }, essentialsReady: true, items: [] })),
-  faceSwapStatus: vi.fn(), faceSwapConfigure: vi.fn(), faceSwapStart: vi.fn(), faceSwapReveal: vi.fn(),
+  faceSwapSelect: vi.fn(), faceSwapMediaUrl: id => `/api/v1/face-swap/media?job=${id}`, faceSwapStatus: vi.fn(), faceSwapConfigure: vi.fn(), faceSwapStart: vi.fn(), faceSwapReveal: vi.fn(),
   processingQueue: vi.fn(), chooseMedia: vi.fn(), chooseDirectory: vi.fn(), cancelProcessingJob: vi.fn(),
 } }));
-const config = { installation: '/fixture/FaceFusion', outputDirectory: '/fixture/Downloads', ready: true };
+const config = { python: '/fixture/runtime/bin/python', modelsDirectory: '/fixture/models', outputDirectory: '/fixture/Downloads', ready: true };
 beforeEach(() => { vi.clearAllMocks(); localApi.faceSwapStatus.mockResolvedValue(config); localApi.processingQueue.mockResolvedValue({ jobs: [] }); });
-test('user entry: sidebar opens independent tab, selects paths through native API, consents and submits', async () => {
+test('user entry: sidebar opens independent tab, selects paths through native API, previews media and submits without a confirmation field', async () => {
   render(<App/>);
   fireEvent.click(screen.getByRole('button', { name: 'Troca de rosto' }));
   expect(await screen.findByRole('heading', { name: 'Troca de rosto', level: 1 })).toBeInTheDocument();
   const submit = screen.getByRole('button', { name: /Enviar troca de rosto/ }); expect(submit).toBeDisabled();
   await waitFor(() => expect(screen.getByText('/fixture/Downloads')).toBeInTheDocument());
-  localApi.chooseMedia.mockResolvedValueOnce({ path: '/fixture/photo.png' }).mockResolvedValueOnce({ path: '/fixture/video.mp4' });
+  localApi.faceSwapSelect.mockResolvedValueOnce({ id: 'photo', path: '/fixture/photo.png', url: '/api/v1/face-swap/media?selection=photo' }).mockResolvedValueOnce({ id: 'video', path: '/fixture/video.mp4', url: '/api/v1/face-swap/media?selection=video' });
   fireEvent.click(screen.getByRole('button', { name: 'Escolher foto' })); await screen.findByText('/fixture/photo.png');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Escolher vídeo' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Escolher vídeo' })); await screen.findByText('/fixture/video.mp4');
-  await waitFor(() => expect(screen.getByRole('checkbox')).toBeEnabled());
-  fireEvent.click(screen.getByRole('checkbox')); await waitFor(() => expect(submit).toBeEnabled());
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(screen.getByAltText('Foto de origem selecionada')).toHaveAttribute('src', '/api/v1/face-swap/media?selection=photo');
+  expect(screen.getByLabelText('Vídeo de entrada selecionado')).toHaveAttribute('controls');
+  await waitFor(() => expect(submit).toBeEnabled());
   fireEvent.click(submit); await screen.findByRole('status');
-  await waitFor(() => expect(localApi.faceSwapStart).toHaveBeenCalledWith({ source: '/fixture/photo.png', target: '/fixture/video.mp4', authorized: true, filename: undefined, outputDirectory: '/fixture/Downloads' }));
+  await waitFor(() => expect(localApi.faceSwapStart).toHaveBeenCalledWith({ sourceId: 'photo', targetId: 'video', filename: undefined, outputDirectory: '/fixture/Downloads' }));
   expect(screen.getByText(/Trabalho enviado à fila/)).toBeInTheDocument();
 });
 test('native dialog cancellation preserves paths; destination persists and server errors remain visible', async () => {
   render(<FaceSwapScreen onOpenQueue={vi.fn()}/>); await screen.findByText('/fixture/Downloads');
-  localApi.chooseMedia.mockResolvedValue({ path: null }); fireEvent.click(screen.getByRole('button', { name: 'Escolher foto' }));
-  await waitFor(() => expect(localApi.chooseMedia).toHaveBeenCalled()); expect(screen.getByText('Nenhuma foto selecionada')).toBeInTheDocument();
+  localApi.faceSwapSelect.mockResolvedValue({ id: null, path: null }); fireEvent.click(screen.getByRole('button', { name: 'Escolher foto' }));
+  await waitFor(() => expect(localApi.faceSwapSelect).toHaveBeenCalled()); expect(screen.getByText('Nenhuma foto selecionada')).toBeInTheDocument();
   localApi.chooseDirectory.mockResolvedValue({ path: '/fixture/exports' }); localApi.faceSwapConfigure.mockResolvedValue({ ...config, outputDirectory: '/fixture/exports' });
   await waitFor(() => expect(screen.getByRole('button', { name: 'Alterar pasta' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Alterar pasta' })); await screen.findByText('/fixture/exports');
   expect(localApi.faceSwapConfigure).toHaveBeenCalledWith({ outputDirectory: '/fixture/exports' });
-  localApi.chooseMedia.mockRejectedValue(new Error('Seletor indisponível'));
+  localApi.faceSwapSelect.mockRejectedValue(new Error('Seletor indisponível'));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Escolher foto' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Escolher foto' })); expect(await screen.findByRole('alert')).toHaveTextContent('Seletor indisponível');
 });
@@ -55,4 +57,19 @@ test('queue distinguishes standalone jobs, displays failure/cancel states and re
   fireEvent.click(screen.getByRole('button', { name: 'Mostrar arquivo' })); await waitFor(() => expect(localApi.faceSwapReveal).toHaveBeenCalledWith('face_done'));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelar trabalho' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Cancelar trabalho' })); await waitFor(() => expect(localApi.cancelProcessingJob).toHaveBeenCalledWith('face_run'));
+});
+
+test('shows stage-specific measured frame bars and a local MP4 player for completed jobs', async () => {
+  localApi.processingQueue.mockResolvedValue({ jobs: [
+    { id: 'prepare', kind: 'face.swap', label: 'Preparando', state: 'running', progress: { stage: 'preparing', phase: 'Lendo timestamps', done: 0, total: null } },
+    { id: 'frames', kind: 'face.swap', label: 'Composição', state: 'running', progress: { stage: 'processing', phase: 'Compondo rostos', done: 3, total: 10 } },
+    { id: 'encode', kind: 'face.swap', label: 'Encoder', state: 'running', progress: { stage: 'encoding', phase: 'Codificando MP4', done: 7, total: 10 } },
+    { id: 'result', kind: 'face.swap', label: 'Final', state: 'completed', output: '/fixture/result.mp4' },
+  ] });
+  render(<FaceSwapScreen onOpenQueue={vi.fn()}/>);
+  const preparation = await screen.findByRole('progressbar', { name: 'Preparando vídeo' }); expect(preparation).not.toHaveAttribute('value');
+  expect(screen.getByRole('progressbar', { name: 'Quadros · Processamento' })).toHaveAttribute('value', '3');
+  expect(screen.getByRole('progressbar', { name: 'Quadros · Codificação' })).toHaveAttribute('value', '7');
+  expect(screen.getByText('3 / 10 quadros')).toBeInTheDocument();
+  const player = screen.getByLabelText('Resultado de Final'); expect(player).toHaveAttribute('controls'); expect(player).toHaveAttribute('src', '/api/v1/face-swap/media?job=result');
 });

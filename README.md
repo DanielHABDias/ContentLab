@@ -129,7 +129,7 @@ Tudo funciona localmente. A aplicação não publica em redes sociais nem exige 
 - [Roteiro em capítulos e blocos](docs/ROTEIRO.md)
 - [Mídia e transcrição](docs/MIDIA_E_TRANSCRICAO.md)
 - [Narração e voz](docs/NARRACAO_E_VOZ.md)
-- [Troca de rosto local com FaceFusion](docs/TROCA_DE_ROSTO.md)
+- [Troca de rosto com motor próprio local](docs/TROCA_DE_ROSTO.md)
 - [Motion e composição](docs/MOTION.md)
 - [Timeline e componentes](docs/TIMELINE_E_COMPONENTES.md)
 - [Preview e render](docs/RENDER_E_PREVIEW.md)

@@ -599,6 +599,8 @@ export class LocalApplicationService {
     return await this.renderQueue.enqueue(project, { output, scale: preset.scale }, { projectPath: directory, presetId });
   }
 
+  faceSwapSelect(input) { return this.faceSwap.select(input); }
+  faceSwapMedia(input) { return this.faceSwap.mediaFile(input); }
   faceSwapStatus() { return this.faceSwap.status(); }
   faceSwapConfigure(input) { return this.faceSwap.configure(input); }
   faceSwapStart(input) { return this.faceSwap.start(input); }

@@ -23,6 +23,10 @@ export class NativeDialog {
     return tool ? { available: true, tool } : { available: false, tool: null, solution: 'Digite o caminho ou arraste o arquivo para a janela.' };
   }
 
+  async chooseFile({ title = 'Escolher arquivo' } = {}) {
+    return this.#choose({ kind: 'file', title, label: 'Arquivos', extensions: this.platform === 'win32' ? ['exe'] : undefined });
+  }
+
   async chooseDirectory({ title = 'Escolher pasta' } = {}) {
     return this.#choose({ kind: 'directory', title });
   }
@@ -54,14 +58,14 @@ export class NativeDialog {
   #windows({ kind, title, label, extensions, multiple }) {
     const script = kind === 'directory'
       ? `Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = ${psQuote(title)}; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }`
-      : `Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = ${psQuote(title)}; $d.Multiselect = $${multiple ? 'true' : 'false'}; $d.Filter = ${psQuote(`${label}|${extensions.map(ext => `*.${ext}`).join(';')}`)}; if ($d.ShowDialog() -eq 'OK') { $d.FileNames -join [char]10 }`;
+      : `Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = ${psQuote(title)}; $d.Multiselect = $${multiple ? 'true' : 'false'}; $d.Filter = ${psQuote(`${label}|${extensions ? extensions.map(ext => `*.${ext}`).join(';') : '*.*'}`)}; if ($d.ShowDialog() -eq 'OK') { $d.FileNames -join [char]10 }`;
     return this.#exec('powershell', ['-NoProfile', '-NonInteractive', '-STA', '-Command', script], { missing: 'Seletor indisponível: PowerShell não encontrado' });
   }
 
   #mac({ kind, title, extensions, multiple }) {
     const script = kind === 'directory'
       ? `POSIX path of (choose folder with prompt ${asQuote(title)})`
-      : [`set picked to choose file with prompt ${asQuote(title)} of type {${extensions.map(asQuote).join(', ')}}${multiple ? ' with multiple selections allowed' : ''}`,
+      : [`set picked to choose file with prompt ${asQuote(title)} ${extensions ? `of type {${extensions.map(asQuote).join(', ')}}` : ''}${multiple ? ' with multiple selections allowed' : ''}`,
         'if class of picked is list then', 'set out to ""', 'repeat with f in picked', 'set out to out & POSIX path of f & linefeed', 'end repeat', 'return out',
         'else', 'return POSIX path of picked', 'end if'].join('\n');
     return this.#exec('osascript', ['-e', script], { cancelPattern: /-128|User canceled/i, missing: 'Seletor indisponível: osascript não encontrado' });

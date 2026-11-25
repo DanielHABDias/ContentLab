@@ -631,9 +631,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .face-path { overflow-wrap: anywhere; font-size: .87rem; opacity: .8; }
 .face-output-folder { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .face-swap-policy { border-left: 3px solid var(--blue); padding: 4px 20px; }
-.face-consent { display: flex; gap: 12px; align-items: flex-start; line-height: 1.5; }
-.face-consent input { width: 18px; height: 18px; flex-shrink: 0; margin-top: 3px; }
 .processing-job.face-swap-job { border-left: 4px solid var(--blue); }
 @media (max-width: 760px) { .face-swap-inputs { grid-template-columns: 1fr; } .face-swap-install, .face-output-folder { align-items: flex-start; flex-direction: column; } }
 
 .face-swap-card input:not([type=checkbox]) { min-height: 44px; padding: 10px 12px; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
+.face-input-preview, .face-result-preview { display: block; width: 100%; max-height: 320px; object-fit: contain; border-radius: 10px; background: #0b0b10; margin: 16px 0 0; }
+.face-result-preview { max-width: 680px; max-height: 400px; }
+.face-swap-install > div { width: 100%; }
+.face-swap-install summary { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 10px 0; }
+.face-engine-setting { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.face-engine-setting small { display: block; }
+.face-stage-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
+.face-stage-progress progress { accent-color: var(--blue); width: min(400px, 100%); }
+@media (max-width: 760px) { .face-engine-setting { align-items: flex-start; flex-direction: column; } }
