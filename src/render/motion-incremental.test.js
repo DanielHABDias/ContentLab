@@ -22,7 +22,7 @@ test('falha isolada preserva as demais e não libera montagem; retry reutiliza r
  expect(retry).toHaveBeenCalledTimes(1);expect(result.map(r=>r.cached)).toEqual([true,false,true]);
 });
 
- it('limita workers e conserva a ordem mesmo com conclusão fora de ordem',async()=>{
+ test('limita workers e conserva a ordem mesmo com conclusão fora de ordem',async()=>{
  const ranges=[[0,9],[10,19],[20,29]];let active=0,peak=0;
  const results=await renderRanges(ranges,{workers:2,resolve:async()=>null,render:async range=>{active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,range[0]===0?20:1));active--;return String(range[0]);}});
  expect(peak).toBe(2);expect(results.map(r=>r.file)).toEqual(['0','10','20']);
