@@ -83,7 +83,7 @@ export function MotionPanel({ details }) {
       <p className="scene-mix">{scenes.map(([scene, count]) => <span key={scene} className="chip">{SCENES[scene] || scene} · {count}</span>)}</p>
     </section>
     <section className={`workflow-card motion-previews ${details.project.aspectRatio === '9:16' ? 'portrait-previews' : ''}`} aria-labelledby="previews-title">
-      <div className="section-title"><div><h2 id="previews-title">Prévias</h2><span>{previews.length ? `${previews.length} quadros conferidos pela IA antes do render` : 'Os quadros de prévia aparecem aqui quando a IA gerar.'}</span></div>{previews.length > 0 && <FolderButton projectPath={projectPath} folder="previas" label="Abrir pasta das prévias"/>}</div>
+      <div className="section-title"><div><h2 id="previews-title">Prévias</h2><span>{previews.length ? `${previews.length} quadros gerados antes do render` : 'Os quadros de prévia aparecem aqui quando a IA gerar.'}</span></div>{previews.length > 0 && <FolderButton projectPath={projectPath} folder="previas" label="Abrir pasta das prévias"/>}</div>
       {previews.length > 0 && <ul className="preview-grid">{previews.map(item => <li key={item.name}><a href={outputUrl(projectPath, item.name, item.modifiedAt)} target="_blank" rel="noreferrer"><img loading="lazy" src={outputUrl(projectPath, item.name, item.modifiedAt)} alt={`Prévia em ${clock(item.second)}`}/></a><small>{clock(item.second)}</small></li>)}</ul>}
     </section>
     <ScenePreviews key={projectPath + ':' + details.project.revision} details={details} manifest={outputs?.scenePreviews}/>
