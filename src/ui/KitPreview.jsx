@@ -9,6 +9,7 @@ import lamp from '../../assets/kit/graphics/lampada.svg?url';
 import scale from '../../assets/kit/graphics/balanca.svg?url';
 import { NARRATIVE_SCENES } from '../motion/kit/narrative';
 import { Assets, Background, SCENES } from '../motion/kit/scenes';
+import { SCENES_3D } from '../motion/kit/three';
 import { Film } from '../motion/kit/fx';
 import { PersonagemCtx } from '../motion/kit/Personagem';
 import { TelaFinal } from '../motion/kit/telafinal';
@@ -19,7 +20,7 @@ const FPS = 30;
 const DEMO_CHARACTER = { poses: { parado: { src: demoFigure, w: 620, h: 1000 } } };
 
 function SceneDemo({ scene, props, len }) {
-  const Scene = scene === 'telafinal' ? TelaFinal : SCENES[scene];
+  const Scene = scene === 'telafinal' ? TelaFinal : SCENES[scene] || SCENES_3D[scene];
   const demoAssets = { demo0: { src: quadro1, kind: 'image', w: 1600, h: 900 }, demo1: { src: quadro2, kind: 'image', w: 1600, h: 900 }, demo2: { src: quadro3, kind: 'image', w: 1600, h: 900 }, demoRecorte: { src: demoFigure, kind: 'image', w: 620, h: 1000 }, ...(NARRATIVE_SCENES[scene] ? { demo0: { src: shield, kind: 'image', w: 1000, h: 1000 }, demo1: { src: lamp, kind: 'image', w: 1000, h: 1000 }, demo2: { src: scale, kind: 'image', w: 1000, h: 1000 } } : {}) };
   const demo = (value, index = 0, nested = false) => Array.isArray(value) ? value.map((item, i) => demo(item, i, true)) : value && typeof value === 'object' ? { ...Object.fromEntries(Object.entries(value).map(([key, item]) => [key, demo(item, index, true)])), ...(nested && 'titulo' in value ? { midia: `media:demo${index % 3}` } : {}) } : value;
   const input = NARRATIVE_SCENES[scene] ? { ...demo(props), ...(scene === 'lupaEvidencia' ? { midia: 'media:demo0' } : {}) } : props;

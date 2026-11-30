@@ -60,7 +60,7 @@ const SFX_ORIGIN = new Set(['clique', 'sino', 'explosao', 'tapa', 'tapa-eco', 'w
 const SFX_CREATOR = new Set(['ding', 'riser', 'riser-reverso', 'error', 'type']);
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Ficam fora das prévias da documentação as cenas que só fazem sentido com vídeo real (pausa, faixas tocando) ou com WebGL. */
-const NO_PREVIEW = new Set(['paineis3d', 'faixasSequenciais', 'anotacaoCena']);
+const NO_PREVIEW = new Set([]);
 const FILES = { font: { anton: 'fonts/Anton-Regular.ttf' } };
 
 export const CAPTION_RULES = [
