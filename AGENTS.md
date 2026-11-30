@@ -25,3 +25,49 @@ O Content Lab é neutro: marca, regras editoriais e personagens vêm do projeto 
 ## Fundos do kit
 
 **Half-Tone** (`halftone`) é o fundo pontilhado anteriormente chamado de papel. Os IDs atuais `papel` e `papel-dobras` são os fundos de papel amassado gerados por código. Preservar essa distinção ao editar a documentação e as prévias.
+
+## Desenvolvimento do app
+
+## Contexto e orquestração (regras comuns)
+
+**Entrada da sessão.** Na primeira tarefa: identificar projeto, entrega observável, permissões/gates e checkpoint vigente. Carregar uma vez esta seção e a entrada do plugin; não recarregar a cada pedido. Na retomada, ler o checkpoint e reler só o que mudou (`git status`, `git diff --stat`).
+
+**Orçamento de contexto.** Uma skill principal por etapa e só a referência da próxima ação. Não reler o que segue válido. Ler trechos (offset/limit, `grep -n`), não arquivos inteiros, salvo arquivo curto ou edição ampla. Filtrar logs e saídas na origem (`| tail -20`, `grep -E 'FAIL|Error'`); nunca colar log inteiro.
+
+**Roteamento pelo grafo.** Rota evidente: ir direto. Dúvida: consultar o grafo do plugin (só a linha pertinente) e abrir a skill e a referência indicadas. O grafo orienta; o arquivo real decide. Grafo ausente ou desatualizado: regenerar ou usar a tabela de entrada.
+
+**Orquestração.** O modelo principal (Sonnet) coordena: decide a rota, divide o trabalho, confere o resultado e responde.
+- **Haiku** para execução mecânica e leitura: aplicar edição especificada, renomear, gerar/atualizar índices, rodar validadores, localizar arquivos/símbolos, resumir um arquivo ou comparar dois. Prompt com caminhos exatos, critério de pronto e formato de retorno.
+- **Opus** só como analista pontual: decisão difícil, arquitetura, conflito de requisitos, investigação que não converge. Uma pergunta específica, contexto mínimo, retorno curto (recomendação + motivo + risco). Nunca vários Opus em paralelo sem necessidade; não delegar a ele execução mecânica.
+- Delegar só quando abrir/explicar/revisar a tarefa custa menos que fazê-la. Ajuste único com caminho conhecido: fazer direto.
+- Paralelizar Haikus apenas em partes independentes (uma área cada, só leitura ou arquivos disjuntos). Conferir no arquivo real todo achado antes de agir.
+
+**Retorno curto.** Subagente devolve até ~10 linhas: feito, arquivos, evidência (comando + resultado), pendências. Sem prosa, sem colar código lido.
+
+**Validação enxuta.** Rodar o validador/teste mais estreito que cobre a mudança; o completo só antes de entregar. Reportar comando e resultado; distinguir executado de não executado. Não declarar pronto sem artefato real.
+
+**Checkpoint.** Ao trocar de etapa ou com histórico longo, substituir (não empilhar) por: objetivo, decisões, arquivos/artefatos, evidência, bloqueios, próximo passo.
+
+**Grafo de código.** Em código, orientar-se por índice, não por releitura: `git ls-files | grep <termo>` (caminho), `git grep -n '<símbolo>'` ou a ferramenta Grep do host (definição e chamadores), `git diff --stat` e depois só os hunks pertinentes (diff), `git log --oneline -5 -- <arquivo>` (histórico). Ler a definição, um chamador e um teste; expandir só se faltar evidência. Índice gerado (ex.: Graphify) é opcional e auxiliar: consultar subgrafo pequeno, abrir o arquivo real antes de editar, nunca carregar o grafo inteiro, não instalar sem autorização.
+
+### Grafo de projeto (onde procurar)
+
+| Área | Código | Documento | Teste estreito |
+| --- | --- | --- | --- |
+| MCP/CLI | `src/adapters/` | `docs/MCP.md`, `docs/MCP-MEDIA.md` | `npx vitest run src/adapters` |
+| Motion/kit | `src/motion/` | `docs/MOTION.md`, `docs/MOTION-NARRATIVE.md`, `docs/MOTION-EDITORIAL.md`, `docs/ESTILO_HQ.md` | `npx vitest run src/motion`; `npm run qa:motion` |
+| Render/prévia | `src/render/` | `docs/RENDER_E_PREVIEW.md` | `npx vitest run src/render` |
+| Narração/voz/áudio | `src/audio/` | `docs/NARRACAO_E_VOZ.md` | `npx vitest run src/audio` |
+| Mídia/transcrição | `src/media/` | `docs/MIDIA_E_TRANSCRICAO.md` | `npx vitest run src/media` |
+| Timeline | `src/timeline/` | `docs/TIMELINE_E_COMPONENTES.md` | `npx vitest run src/timeline` |
+| Roteiro/projeto/fila | `src/core/` | `docs/ROTEIRO.md`, `docs/FORMATO_CONTENTLAB.md` | `npx vitest run src/core` |
+| Drive/Sheets | `src/integrations/` | `docs/GOOGLE-DRIVE.md` | `npx vitest run src/integrations` |
+| Pacotes | `src/package/` | `docs/FORMATO_CONTENTLAB.md` | `npx vitest run src/package` |
+| Troca de rosto | `src/face-swap/` | `docs/TROCA_DE_ROSTO.md` | `npm run qa:face-swap` |
+| UI | `src/ui/`, `src/main.jsx` | — | `npm run build` |
+| Servidor/setup/update | `src/server/`, `src/setup/`, `src/update/`, `scripts/` | `docs/DISTRIBUICAO.md`, `docs/SEGURANCA_E_PRIVACIDADE.md` | `npx vitest run src/server` |
+
+- Localizar: `git ls-files src | grep <termo>`; símbolo: `git grep -n "export .*<nome>\|function <nome>"`; chamadores: `git grep -n "<nome>("`; mudança: `git diff --stat` e depois `git diff -- <arquivo>`.
+- Não abrir `node_modules/`, `dist/`, `output/`, `release/`, `data/projects/` nem mídia em `assets/` por rotina.
+- Validar: teste estreito da área; antes de entregar `npm run check` (vitest + build), filtrando a saída (`npm run check 2>&1 | tail -30`).
+- Não tocar: `project.json` de projetos, `licenses/`, chaves de release (`scripts/release-keys.mjs`), `data/`.
