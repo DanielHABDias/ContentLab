@@ -44,6 +44,7 @@ export const localApi = {
   productionMotionAuto: input => post('/production/motion-auto', input),
   productionNarrationTranscript: input => post('/production/narration-transcript', input),
   productionTranscribeNarration: input => post('/production/transcribe-narration', input),
+  productionScenePreview: input => post('/production/scene-preview', input),
   productionOutputs: path => post('/production/outputs', { path }),
   revealOutput: (path, folder) => post('/production/reveal-output', { path, folder }),
   productionSummary: input => post('/production/summary', input),

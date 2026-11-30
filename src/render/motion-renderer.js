@@ -1,4 +1,4 @@
-import { copyFile, link, mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
+import { copyFile, link, mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
 import { pauseTotal } from '../motion/kit/pausas.js';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { cleanMetadata } from './clean-metadata.js';
 import { pngSize } from '../core/character-pack.js';
+import { sceneFrameRange } from './scene-preview.js';
 
 const run = promisify(execFile);
 const here = import.meta.url.startsWith('file:') ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'src/render');
@@ -64,6 +65,11 @@ export class MotionRenderer {
     return this.render(project, { stills: { seconds, directory }, scale, output: null });
   }
 
+  /** Clipes de revisão da composição, sem recortar/recriar o plano nem normalizar cada trecho. */
+  async sceneClips(project, { scenes, directory, signal, onScene, scale = 0.5 }) {
+    return this.render(project, { output: null, signal, scale, sceneClips: { scenes, directory, onScene } });
+  }
+
   /**
    * Thumbnails do kit (`KitThumb`, 1280×720 ou o tamanho pedido): cada variante é um still com a mídia
    * da obra, até 4 palavras em Anton e, se houver, o personagem do projeto na pose do humor. Devolve um PNG por variante em `directory`.
@@ -104,12 +110,13 @@ export class MotionRenderer {
     return assets;
   }
 
-  async render(project, { output, signal, onProgress = () => {}, scale = 1, stills = null }) {
+  async render(project, { output, signal, onProgress = () => {}, scale = 1, stills = null, sceneClips = null }) {
     const plan = project.motion; const inputs = project.motionInputs || {};
     const [width, height] = SIZES[project.aspectRatio] || SIZES['16:9'];
     const fps = project.timeline?.fps || 30;
     const work = await mkdtemp(path.join(os.tmpdir(), 'contentlab-motion-')); const publicDir = path.join(work, 'public');
     try {
+      if (signal?.aborted) return { status: 'cancelled', output: null };
       onProgress({ phase: 'Preparando mídias', progress: 0.01 });
       await mkdir(path.join(publicDir, 'brand'), { recursive: true }); await mkdir(path.join(publicDir, 'sfx'), { recursive: true }); await mkdir(path.join(publicDir, 'media'), { recursive: true });
       await place(path.join(KIT_ASSETS, 'fonts/Anton-Regular.ttf'), path.join(publicDir, 'brand/Anton-Regular.ttf'));
@@ -135,6 +142,45 @@ export class MotionRenderer {
         const { renderStill } = await import('@remotion/renderer'); await mkdir(stills.directory, { recursive: true }); const files = [];
         for (const second of stills.seconds) { const file = path.join(stills.directory, `previa-${String(Math.round(second * 10)).padStart(5, '0')}.png`); await renderStill({ serveUrl, composition, frame: Math.min(composition.durationInFrames - 1, Math.max(0, Math.round(second * fps))), output: file, inputProps, scale, chromiumOptions, logLevel: 'error' }); files.push(file); }
         return { status: 'completed', files };
+      }
+      if (sceneClips) {
+        // A fila já limita o job pai. Compartilhar bundle e processar um intervalo por vez:
+        // não multiplicar o orçamento de CPU/RAM de renderResources.
+        await mkdir(sceneClips.directory, { recursive: true });
+        const { cancelSignal, cancel } = makeCancelSignal();
+        signal?.addEventListener('abort', cancel, { once: true });
+        const results = [];
+        try {
+          for (const scene of sceneClips.scenes) {
+            if (signal?.aborted) break;
+            const output = path.join(sceneClips.directory, scene.file);
+            const temporary = path.join(work, `${scene.id}.partial.mp4`);
+            await sceneClips.onScene(scene.id, { state: 'running' });
+            try {
+              const beat = plan.beats.find(item => item.id === scene.id);
+              if (!beat) throw new Error('Cena não encontrada no plano');
+              const frameRange = sceneFrameRange(beat, fps, composition.durationInFrames);
+              await renderMedia({ serveUrl, composition, frameRange, codec: 'h264', crf: 22, outputLocation: temporary, inputProps, scale, chromiumOptions, ...renderResources(), logLevel: 'error', cancelSignal });
+              if (signal?.aborted) break;
+              const inspection = await this.inspect(temporary);
+              const expected = (frameRange[1] - frameRange[0] + 1) / fps;
+              if (!Number.isFinite(inspection.duration) || Math.abs(inspection.duration - expected) > Math.max(.2, 2 / fps)) throw new Error('Duração da prévia divergente');
+              // A pasta temporária pode estar em outro filesystem. Copiar e publicar por rename local.
+              const pending = `${output}.partial`;
+              try { await copyFile(temporary, pending); if (signal?.aborted) break; await rename(pending, output); }
+              finally { await rm(pending, { force: true }); }
+              const row = { state: 'completed', file: scene.file, frameRange };
+              await sceneClips.onScene(scene.id, row);
+              results.push({ id: scene.id, ...row });
+            } catch (error) {
+              if (signal?.aborted) break;
+              const row = { state: 'failed', error: String(error.message || error).slice(0, 400) };
+              await sceneClips.onScene(scene.id, row);
+              results.push({ id: scene.id, ...row });
+            } finally { await rm(temporary, { force: true }); }
+          }
+        } finally { signal?.removeEventListener('abort', cancel); }
+        return { status: signal?.aborted ? 'cancelled' : results.some(row => row.state === 'failed') ? 'partial' : 'completed', scenes: results };
       }
       const raw = path.join(work, 'raw.mp4');
       const { cancelSignal: cancel, cancel: stop } = makeCancelSignal(); signal?.addEventListener('abort', stop, { once: true });

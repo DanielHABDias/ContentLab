@@ -1,9 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { localApi } from './local-api.js';
 import { FinalResult, MotionPanel, beatSummary } from './MotionStudio.jsx';
 
-vi.mock('./local-api.js', () => ({ localApi: { productionOutputs: vi.fn(), revealOutput: vi.fn() } }));
+vi.mock('./local-api.js', () => ({ localApi: { productionOutputs: vi.fn(), revealOutput: vi.fn(), productionScenePreview: vi.fn() } }));
 
 const outputs = { previews: [{ name: 'previas/previa-00105.png', second: 10.5, modifiedAt: '2026-11-13T20:00:00Z' }], renders: [{ name: 'knull-r119.mp4', modifiedAt: '2026-11-13T21:00:00Z' }, { name: 'knull-r116.mp4', modifiedAt: '2026-11-13T20:30:00Z' }], thumbnails: [{ name: 'thumbnails/thumbnail-A.png' }], delivery: false };
 const details = {
@@ -46,4 +46,15 @@ test('Short usa prévias verticais e uma thumbnail no resultado da edição', as
   expect(container.querySelector('.portrait-previews')).toBeInTheDocument();
   expect(container.querySelector('.portrait-result')).toBeInTheDocument();
   expect(container.querySelectorAll('.thumb-variants figure')).toHaveLength(1);
+});
+
+test('prévia por cena exibe conclusão parcial, falha, player e reprocessamento individual', async () => {
+  localApi.productionOutputs.mockResolvedValue({...outputs,scenePreviews:{revision:3,active:false,scenes:[{id:'b1',state:'completed',file:'cenas/r3-b1.mp4'},{id:'b2',state:'failed',error:'Falha simulada'}]}});
+  localApi.productionScenePreview.mockResolvedValue({id:'job_preview'});
+  render(<MotionPanel details={details}/>);
+  expect(await screen.findByText('Falha simulada')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Assistir'}));
+  expect(screen.getByLabelText('Prévia da cena 1')).toHaveAttribute('src',expect.stringContaining('r3-b1.mp4'));
+  fireEvent.click(screen.getByRole('button',{name:'Tentar novamente'}));
+  await waitFor(()=>expect(localApi.productionScenePreview).toHaveBeenCalledWith({path:'/p',baseRevision:3,beatIds:['b2']}));
 });

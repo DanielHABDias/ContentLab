@@ -15,3 +15,7 @@ O histórico é persistido localmente. Renders interrompidos voltam de `running`
 O agente envia o render à fila, avisa e encerra a resposta. A pessoa volta ao chat para retomar; não há acompanhamento automático de porcentagens.
 
 A interface oferece presets Full HD e HD calculados a partir da proporção do projeto e recusa preset de outra proporção. Em projetos longos com muitas camadas, o mesmo grafo é processado em segmentos de 60 segundos e concatenado sem recodificação adicional; o resultado completo passa novamente pela inspeção.
+
+## Prévias por cena (motion)
+
+Em Edição, **Prévias por cena** enfileira um job de revisão (ou apenas o beat escolhido). Usa intervalos de frames da composição global, sem recalcular a timeline ou normalizar o áudio por cena. O bundle é compartilhado no job; cenas são processadas sequencialmente para respeitar o orçamento da fila. Cada MP4 concluído é publicado separadamente e aparece no player da cena; falha isolada não impede as demais. O manifesto local de saída separa revisão e estado; após editar, prévias antigas não são marcadas como atuais. Cancelamento usa a fila existente. API POST `/api/v1/production/scene-preview` e MCP `motion_scene_preview`, com `path`, `baseRevision` e `beatIds` opcionais. Ainda não é cache incremental de render final: o vídeo final mantém o fluxo integral até validar a equivalência das fronteiras e do mix.

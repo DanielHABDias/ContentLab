@@ -2,7 +2,7 @@ import { thumbnailVariantSchema, thumbnailProps } from '../core/thumbnail.js';
 import { scriptMarkdown } from '../core/script.js';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { copyFile, link, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, link, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +16,7 @@ import { narrationToVideo } from '../motion/kit/pausas.js';
 /** Trilha da composição: a escolhida no plano (music.mediaId) ou a última importada com papel música. */
 const musicFor = project => (project.motion?.music?.mediaId && project.media.find(item => item.id === project.motion.music.mediaId && item.role === 'music')) || project.media.filter(item => item.role === 'music').at(-1) || null;
 import { MotionRenderer, mediaRefs as mediaRefsPlan } from '../render/motion-renderer.js';
+import { previewRows, scenePreviewName } from '../render/scene-preview.js';
 import { motionPlanSchema } from '../core/contracts.js';
 import { MOTION_KIT } from '../motion/kit-catalog.js';
 import { wrap } from '../render/ffmpeg-graph.js';
@@ -328,7 +329,8 @@ export class ProductionOperations {
       return items.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
     };
     const previews = (await files(path.join(root, 'previas'), /^previa-\d+\.png$/)).map(item => ({ ...item, second: Number(item.name.match(/(\d+)\.png$/)[1]) / 10 })).sort((a, b) => a.second - b.second);
-    return { previews, renders: await files(root, /\.mp4$/i), thumbnails: await files(path.join(root, 'thumbnails'), /\.(png|jpe?g)$/i), delivery: existsSync(path.join(root, 'entrega')) };
+    const manifest = await this.scenePreviewManifest(directory);
+    return { previews, scenePreviews: manifest, renders: await files(root, /\.mp4$/i), thumbnails: await files(path.join(root, 'thumbnails'), /\.(png|jpe?g)$/i), delivery: existsSync(path.join(root, 'entrega')) };
   }
 
   /** Arquivo de output/ para ver no app (só imagem e vídeo, sem sair da pasta). */
@@ -769,6 +771,65 @@ export class ProductionOperations {
     const renderer = new MotionRenderer(path.join(this.app.dataDirectory, 'render'), { ffmpeg: this.ffmpeg });
     const result = await renderer.stills(project, { seconds: times, directory: path.join(path.resolve(directory), 'output', 'previas') });
     return { files: result.files, seconds: times };
+  }
+
+  async scenePreviewManifest(directory) {
+    const project = await readProjectDirectory(directory);
+    const manifest = await readFile(path.join(path.resolve(directory), 'output', 'cenas', 'manifest.json'), 'utf8').then(JSON.parse).catch(() => null);
+    const active = Boolean(manifest?.revision === project.revision && this.app.mediaOps.jobs.list({ projectPath: directory }).some(job => job.kind === 'motion.preview' && job.label === manifest.label && ['queued', 'running'].includes(job.state)));
+    return { revision: project.revision, active, scenes: previewRows(project.motion?.beats || [], manifest, project.revision, active) };
+  }
+
+  /** Enfileira prévias por cena; a interface lê o manifest enquanto o job executa. */
+  async scenePreview({ path: directory, beatIds, baseRevision }) {
+    await this.app.requireFeature('render');
+    await this.app.ready();
+    const stored = await readProjectDirectory(directory);
+    if (!stored.motion?.beats?.length) throw Object.assign(new Error('Sem plano de motion'), { code: 'MOTION_MISSING' });
+    if (baseRevision !== stored.revision) throw Object.assign(new Error('O projeto mudou; atualize antes de gerar prévias'), { code: 'REVISION_CONFLICT' });
+    const beats = stored.motion.beats;
+    if (beatIds !== undefined && (!Array.isArray(beatIds) || !beatIds.length || beatIds.some(id => !beats.some(beat => beat.id === id)))) throw new Error('Selecione cenas válidas');
+    const requested = beats.filter(beat => !beatIds || beatIds.includes(beat.id));
+    const key = path.resolve(directory);
+    this.scenePreviewLocks ||= new Set();
+    if (this.scenePreviewLocks.has(key) || this.app.mediaOps.jobs.list({ projectPath: directory }).some(job => job.kind === 'motion.preview' && ['queued', 'running'].includes(job.state))) throw new Error('Já existe uma prévia na fila para este projeto');
+    this.scenePreviewLocks.add(key);
+    try {
+      const runId = randomUUID(); const label = `Prévias por cena · ${runId}`;
+      const root = path.join(key, 'output'); const folder = path.join(root, 'cenas');
+      await mkdir(folder, { recursive: true });
+      const prior = await this.scenePreviewManifest(directory);
+      const ids = new Set(requested.map(beat => beat.id));
+      const manifest = { revision: stored.revision, label, scenes: prior.revision === stored.revision ? prior.scenes.filter(row => !ids.has(row.id) && row.state === 'completed') : [] };
+      const scenes = requested.map(beat => ({ id: beat.id, file: scenePreviewName(stored.revision, beat.id, runId) }));
+      manifest.scenes.push(...scenes.map(scene => ({ id: scene.id, state: 'queued' })));
+      const save = async () => { const tmp = path.join(folder, `.${runId}.tmp`); await writeFile(tmp, JSON.stringify(manifest)); await rename(tmp, path.join(folder, 'manifest.json')); };
+      await save();
+      const update = async (id, value) => {
+        const index = manifest.scenes.findIndex(row => row.id === id);
+        manifest.scenes[index] = { id, ...value };
+        await save();
+      };
+      return this.app.mediaOps.jobs.start({ kind: 'motion.preview', label, projectPath: directory, run: ({ signal, progress }) => this.app.activities.track(directory, 'prévia por cena', async activitySignal => {
+        const combined = AbortSignal.any([signal, activitySignal]);
+        try {
+          const current = await readProjectDirectory(directory);
+          if (current.revision !== stored.revision) throw new Error('O projeto mudou; gere prévias da revisão atual');
+          const project = { ...current, media: await Promise.all(current.media.map(async item => ({ ...item, uri: (await this.app.resolveMediaPath(item)) || item.uri }))) };
+          project.motionInputs = await this.motionInputs(directory, project);
+          const renderer = new MotionRenderer(path.join(this.app.dataDirectory, 'render'), { ffmpeg: this.ffmpeg });
+          const result = await renderer.sceneClips(project, { scenes, directory: root, signal: combined, onScene: async (id, row) => {
+            await update(id, row);
+            progress({ done: manifest.scenes.filter(item => ids.has(item.id) && ['completed','failed'].includes(item.state)).length, total: scenes.length, phase: `Cena ${id}` });
+          } });
+          if (result.status === 'partial') throw new Error('Uma ou mais cenas falharam. As demais continuam disponíveis.');
+          return result;
+        } catch (error) {
+          for (const scene of scenes) if (['queued','running'].includes(manifest.scenes.find(row => row.id === scene.id)?.state)) await update(scene.id, { state: 'failed', error: String(error.message || error).slice(0, 400) });
+          throw error;
+        }
+      }, { cancellable: true }) });
+    } finally { this.scenePreviewLocks.delete(key); }
   }
 
   /** Grava o plano (validado pelo contrato) depois de conferir mídias citadas e direitos. */
