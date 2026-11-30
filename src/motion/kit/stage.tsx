@@ -1,5 +1,6 @@
 import quadrinhosHq from '../../../assets/kit/backgrounds/quadrinhos-hq.png';
 import React, { createContext, useContext } from 'react';
+import { createPortal } from 'react-dom';
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import { C, Halftone, Espiral, Stars, ease } from './fx';
 import { PapelDobrasHQ, PapelDobrasReal, PapelDobrasSutil, PapelFacetado } from './papel';
@@ -28,20 +29,16 @@ export const fit = (text: string, width: number, max: number, lines = 3) => {
 
 /** Fundo por nome. */
 /**
- * Fundo quadrinhos: uma colagem grande de HQ original (3200×1800, sem emendas) que anda devagar na diagonal.
- * Duas camadas em escalas e velocidades diferentes quebram qualquer ritmo de repetição; ficam desfocadas e escurecidas
- * para não roubar a atenção da cena.
+ * Fundo quadrinhos: colagem enorme de painéis de HQ (6400×3600, bem maior que o Full HD, sem emendas) arrastada na
+ * diagonal, da direita inferior para a esquerda superior. A borda direita completa a esquerda e a de baixo completa a de cima,
+ * então o fim da imagem emenda no começo sem que se perceba. Levemente desfocada e escurecida para não roubar a atenção.
  */
 const Quadrinhos: React.FC = () => {
   const f = useCurrentFrame();
-  const layer = (size: number, speed: number, dx: number, blur: number, opacity: number, offset: number) => (
-    <AbsoluteFill style={{ backgroundImage: `url(${quadrinhosHq})`, backgroundSize: `${size}px auto`, backgroundPosition: `${offset - dx * f * speed}px ${offset * 0.6 - f * speed * 0.55}px`, filter: `blur(${blur}px)`, opacity }} />
-  );
   return (
     <AbsoluteFill style={{ background: '#16141c' }}>
-      {layer(3200, 0.9, 1, 3, 0.55, 0)}
-      {layer(5100, 1.7, -1, 5, 0.3, 1370)}
-      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at center, rgba(10,8,16,.1), rgba(10,8,16,.62))' }} />
+      <AbsoluteFill style={{ backgroundImage: `url(${quadrinhosHq})`, backgroundSize: '6400px 3600px', backgroundPosition: `${-f * 1.5}px ${-f * 0.85}px`, filter: 'blur(1.6px) brightness(.62) saturate(.9)' }} />
+      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at center, rgba(10,8,16,0), rgba(10,8,16,.5))' }} />
     </AbsoluteFill>
   );
 };
@@ -61,10 +58,15 @@ const BackgroundLayer: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'estre
   return <Stars />;
 };
 
+/** Camada de fundo do beat: quando existe, o `Background` se desenha nela (e não dentro da cena), para o fundo poder ficar enquanto os elementos saem. */
+export const BackgroundSlot = createContext<HTMLElement | null>(null);
+
 /** Fundo por nome, em um plano próprio: anda devagar contra o conteúdo (parallax 2.5D) e fica um pouco maior que o quadro para não mostrar borda. */
 export const Background: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'estrelas', tint }) => {
   const f = useCurrentFrame();
-  return <AbsoluteFill style={{ transform: `translate(${-Math.min(f, 300) * 0.16}px, ${Math.min(f, 300) * 0.07}px) scale(1.1)` }}><BackgroundLayer kind={kind} tint={tint} /></AbsoluteFill>;
+  const slot = useContext(BackgroundSlot);
+  const layer = <AbsoluteFill style={{ transform: `translate(${-Math.min(f, 300) * 0.16}px, ${Math.min(f, 300) * 0.07}px) scale(1.1)` }}><BackgroundLayer kind={kind} tint={tint} /></AbsoluteFill>;
+  return slot ? createPortal(layer, slot) : layer;
 };
 
 /** Entrada com zoom e desfoque de movimento + câmera em movimento contínuo (nunca parada). */

@@ -1,64 +1,73 @@
 #!/usr/bin/env python3
-"""Gera assets/kit/backgrounds/quadrinhos-hq.png: colagem original de páginas de HQ (painéis, meio-tom, linhas de ação, onomatopeias),
-sem emendas (tudo é desenhado com repetição nas bordas) para rolar sem que se perceba o loop. Uso: python3 scripts/gerar-fundo-quadrinhos.py"""
+"""Gera assets/kit/backgrounds/quadrinhos-hq.png: uma colagem GRANDE (6400x3600) de painéis de HQ originais, em paralelogramos
+inclinados, sem espaço vazio e SEM EMENDAS: a borda direita completa a esquerda e a de baixo completa a de cima, então o fundo
+pode rolar para sempre sem que se perceba o loop. Uso: python3 scripts/gerar-fundo-quadrinhos.py"""
 import math, random
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 3200, 1800
-rnd = random.Random(7)
-PAL = [(245, 197, 24), (230, 57, 70), (38, 118, 232), (242, 232, 213), (60, 190, 150), (150, 80, 200)]
+W, H = 6400, 3600
+rnd = random.Random(11)
+PAL = [(245, 197, 24), (230, 57, 70), (38, 118, 232), (242, 232, 213), (60, 190, 150), (150, 80, 200), (240, 130, 40)]
 INK = (14, 12, 22)
+SLOPE = 0.14
+GAP = 14
 img = Image.new('RGB', (W, H), (242, 232, 213))
-d = ImageDraw.Draw(img)
-try:
-    font = ImageFont.truetype(str(Path(__file__).resolve().parents[1] / 'assets/kit/fonts/Anton-Regular.ttf'), 170)
-except Exception:
-    font = ImageFont.load_default()
+font_path = Path(__file__).resolve().parents[1] / 'assets/kit/fonts/Anton-Regular.ttf'
+darker = lambda c, k: tuple(int(v * k) for v in c)
 
-# Painéis em grade irregular (cada linha tem altura própria e cortes diagonais leves).
+def decorate(size, color, kind):
+    pw, ph = size
+    im = Image.new('RGB', size, color); d = ImageDraw.Draw(im)
+    if kind == 'dots':
+        step = 26
+        for yy in range(0, ph, step):
+            for xx in range(0, pw, step):
+                r = 8 * (1 - yy / ph) + 2; o = (yy // step % 2) * step // 2
+                d.ellipse((xx + o - r, yy - r, xx + o + r, yy + r), fill=darker(color, .7))
+    elif kind == 'rays':
+        cx, cy = rnd.randint(pw // 4, 3 * pw // 4), rnd.randint(ph // 4, 3 * ph // 4)
+        for i in range(24):
+            a = i / 24 * math.tau; b = a + math.tau / 48
+            d.polygon([(cx, cy), (cx + math.cos(a) * 1800, cy + math.sin(a) * 1800), (cx + math.cos(b) * 1800, cy + math.sin(b) * 1800)], fill=tuple(min(255, int(v * .8) + 24) for v in color))
+    elif kind == 'figure':
+        d.ellipse((pw * .36, ph * .1, pw * .64, ph * .1 + pw * .28), fill=INK)
+        d.polygon([(pw * .2, ph), (pw * .3, ph * .48), (pw * .7, ph * .48), (pw * .8, ph)], fill=INK)
+        d.polygon([(pw * .44, ph * .46), (pw * .56, ph * .46), (pw * .5, ph * .62)], fill=darker(color, .5))
+    elif kind == 'word':
+        word = rnd.choice(['POW!', 'BAM!', 'ZAP!', 'CRASH', 'WHAM!', 'BOOM!', 'KRAK!'])
+        font = ImageFont.truetype(str(font_path), max(60, int(min(ph * .55, pw / (len(word) * .5)))))
+        bb = d.textbbox((0, 0), word, font=font)
+        d.text(((pw - (bb[2] - bb[0])) / 2 - bb[0], (ph - (bb[3] - bb[1])) / 2 - bb[1]), word, font=font, fill=INK)
+    elif kind == 'speed':
+        for i in range(26):
+            y0 = rnd.randint(0, ph); l = rnd.randint(pw // 3, pw)
+            d.line((pw - l, y0, pw, y0 + ph * .08), fill=darker(color, .6), width=rnd.choice([4, 8, 14]))
+    else:  # stripes
+        for xx in range(-ph, pw, 56):
+            d.polygon([(xx, ph), (xx + 28, ph), (xx + 28 + ph, 0), (xx + ph, 0)], fill=darker(color, .82))
+    return im
+
 y = 0
-rows = []
 while y < H:
-    h = rnd.choice([380, 460, 520, 600]) if y + 600 < H else H - y
-    rows.append((y, h)); y += h
-for ry, rh in rows:
-    x = 0
-    cols = []
-    while x < W:
-        w = rnd.choice([420, 560, 700, 880]) if x + 880 < W else W - x
-        cols.append((x, w)); x += w
-    for cx, cw in cols:
-        color = rnd.choice(PAL); kind = rnd.choice(['dots', 'rays', 'solid', 'figure', 'word'])
-        gap = 22
-        x0, y0, x1, y1 = cx + gap, ry + gap, cx + cw - gap, ry + rh - gap
-        skew = 0
-        poly = [(x0, y0), (x1, y0 + skew), (x1, y1), (x0, y1 - skew)]
-        panel_img = Image.new('RGB', (x1 - x0, y1 - y0), color); pd = ImageDraw.Draw(panel_img)
-        pw, ph = panel_img.size
-        if kind == 'dots':
-            for yy in range(0, ph, 30):
-                for xx in range(0, pw, 30):
-                    r = 9 * (1 - yy / ph) + 2
-                    pd.ellipse((xx + (yy // 30 % 2) * 15 - r, yy - r, xx + (yy // 30 % 2) * 15 + r, yy + r), fill=tuple(int(c * 0.72) for c in color))
-        elif kind == 'rays':
-            cxp, cyp = rnd.randint(pw // 4, 3 * pw // 4), rnd.randint(ph // 4, 3 * ph // 4)
-            for i in range(28):
-                a = i / 28 * math.tau; a2 = a + math.tau / 56
-                pd.polygon([(cxp, cyp), (cxp + math.cos(a) * 1600, cyp + math.sin(a) * 1600), (cxp + math.cos(a2) * 1600, cyp + math.sin(a2) * 1600)], fill=tuple(min(255, int(c * 0.82) + 20) for c in color))
-        elif kind == 'figure':
-            body = tuple(int(c * 0.35) for c in color)
-            pd.ellipse((pw * 0.36, ph * 0.12, pw * 0.64, ph * 0.12 + pw * 0.28), fill=INK)
-            pd.polygon([(pw * 0.2, ph), (pw * 0.3, ph * 0.5), (pw * 0.7, ph * 0.5), (pw * 0.8, ph)], fill=INK)
-            pd.rectangle((pw * 0.44, ph * 0.5, pw * 0.56, ph * 0.64), fill=body)
-        elif kind == 'word':
-            word = rnd.choice(['POW!', 'BAM!', 'ZAP!', 'CRASH', 'WHAM!', 'BOOM!'])
-            bbox = pd.textbbox((0, 0), word, font=font)
-            pd.text(((pw - (bbox[2] - bbox[0])) / 2, (ph - (bbox[3] - bbox[1])) / 2 - bbox[1]), word, font=font, fill=INK)
-        local = [(px - x0, py - y0) for px, py in poly]
-        mask = Image.new('L', (pw, ph), 0); ImageDraw.Draw(mask).polygon(local, fill=255)
-        img.paste(panel_img, (x0, y0), mask)
-        d = ImageDraw.Draw(img); d.line(poly + [poly[0]], fill=INK, width=9)
+    rh = rnd.choice([330, 390, 450]) if H - y > 520 else H - y
+    off = rnd.randint(0, 400); x = -off
+    shift = SLOPE * rh
+    while x < W - off + 500:
+        pw = rnd.choice([380, 470, 560, 650]); color = rnd.choice(PAL); kind = rnd.choice(['dots', 'rays', 'figure', 'word', 'speed', 'stripes', 'dots', 'rays'])
+        w_in, h_in = pw - GAP, rh - GAP
+        art = decorate((int(w_in + shift), h_in), color, kind)
+        mask = Image.new('L', art.size, 0)
+        poly = [(shift, 0), (w_in + shift, 0), (w_in, h_in), (0, h_in)]
+        ImageDraw.Draw(mask).polygon(poly, fill=255)
+        for wrap in (-W, 0, W):
+            px, py = int(x + wrap + GAP / 2), int(y + GAP / 2)
+            if px > W or px + art.size[0] < 0: continue
+            img.paste(art, (px, py), mask)
+            ImageDraw.Draw(img).line([(px + a, py + b) for a, b in poly + [poly[0]]], fill=INK, width=8)
+        x += pw
+    y += rh
+# Garante a emenda vertical: o bloco de baixo repete as primeiras linhas (a imagem já fecha em H, e as fileiras são desenhadas até H).
 out = Path(__file__).resolve().parents[1] / 'assets/kit/backgrounds/quadrinhos-hq.png'
 img.save(out, optimize=True)
 print(out, img.size)

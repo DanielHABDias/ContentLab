@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AbsoluteFill, Audio, Composition, Sequence, staticFile, useCurrentFrame, CalculateMetadataFunction } from 'remotion';
 import { ANTON, C, Film, Flash, resolvePublic, useAnton } from './fx';
 import { Thumbnail, calculateThumb } from './Thumbnail';
@@ -6,6 +6,7 @@ import { SCENES_3D } from './three';
 import { Extra, Extras } from './overlays';
 import { Character, PersonagemCtx } from './Personagem';
 import { Asset, Assets, SCENES } from './scenes';
+import { BackgroundSlot } from './stage';
 import { TelaFinal } from './telafinal';
 import { narrationSegments, narrationToVideo, pauseWindows } from './pausas.js';
 
@@ -15,12 +16,24 @@ import { narrationSegments, narrationToVideo, pauseWindows } from './pausas.js';
  */
 /** Quadros em que o beat anterior continua visível por baixo do próximo (fusão fluida). */
 const FLUID_TAIL = 10;
-/** Fusão entre beats: o que entra surge com um leve crescimento e o que sai se dissolve com desfoque, sem flash nem corte seco. */
+/**
+ * Fusão fluida entre beats: os elementos do beat que sai somem rápido e só o fundo fica; um fundo novo cruza por cima e,
+ * logo depois, os elementos do beat seguinte entram. Sem corte seco, sem flash e sem rush.
+ */
 const Fluida: React.FC<{ len: number; tail: number; fluidIn: boolean; children: React.ReactNode }> = ({ len, tail, fluidIn, children }) => {
   const f = useCurrentFrame();
-  const enter = fluidIn ? Math.min(1, f / 8) : 1;
-  const leave = tail ? Math.max(0, Math.min(1, (f - len) / tail)) : 0;
-  return <AbsoluteFill style={{ opacity: enter * (1 - leave), transform: `scale(${(0.97 + 0.03 * enter) * (1 + leave * 0.04)})`, filter: leave > 0 ? `blur(${leave * 7}px)` : undefined }}>{children}</AbsoluteFill>;
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const bgIn = fluidIn ? Math.min(1, f / 8) : 1;
+  const fgIn = fluidIn ? Math.max(0, Math.min(1, (f - 4) / 6)) : 1;
+  const fgOut = tail ? Math.max(0, Math.min(1, (f - len) / 5)) : 0;
+  return (
+    <AbsoluteFill>
+      <AbsoluteFill ref={setSlot} style={{ opacity: bgIn }} />
+      <BackgroundSlot.Provider value={slot}>
+        {slot && <AbsoluteFill style={{ opacity: fgIn * (1 - fgOut), transform: `scale(${(0.96 + 0.04 * fgIn) * (1 - fgOut * 0.06)})`, filter: fgOut > 0 ? `blur(${fgOut * 6}px)` : undefined }}>{children}</AbsoluteFill>}
+      </BackgroundSlot.Provider>
+    </AbsoluteFill>
+  );
 };
 
 export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; transicao?: 'fluida' | 'corte'; legenda?: boolean; extras?: Extra[] };
