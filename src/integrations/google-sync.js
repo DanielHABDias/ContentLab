@@ -314,6 +314,8 @@ export class GoogleSync {
         await writePrivate(this.file, cfg);
         const managed = { 0: id, 1: project.type === 'short' ? 'SHORT' : 'LONGO', 2: project.creative?.brief?.thesis || project.title, 5: pack.titleA || '', 6: project.type === 'short' ? '' : pack.titleB || '', 9: `https://docs.google.com/document/d/${docId}/edit` };
         if (project.type === 'short') managed[8] = '';
+        // Primeira adoção de uma linha preenchida à mão: tese e título B já escritos e diferentes não são sobrescritos.
+        if (!prior?.managed && index < rows.length) for (const col of [2, 6]) if (String(existing[col] ?? '').trim() && String(existing[col]) !== String(managed[col] ?? '')) managed[col] = existing[col];
         if (manual && prior?.managed) for (const col of [7,8]) if (prior.managed[col] !== undefined && !(project.type==='short' && col===8)) managed[col]=prior.managed[col];
         for(const [variant,mediaId] of (manual ? variants.filter(([label])=>label===chosen) : variants)) {
             if(!mediaId)continue;

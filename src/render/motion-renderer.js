@@ -1,4 +1,4 @@
-import { copyFile, link, mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
+import { copyFile, link, mkdir, mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises';
 import { pauseTotal } from '../motion/kit/pausas.js';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
@@ -11,6 +11,12 @@ import { sceneFrameRange } from './scene-preview.js';
 import { incrementalRanges, incrementalKey, treeDigest, publishCached, renderRanges, writeConcatList } from './motion-incremental.js';
 
 const run = promisify(execFile);
+// Versões reais das dependências que mudam pixels: entram na chave do cache incremental.
+const CACHE_DEPENDENCIES = ['remotion', '@remotion/renderer', '@remotion/bundler', '@remotion/three', 'three', 'react', 'react-dom'];
+const INCREMENTAL_ENCODER = { codec: 'h264', crf: 18 }; // usado no renderMedia por intervalo e na chave do cache
+async function dependencyVersions(root) {
+  return Object.fromEntries(await Promise.all(CACHE_DEPENDENCIES.map(async name => [name, await readFile(path.join(root, 'node_modules', name, 'package.json'), 'utf8').then(text => JSON.parse(text).version).catch(() => null)])));
+}
 const here = import.meta.url.startsWith('file:') ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'src/render');
 export const KIT_ENTRY = path.resolve(here, '../motion/kit/index.ts');
 const KIT_ASSETS = path.resolve(here, '../../assets/kit');
@@ -213,7 +219,7 @@ export class MotionRenderer {
     const fps=composition.fps;
     const cache=path.join(this.root,'motion-incremental-v1');
     await mkdir(cache,{recursive:true});
-    const environment={kit:await treeDigest(path.resolve(here,'../motion')), assets:await treeDigest(publicDir), scale, chromiumOptions, node:process.versions.node, platform:process.platform, arch:process.arch, renderer:'4.0.543'};
+    const environment={kit:await treeDigest(path.resolve(here,'../motion')), assets:await treeDigest(publicDir), scale, chromiumOptions, node:process.versions.node, platform:process.platform, arch:process.arch, dependencies:await dependencyVersions(path.resolve(here,'../..')), encoder:INCREMENTAL_ENCODER, kitAssets:await treeDigest(path.resolve(here,'../../assets/kit/backgrounds')).catch(()=>null)};
     const ranges=incrementalRanges(inputProps.plan.beats,fps,composition.durationInFrames);
     const fileFor=range=>path.join(cache,incrementalKey(inputProps,range,environment)+'.mp4');
     const verified=async(file,range)=>{
@@ -237,7 +243,7 @@ export class MotionRenderer {
       render:async range=>{
         const file=fileFor(range);const part=path.join(work,`range-${range[0]}.mp4`);
         try {
-          await renderMedia({...options,frameRange:range,muted:true,codec:'h264',crf:18,outputLocation:part});
+          await renderMedia({...options,frameRange:range,muted:true,codec:INCREMENTAL_ENCODER.codec,crf:INCREMENTAL_ENCODER.crf,outputLocation:part});
           if(signal?.aborted)throw new Error('Render cancelado');
           if(!await verified(part,range))throw new Error('Intervalo de vídeo inválido');
           await publishCached(part,file);
