@@ -13,7 +13,17 @@ import { narrationSegments, narrationToVideo, pauseWindows } from './pausas.js';
  * Composição única do roteiro em beats (contrato `contentlab-motion-v1`).
  * Tempos em segundos; o editor resolve `media:<id>` em `assets` (caminhos da pasta pública).
  */
-export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; legenda?: boolean; extras?: Extra[] };
+/** Quadros em que o beat anterior continua visível por baixo do próximo (fusão fluida). */
+const FLUID_TAIL = 10;
+/** Fusão entre beats: o que entra surge com um leve crescimento e o que sai se dissolve com desfoque, sem flash nem corte seco. */
+const Fluida: React.FC<{ len: number; tail: number; fluidIn: boolean; children: React.ReactNode }> = ({ len, tail, fluidIn, children }) => {
+  const f = useCurrentFrame();
+  const enter = fluidIn ? Math.min(1, f / 8) : 1;
+  const leave = tail ? Math.max(0, Math.min(1, (f - len) / tail)) : 0;
+  return <AbsoluteFill style={{ opacity: enter * (1 - leave), transform: `scale(${(0.97 + 0.03 * enter) * (1 + leave * 0.04)})`, filter: leave > 0 ? `blur(${leave * 7}px)` : undefined }}>{children}</AbsoluteFill>;
+};
+
+export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; transicao?: 'fluida' | 'corte'; legenda?: boolean; extras?: Extra[] };
 export type Word = { start: number; end: number; text: string };
 export type MotionProps = {
   plan: { fps: number; width: number; height: number; duration: number; beats: Beat[]; captions?: boolean; musicVolume?: number; duck?: number; pausas?: Array<{ em: number; duracao: number }>; musicPause?: number; musicFade?: number; musicStart?: number; musicParts?: Array<{ at: number; inicio?: number; duracao?: number }>; voiceVolume?: number };
@@ -85,9 +95,13 @@ export const MotionVideo: React.FC<MotionProps> = (raw) => {
         {beats.map(beat => {
           const Scene = ALL_SCENES[beat.scene];
           const len = Math.max(1, frames(beat.duration));
-          return Scene ? <Sequence key={beat.id} from={frames(beat.at)} durationInFrames={len} style={{ isolation: 'isolate', zIndex: 0 }}><Scene len={len} {...(beat.props || {})} />{beat.extras?.length ? <Extras extras={beat.extras} fps={fps} beatLen={len} /> : null}</Sequence> : null;
+          const index = beats.indexOf(beat); const next = beats[index + 1];
+          const fluidIn = index > 0 && (beat.transicao ?? 'fluida') === 'fluida';
+          // O beat que sai fica montado alguns quadros por baixo do próximo, que entra com fusão: o fundo e as formas se transformam sem corte seco.
+          const tail = next && Math.abs(frames(next.at) - (frames(beat.at) + len)) <= 1 && (next.transicao ?? 'fluida') === 'fluida' ? FLUID_TAIL : 0;
+          return Scene ? <Sequence key={beat.id} from={frames(beat.at)} durationInFrames={len + tail} style={{ isolation: 'isolate', zIndex: 0 }}><Fluida len={len} tail={tail} fluidIn={fluidIn}><Scene len={len} {...(beat.props || {})} />{beat.extras?.length ? <Extras extras={beat.extras} fps={fps} beatLen={len} /> : null}</Fluida></Sequence> : null;
         })}
-        {beats.filter(b => b.flash !== false && b.at > 0).map(b => <Flash key={`f${b.id}`} at={frames(b.at)} length={5} />)}
+        {beats.filter(b => b.flash !== false && b.transicao === 'corte' && b.at > 0).map(b => <Flash key={`f${b.id}`} at={frames(b.at)} length={5} />)}
         <Film />
         {plan.captions !== false && words.length > 0 && <Captions words={words} fps={fps} hidden={captionHidden} vertical={plan.height > plan.width} />}
         {narration && narrationSegments(pausas).map(seg => (

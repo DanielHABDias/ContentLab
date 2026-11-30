@@ -1,4 +1,4 @@
-import quadrinhos from '../../../assets/kit/backgrounds/quadrinhos.png';
+import quadrinhosHq from '../../../assets/kit/backgrounds/quadrinhos-hq.png';
 import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import { C, Halftone, Espiral, Stars, ease } from './fx';
@@ -28,19 +28,20 @@ export const fit = (text: string, width: number, max: number, lines = 3) => {
 
 /** Fundo por nome. */
 /**
- * Fundo quadrinhos: páginas de HQ que passam devagar em duas camadas (parallax), desfocadas e escurecidas para
- * não roubar a atenção da cena. Anda na diagonal sem emendas visíveis e muda de sentido a cada camada.
+ * Fundo quadrinhos: uma colagem grande de HQ original (3200×1800, sem emendas) que anda devagar na diagonal.
+ * Duas camadas em escalas e velocidades diferentes quebram qualquer ritmo de repetição; ficam desfocadas e escurecidas
+ * para não roubar a atenção da cena.
  */
 const Quadrinhos: React.FC = () => {
   const f = useCurrentFrame();
-  const layer = (size: number, speed: number, dir: number, blur: number, opacity: number) => (
-    <AbsoluteFill style={{ backgroundImage: `url(${quadrinhos})`, backgroundSize: `${size}px auto`, backgroundPosition: `${dir * f * speed}px ${-f * speed * 0.6}px`, filter: `blur(${blur}px)`, opacity }} />
+  const layer = (size: number, speed: number, dx: number, blur: number, opacity: number, offset: number) => (
+    <AbsoluteFill style={{ backgroundImage: `url(${quadrinhosHq})`, backgroundSize: `${size}px auto`, backgroundPosition: `${offset - dx * f * speed}px ${offset * 0.6 - f * speed * 0.55}px`, filter: `blur(${blur}px)`, opacity }} />
   );
   return (
     <AbsoluteFill style={{ background: '#16141c' }}>
-      {layer(1500, 1.1, 1, 3.5, 0.7)}
-      {layer(900, 2.2, -1, 2, 0.5)}
-      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at center, rgba(10,8,16,0), rgba(10,8,16,.6))' }} />
+      {layer(3200, 0.9, 1, 3, 0.55, 0)}
+      {layer(5100, 1.7, -1, 5, 0.3, 1370)}
+      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at center, rgba(10,8,16,.1), rgba(10,8,16,.62))' }} />
     </AbsoluteFill>
   );
 };

@@ -164,6 +164,8 @@ export const motionBeatSchema = z.object({
   props: z.record(z.string().max(64), motionValue).default({}),
   sfx: z.array(z.object({ name: z.enum(MOTION_SFX), at: z.number().min(-2).max(120).default(0), volume: z.number().min(0).max(1).default(0.5) })).max(16).default([]),
   flash: z.boolean().default(true),
+  // `fluida` (padrão): o beat anterior se dissolve por baixo do novo e o fundo se transforma sem cortar; `corte`: troca seca, com flash opcional.
+  transicao: z.enum(['fluida', 'corte']).default('fluida'),
   legenda: z.boolean().optional(),
   // Por cima da cena: caixinhas HQ de lembrete e recortes PNG do que está sendo falado (tempos relativos ao beat).
   extras: z.array(z.discriminatedUnion('tipo', [
