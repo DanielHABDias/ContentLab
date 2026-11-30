@@ -10,5 +10,7 @@ test('manifesto parcial não promove revisão antiga e detecta interrupção',()
  expect(previewRows(beats,m,2,true).map(x=>x.state)).toEqual(['completed','running']);
  expect(previewRows(beats,m,2,false).map(x=>x.state)).toEqual(['completed','failed']);
  expect(previewRows(beats,m,3,false).map(x=>x.state)).toEqual(['pending','pending']);
+ expect(previewRows(beats,m,3,false)[0]).toEqual({id:'a',state:'pending',stale:true,file:'a.mp4'});
+ expect(previewRows(beats,m,3,false)[1]).toEqual({id:'b',state:'pending'});
  expect(()=>scenePreviewName(1,'../x','a'.repeat(36))).toThrow();
 });

@@ -2,6 +2,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { localApi } from './local-api.js';
 import { FinalResult, MotionPanel, beatSummary } from './MotionStudio.jsx';
+import { advanceBlocker } from './SceneFlow.jsx';
 
 vi.mock('./local-api.js', () => ({ localApi: { productionOutputs: vi.fn(), revealOutput: vi.fn(), productionScenePreview: vi.fn() } }));
 
@@ -13,15 +14,18 @@ const details = {
 };
 beforeEach(() => { vi.resetAllMocks(); localApi.productionOutputs.mockResolvedValue(outputs); localApi.revealOutput.mockResolvedValue({}); });
 
-test('a Edição no modo composição mostra o plano, as prévias e o vídeo final para quem acompanha', async () => {
+test('a Edição no modo composição mostra o fluxo de cenas e deixa o resultado final para a Revisão', async () => {
   render(<MotionPanel details={details}/>);
-  expect(screen.getByText('Vídeo montado pela IA')).toBeInTheDocument();
+  expect(screen.getByRole('list', { name: 'Fluxo de cenas' })).toBeInTheDocument();
+  expect(screen.getAllByRole('listitem').filter(item => item.classList.contains('scene-node'))).toHaveLength(3);
+  expect(screen.getByText('0 de 3 prontas')).toBeInTheDocument();
+  expect(screen.getByText('Detalhes do plano')).toBeInTheDocument();
   expect(screen.getByText('0:23')).toBeInTheDocument();
-  expect(await screen.findByAltText('Prévia em 0:11')).toHaveAttribute('src', expect.stringContaining('previa-00105.png'));
-  expect(screen.getByLabelText('Vídeo final')).toHaveAttribute('src', expect.stringContaining('knull-r119.mp4'));
-  expect(screen.getByText('Versões anteriores (1)')).toBeInTheDocument();
-  expect(screen.getByAltText('Thumbnail A')).toBeInTheDocument();
   expect(screen.getByText('trilha.mp3')).toBeInTheDocument();
+  expect(await screen.findByAltText('Prévia em 0:11')).toHaveAttribute('src', expect.stringContaining('previa-00105.png'));
+  expect(screen.queryByLabelText('Vídeo final')).not.toBeInTheDocument();
+  expect(screen.queryByText('Resultado final')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Roteiro em beats/)).not.toBeInTheDocument();
 });
 
 test('o resultado final abre as pastas do vídeo e das thumbnails', async () => {
@@ -37,24 +41,84 @@ test('o resumo do beat diz o que aparece na tela', () => {
   expect(beatSummary(details.project.motion.beats[1])).toBe('VENOM 3 · com o áudio original');
 });
 
-test('Short usa prévias verticais e uma thumbnail no resultado da edição', async () => {
+test('Short usa nós verticais no fluxo de cenas', async () => {
   const short = structuredClone(details);
   Object.assign(short.project, { type: 'short', aspectRatio: '9:16' });
-  short.project.creative.packaging.thumbnailB = 't1';
   const { container } = render(<MotionPanel details={short}/>);
   await screen.findByAltText('Prévia em 0:11');
+  expect(container.querySelector('.portrait-flow')).toBeInTheDocument();
   expect(container.querySelector('.portrait-previews')).toBeInTheDocument();
-  expect(container.querySelector('.portrait-result')).toBeInTheDocument();
-  expect(container.querySelectorAll('.thumb-variants figure')).toHaveLength(1);
+  expect(container.querySelector('.portrait-result')).not.toBeInTheDocument();
 });
 
-test('prévia por cena exibe conclusão parcial, falha, player e reprocessamento individual', async () => {
-  localApi.productionOutputs.mockResolvedValue({...outputs,scenePreviews:{revision:3,active:false,scenes:[{id:'b1',state:'completed',file:'cenas/r3-b1.mp4'},{id:'b2',state:'failed',error:'Falha simulada'}]}});
-  localApi.productionScenePreview.mockResolvedValue({id:'job_preview'});
+const scenes = (rows, active = false) => ({ ...outputs, scenePreviews: { revision: 3, active, scenes: rows } });
+const approvalProps = (extra = {}) => ({ stage: { id: 'edit', state: 'active' }, missing: [], busy: false, onApprove: vi.fn(), onRequestChanges: vi.fn(), ...extra });
+
+test('falha vira nó em preto e branco com X e rótulo legível; clipe concluído abre no player e a falha pode ser reprocessada', async () => {
+  localApi.productionOutputs.mockResolvedValue(scenes([{ id: 'b1', state: 'completed', file: 'cenas/r3-b1.mp4' }, { id: 'b2', state: 'failed', error: 'Falha simulada' }]));
+  localApi.productionScenePreview.mockResolvedValue({ id: 'job_preview' });
+  const { container } = render(<MotionPanel details={details}/>);
+  const failed = await screen.findByRole('button', { name: /Cena 2, Cena da obra, 0:02: falhou: Falha simulada/ });
+  expect(failed).toBeInTheDocument();
+  expect(container.querySelector('.scene-node.failed .pixel-x')).toBeInTheDocument();
+  expect(screen.getByText('FALHOU')).toBeVisible();
+  expect(screen.getByText('1 de 3 prontas')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Cena 1, .*concluída/ }));
+  expect(screen.getByLabelText('Prévia da cena 1', { selector: 'video' })).toHaveAttribute('src', expect.stringContaining('r3-b1.mp4'));
+  fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+  await waitFor(() => expect(localApi.productionScenePreview).toHaveBeenCalledWith({ path: '/p', baseRevision: 3, beatIds: ['b2'] }));
+});
+
+test('Esc fecha o player e devolve o foco ao nó; setas movem o foco entre os nós', async () => {
+  localApi.productionOutputs.mockResolvedValue(scenes([{ id: 'b1', state: 'completed', file: 'cenas/r3-b1.mp4' }, { id: 'b2', state: 'pending' }, { id: 'b3', state: 'pending' }]));
   render(<MotionPanel details={details}/>);
-  expect(await screen.findByText('Falha simulada')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button',{name:'Assistir'}));
-  expect(screen.getByLabelText('Prévia da cena 1')).toHaveAttribute('src',expect.stringContaining('r3-b1.mp4'));
-  fireEvent.click(screen.getByRole('button',{name:'Tentar novamente'}));
-  await waitFor(()=>expect(localApi.productionScenePreview).toHaveBeenCalledWith({path:'/p',baseRevision:3,beatIds:['b2']}));
+  const first = await screen.findByRole('button', { name: /Cena 1, .*concluída/ });
+  first.focus(); fireEvent.keyDown(first, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /Cena 2,/ }));
+  first.focus(); fireEvent.click(first);
+  const player = screen.getByRole('region', { name: 'Prévia da cena 1' });
+  fireEvent.keyDown(player, { key: 'Escape' });
+  await waitFor(() => expect(document.activeElement).toBe(first));
+  expect(screen.queryByRole('region', { name: 'Prévia da cena 1' })).not.toBeInTheDocument();
+});
+
+test('clipe de revisão antiga aparece como desatualizada e bloqueia o avançar com o motivo', async () => {
+  localApi.productionOutputs.mockResolvedValue(scenes([{ id: 'b1', state: 'pending', stale: true, file: 'cenas/r2-b1.mp4' }, { id: 'b2', state: 'pending' }, { id: 'b3', state: 'pending' }]));
+  render(<MotionPanel details={details} approvalProps={approvalProps()}/>);
+  expect(await screen.findByRole('button', { name: /Cena 1, .*desatualizada/ })).toBeInTheDocument();
+  expect(screen.getByText('1 cena desatualizada')).toBeInTheDocument();
+});
+
+test('avançar só libera com cenas prontas e render desta revisão, e aprova pelo mesmo caminho do gate', async () => {
+  const done = [{ id: 'b1', state: 'completed', file: 'a.mp4' }, { id: 'b2', state: 'completed', file: 'b.mp4' }, { id: 'b3', state: 'completed', file: 'c.mp4' }];
+  localApi.productionOutputs.mockResolvedValue(scenes(done));
+  const props = approvalProps();
+  const view = render(<MotionPanel details={details} approvalProps={props}/>);
+  const advance = await screen.findByRole('button', { name: /Aprovar cenas e ir para a Revisão/ });
+  await screen.findByText('Falta o render final desta revisão');
+  expect(advance).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(advance); expect(props.onApprove).not.toHaveBeenCalled();
+  view.unmount(); vi.resetAllMocks();
+  localApi.productionOutputs.mockResolvedValue({ ...scenes(done), renders: [{ name: 'knull-r3.mp4', modifiedAt: '2026-11-13T21:00:00Z' }] });
+  const ok = approvalProps(); render(<MotionPanel details={details} approvalProps={ok}/>);
+  await screen.findByText(/Tudo pronto/);
+  fireEvent.click(screen.getByRole('button', { name: /Aprovar cenas e ir para a Revisão/ }));
+  expect(ok.onApprove).toHaveBeenCalledTimes(1);
+});
+
+test('o motivo do bloqueio segue a prioridade falha, desatualizada, não gerada, em andamento, render', () => {
+  const base = { hasCurrentRender: true, missing: [], open: true };
+  expect(advanceBlocker({ ...base, rows: [{ state: 'failed' }, { state: 'failed' }], active: false })).toBe('2 cenas falharam');
+  expect(advanceBlocker({ ...base, rows: [{ state: 'pending', stale: true }, { state: 'pending' }], active: false })).toBe('1 cena desatualizada');
+  expect(advanceBlocker({ ...base, rows: [{ state: 'pending' }, { state: 'completed' }], active: false })).toBe('1 cena ainda não gerada');
+  expect(advanceBlocker({ ...base, rows: [{ state: 'running' }], active: true })).toBe('Prévias em andamento');
+  expect(advanceBlocker({ ...base, rows: [{ state: 'completed' }], active: false, hasCurrentRender: false })).toBe('Falta o render final desta revisão');
+  expect(advanceBlocker({ ...base, rows: [{ state: 'completed' }], active: false })).toBeNull();
+});
+
+test('Editar manualmente (avançado) revela o editor da linha do tempo sem removê-lo', async () => {
+  render(<MotionPanel details={details} manualEditor={<p>Editor manual</p>}/>);
+  expect(screen.queryByText('Editor manual')).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: /Editar manualmente/ }));
+  expect(screen.getByText('Editor manual')).toBeInTheDocument();
 });

@@ -13,10 +13,13 @@ export const scenePreviewName = (revision, id, runId) => {
 };
 
 export function previewRows(beats, manifest, revision, active) {
-  const entries = manifest?.revision === revision ? manifest.scenes || [] : [];
+  const same = manifest?.revision === revision;
+  const entries = manifest?.scenes || [];
   return beats.map(beat => {
     const entry = entries.find(row => row.id === beat.id);
     if (!entry) return { id: beat.id, state: 'pending' };
+    // Clipe de uma revisão anterior: continua visível, mas marcado como desatualizado (state segue no enum atual).
+    if (!same) return entry.state === 'completed' && entry.file ? { id: beat.id, state: 'pending', stale: true, file: entry.file } : { id: beat.id, state: 'pending' };
     if (['queued', 'running'].includes(entry.state) && !active) return { id: beat.id, state: 'failed', error: 'Prévia interrompida. Gere novamente.' };
     return entry;
   });

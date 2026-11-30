@@ -3,19 +3,10 @@ import { Clapperboard, FolderOpen, Image as ImageIcon, Loader2, Music, Film } fr
 import { localApi } from './local-api.js';
 import { mediaUrl } from './MediaLibrary.jsx';
 import { packagingVariants } from '../core/workflow.js';
+import { SCENES, beatSummary, clock, outputUrl } from './motion-helpers.js';
+import { SceneFlow } from './SceneFlow.jsx';
 
-export const outputUrl = (project, name, version = '') => `/api/v1/production/output-file?path=${encodeURIComponent(project)}&name=${encodeURIComponent(name)}${version ? `&v=${encodeURIComponent(version)}` : ''}`;
-const clock = seconds => { const s = Math.max(0, Math.round(seconds)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const SCENES = { titulo: 'Palavras gigantes', frase: 'Frase', personagem: 'Personagem', evidencia: 'Cena da obra', pagina: 'Página HQ', numero: 'Número', ficha: 'Ficha', formula: 'Fórmula', lista: 'Lista', comparacao: 'Comparação', cta: 'Chamada final', aparte: 'Aparte do personagem', paineis3d: 'Painéis 3D', telafinal: 'Tela final' };
-
-/** Texto curto que resume o beat para quem acompanha (o que aparece na tela). */
-export function beatSummary(beat) {
-  const p = beat.props || {};
-  if (beat.scene === 'evidencia' && p.som) return `${p.rotulo || 'Trecho da obra'} · com o áudio original`;
-  const text = p.palavras?.join(' ') || p.linhas?.join(' ') || p.texto || p.rotulo || p.titulo || p.pergunta || p.veredito
-    || p.falas?.map(fala => fala.texto).filter(Boolean).join(' · ') || p.paineis?.map(painel => painel.rotulo).filter(Boolean).join(' · ') || '';
-  return text || (p.midia ? 'Cena da obra' : '');
-}
+export { outputUrl, beatSummary };
 
 /** Lista o que já saiu da edição (prévias, renders, thumbnails) e atualiza enquanto a IA trabalha. */
 function useOutputs(projectPath, revision) {
@@ -57,10 +48,10 @@ export function FinalResult({ details, outputs: given }) {
 }
 
 /**
- * Etapa Edição no modo composição: a IA monta o vídeo pelo MCP (plano em beats, prévias e render).
- * Aqui a pessoa acompanha cada passo: o resumo do plano, as prévias assim que saem e o vídeo renderizado.
+ * Etapa Edição no modo composição: fluxo de cenas com prévias por cena (cada cena é um nó, ligados por uma linha),
+ * aprovação no rodapé e, recolhidos, os números do plano e os quadros de prévia. O resultado final fica na Revisão.
  */
-export function MotionPanel({ details }) {
+export function MotionPanel({ details, approvalProps, manualEditor }) {
   const projectPath = details.path; const plan = details.project.motion;
   const outputs = useOutputs(projectPath, details.project.revision);
   const beats = plan?.beats || [];
@@ -70,58 +61,21 @@ export function MotionPanel({ details }) {
   const originals = beats.filter(beat => beat.props?.som).length;
   const previews = outputs?.previews || [];
   return <>
-    <section className="workflow-card motion-panel" aria-labelledby="motion-title">
-      <div className="section-title"><div><h2 id="motion-title"><Clapperboard size={19} aria-hidden="true"/> Vídeo montado pela IA</h2><span>A IA monta a composição pelo MCP. Esta tela se atualiza sozinha a cada passo.</span></div></div>
-      <dl className="motion-stats">
-        <div><dt>Duração</dt><dd>{clock(duration)}</dd></div>
-        <div><dt>Trocas de cena</dt><dd>{beats.length}</dd></div>
-        <div><dt>Média por troca</dt><dd>{beats.length ? `${(duration / beats.length).toFixed(1).replace('.', ',')} s` : '—'}</dd></div>
-        <div><dt>Trechos com áudio da obra</dt><dd>{originals}</dd></div>
-        <div><dt>Tela final</dt><dd>{beats.some(beat => beat.scene === 'telafinal') ? 'Sim' : 'Não'}</dd></div>
-        <div><dt><Music size={14} aria-hidden="true"/> Trilha</dt><dd className="small">{music ? music.name : 'Sem trilha'}</dd></div>
-      </dl>
-      <p className="scene-mix">{scenes.map(([scene, count]) => <span key={scene} className="chip">{SCENES[scene] || scene} · {count}</span>)}</p>
-    </section>
-    <section className={`workflow-card motion-previews ${details.project.aspectRatio === '9:16' ? 'portrait-previews' : ''}`} aria-labelledby="previews-title">
-      <div className="section-title"><div><h2 id="previews-title">Prévias</h2><span>{previews.length ? `${previews.length} quadros gerados antes do render` : 'Os quadros de prévia aparecem aqui quando a IA gerar.'}</span></div>{previews.length > 0 && <FolderButton projectPath={projectPath} folder="previas" label="Abrir pasta das prévias"/>}</div>
-      {previews.length > 0 && <ul className="preview-grid">{previews.map(item => <li key={item.name}><a href={outputUrl(projectPath, item.name, item.modifiedAt)} target="_blank" rel="noreferrer"><img loading="lazy" src={outputUrl(projectPath, item.name, item.modifiedAt)} alt={`Prévia em ${clock(item.second)}`}/></a><small>{clock(item.second)}</small></li>)}</ul>}
-    </section>
-    <ScenePreviews key={projectPath + ':' + details.project.revision} details={details} manifest={outputs?.scenePreviews}/>
-    <FinalResult details={details} outputs={outputs}/>
-    <section className="workflow-card" aria-labelledby="beats-title">
-      <details className="beat-list"><summary><h2 id="beats-title">Roteiro em beats ({beats.length})</h2></summary>
-        <ol>{beats.map(beat => <li key={beat.id}><time>{clock(beat.at)}</time><strong>{SCENES[beat.scene] || beat.scene}</strong><span>{beatSummary(beat)}</span></li>)}</ol>
+    <SceneFlow details={details} outputs={outputs} approvalProps={approvalProps} manualEditor={manualEditor}/>
+    <section className={`workflow-card motion-panel ${details.project.aspectRatio === '9:16' ? 'portrait-previews' : ''}`} aria-labelledby="motion-title">
+      <details className="plan-details"><summary><h2 id="motion-title"><Clapperboard size={19} aria-hidden="true"/> Detalhes do plano</h2></summary>
+        <dl className="motion-stats">
+          <div><dt>Duração</dt><dd>{clock(duration)}</dd></div>
+          <div><dt>Trocas de cena</dt><dd>{beats.length}</dd></div>
+          <div><dt>Média por troca</dt><dd>{beats.length ? `${(duration / beats.length).toFixed(1).replace('.', ',')} s` : '—'}</dd></div>
+          <div><dt>Trechos com áudio da obra</dt><dd>{originals}</dd></div>
+          <div><dt>Tela final</dt><dd>{beats.some(beat => beat.scene === 'telafinal') ? 'Sim' : 'Não'}</dd></div>
+          <div><dt><Music size={14} aria-hidden="true"/> Trilha</dt><dd className="small">{music ? music.name : 'Sem trilha'}</dd></div>
+        </dl>
+        <p className="scene-mix">{scenes.map(([scene, count]) => <span key={scene} className="chip">{SCENES[scene] || scene} · {count}</span>)}</p>
+        {previews.length > 0 && <><div className="section-title"><div><h3>Quadros de prévia</h3><span>{previews.length} quadros gerados antes do render</span></div><FolderButton projectPath={projectPath} folder="previas" label="Abrir pasta das prévias"/></div>
+          <ul className="preview-grid">{previews.map(item => <li key={item.name}><a href={outputUrl(projectPath, item.name, item.modifiedAt)} target="_blank" rel="noreferrer"><img loading="lazy" src={outputUrl(projectPath, item.name, item.modifiedAt)} alt={`Prévia em ${clock(item.second)}`}/></a><small>{clock(item.second)}</small></li>)}</ul></>}
       </details>
     </section>
   </>;
-}
-
-function ScenePreviews({ details, manifest }) {
-  const beats = details.project.motion?.beats || [];
-  const revision = details.project.revision;
-  const current = manifest?.revision === revision ? manifest : null;
-  const [expanded, setExpanded] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const start = async beatIds => {
-    setSubmitting(true); setError('');
-    try { await localApi.productionScenePreview({ path: details.path, baseRevision: revision, ...(beatIds ? {beatIds} : {}) }); }
-    catch (issue) { setError(issue.message); }
-    finally { setSubmitting(false); }
-  };
-  if (!beats.length) return null;
-  const rows = new Map((current?.scenes || []).map(row => [row.id,row]));
-  const labels = { pending:'Não gerada',queued:'Na fila',running:'Renderizando',completed:'Concluída',failed:'Falhou' };
-  return <section className="workflow-card scene-previews" aria-labelledby="scene-previews-title">
-    <div className="section-title"><div><h2 id="scene-previews-title">Prévias por cena</h2><span>Clipes de revisão da composição atual, não substituem o render final.</span></div><button className="button primary" disabled={submitting || current?.active} onClick={()=>start()}>Gerar prévias</button></div>
-    {error && <p role="alert" className="notice error">{error}</p>}
-    <ol className="scene-preview-list">{beats.map((beat,index)=>{
-      const row=rows.get(beat.id)||{state:'pending'};
-      const isOpen=expanded===beat.id;
-      return <li key={beat.id}><div className="scene-preview-row"><span className={`scene-preview-state ${row.state}`} aria-hidden="true">{row.state==='failed'?'✖':row.state==='completed'?'✓':row.state==='running'?'…':'○'}</span><div><strong>{index+1}. {SCENES[beat.scene]||beat.scene}</strong><small>{clock(beat.at)} · {labels[row.state]||row.state}</small>{row.error&&<small className="notice error">{row.error}</small>}</div>
-      {row.state==='completed'&&row.file&&<button className="mini-button" aria-expanded={isOpen} onClick={()=>setExpanded(isOpen?null:beat.id)}>{isOpen?'Fechar':'Assistir'}</button>}
-      <button className="mini-button" disabled={submitting||current?.active} onClick={()=>start([beat.id])}>{row.state==='failed'?'Tentar novamente':'Gerar cena'}</button></div>
-      {isOpen&&row.state==='completed'&&row.file&&<video key={row.file} className="final-video" controls preload="metadata" aria-label={`Prévia da cena ${index+1}`} src={outputUrl(details.path,row.file)}/>}</li>;
-    })}</ol>
-  </section>;
 }
