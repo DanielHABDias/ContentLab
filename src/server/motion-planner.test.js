@@ -33,3 +33,11 @@ test('tolera uma palavra diferente no começo do trecho', () => {
   ], media: [{ id: 'escudo', name: 'escudo.png', kind: 'image' }] });
   expect(plan.beats[1]).toMatchObject({ at: 2, duration: 7, scene: 'evidencia', props: { midia: 'media:escudo', movimento: 'fixo' }, sfx: [], flash: false });
 });
+
+test('sem citação, a última mídia sustenta no máximo 3 beats e depois o rodízio assume', () => {
+  const sentences = Array.from({ length: 8 }, (_, i) => ({ scene: { id: `development-${i}`, text: `Nada de importante aqui ${'x'.repeat(i + 1)}.` }, start: i * 3 + 3, length: 3 }));
+  const plan = planMotion({ windows: [{ scene: { id: 'hook-1', text: 'Uma pergunta.' }, start: 0, length: 3 }, ...sentences], media: ['a', 'b', 'c'].map(key => ({ id: key, name: `foto-${key}.jpg`, kind: 'image' })) });
+  const used = plan.beats.filter(beat => beat.scene === 'evidencia').map(beat => beat.props.midia);
+  expect(new Set(used).size).toBeGreaterThan(1);
+  let run = 1; for (let i = 1; i < used.length; i += 1) { run = used[i] === used[i - 1] ? run + 1 : 1; expect(run).toBeLessThanOrEqual(3); }
+});

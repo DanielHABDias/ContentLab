@@ -1,7 +1,8 @@
 /**
  * Planejador automático do modo composição (kit de motion do Content Lab).
  * Entrada: trechos do roteiro com janela de tempo, palavras com tempo (Whisper) e imagens/vídeos do assunto.
- * Saída: proposta editável de beats conforme a função, sem exigir cortes, efeitos ou movimento a cada frase.
+ * Saída: proposta editável de beats conforme a função, sem exigir cortes, efeitos ou movimento a cada frase;
+ * clarão (flash) só quando o beat o pedir explicitamente.
  * É ponto de partida: o agente revisa e ajusta pelo MCP (motion_plan_set).
  */
 const MAX_BEAT = 3.0; // referência para texto sem evidência sustentada
@@ -151,17 +152,18 @@ export function planMotion({ windows, words = [], media = [], title = '', questi
   const isCut = item => /(^|[^a-z])(recorte|png)([^a-z]|$)/.test(item.key);
   const pool = all.filter(item => !isCut(item)); const cutouts = all.filter(isCut);
   const cutFor = text => { const said = new Set(fold(text).split(/[^a-z0-9]+/).filter(word => word.length >= 3)); return cutouts.find(item => item.key.split(/[^a-z0-9]+/).some(word => word.length >= 3 && !['recorte', 'png'].includes(word) && said.has(word))); };
-  // Fundos sempre variando: nunca o mesmo de um beat para o outro.
+  // Fundos em rodízio, cada um mantido por 3 beats seguidos para não trocar de cenário a cada frase.
   const BGS = [['halftone'], ['meio-tom', 'azul'], ['escuro'], ['estrelas']];
   let bgTurn = 0; const nextBg = (allowed = BGS) => { const [kind, tone] = allowed[Math.floor(bgTurn++ / 3) % allowed.length]; return tone ? { fundo: kind, tom: tone } : { fundo: kind }; };
-  let next = 0; const recent = []; let lastMedia = null;
+  let next = 0; const recent = []; let lastMedia = null; let streak = 0;
   const pick = text => {
     if (!pool.length) return null;
     const said = new Set(fold(text).split(/[^a-z0-9]+/).filter(word => word.length >= 3));
     const named = pool.find(item => item.key.split(/[^a-z0-9]+/).some(word => word.length >= 3 && said.has(word)));
-    let chosen = named || pool.find(item => item.id === lastMedia); for (let tries = 0; !chosen && tries < pool.length; tries += 1) { const candidate = pool[next++ % pool.length]; if (!recent.includes(candidate.id) || pool.length <= 2) chosen = candidate; }
+    // Sem citação, a última mídia continua por até 3 beats seguidos; depois o rodízio assume.
+    let chosen = named || (streak < 3 ? pool.find(item => item.id === lastMedia) : null); for (let tries = 0; !chosen && tries < pool.length; tries += 1) { const candidate = pool[next++ % pool.length]; if (!recent.includes(candidate.id) || pool.length <= 2) chosen = candidate; }
     chosen ||= pool[next++ % pool.length]; recent.push(chosen.id); if (recent.length > Math.min(3, pool.length - 1)) recent.shift();
-    lastMedia = chosen.id; return { ...chosen, cited: chosen === named };
+    streak = chosen.id === lastMedia ? streak + 1 : 1; lastMedia = chosen.id; return { ...chosen, cited: chosen === named };
   };
   const named = text => pool.some(item => item.key && fold(text).split(/[^a-z0-9]+/).some(word => word.length >= 3 && item.key.split(/[^a-z0-9]+/).includes(word)));
   const beats = []; let id = 0;
