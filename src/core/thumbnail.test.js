@@ -26,3 +26,10 @@ test('fontes usadas por uma receita são protegidas contra exclusão sem desasso
  expect(mediaUsages(project,'pages')).toMatchObject({thumbnail:true,total:1});
  expect(mediaUsages(project,'other').total).toBe(0);
 });
+
+ test('posição opcional do personagem preserva proporções e passa ao render', () => {
+  const characterPlacement = { x: .7, y: .5, height: .4 };
+  const recipe = thumbnailVariantSchema.parse({ label: 'A', layout: 'palavra', characterPlacement });
+  expect(thumbnailProps(recipe).characterPlacement).toEqual(characterPlacement);
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', characterPlacement: { ...characterPlacement, height: 0 } })).toThrow();
+});

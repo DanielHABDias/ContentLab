@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { alignWindows } from './motion-planner.js';
+import { alignWindows, planMotion } from './motion-planner.js';
 
 const words = (text, start = 0, step = 0.5) => text.split(' ').map((word, i) => ({ text: word, start: start + i * step, end: start + i * step + 0.4 }));
 
@@ -24,4 +24,12 @@ test('tolera uma palavra diferente no começo do trecho', () => {
   const said = [...words('Primeiro trecho aqui.', 0), ...words('Ninguém está dizendo que ele é fraco.', 30)];
   const windows = [{ scene: { id: 'a', text: 'Primeiro trecho aqui.' }, start: 0, length: 10 }, { scene: { id: 'b', text: 'Ninguém tá dizendo que ele é fraco.' }, start: 10, length: 10 }];
   expect(alignWindows(windows, said)[1].start).toBe(30);
+});
+
+ test('evidência citada pode sustentar leitura sem zoom, flash ou som de corte', () => {
+  const plan = planMotion({ windows: [
+    { scene: { id: 'hook-1', text: 'Uma pergunta.' }, start: 0, length: 2 },
+    { scene: { id: 'development-1', text: 'O escudo permanece visível durante a explicação.' }, start: 2, length: 7 },
+  ], media: [{ id: 'escudo', name: 'escudo.png', kind: 'image' }] });
+  expect(plan.beats[1]).toMatchObject({ at: 2, duration: 7, scene: 'evidencia', props: { midia: 'media:escudo', movimento: 'fixo' }, sfx: [], flash: false });
 });

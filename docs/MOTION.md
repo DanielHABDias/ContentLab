@@ -156,3 +156,7 @@ No layout `palavra`, `background: "quadrinhos"` seleciona a colagem original do 
 - `foregroundText: {text,x,y,width,size,letterSpacing,stretch,tone}`: palavra complementar sólida em Anton, somente na frente do recorte. O limite de quatro palavras conta os dois textos juntos.
 
 A interface mantém estes parâmetros por variante. Marca, paleta e escolha editorial de arte ficam a cargo do criador ou plugin, sem impor uma identidade a todos os projetos.
+
+## Direção e enquadramento
+
+`evidencia.props.movimento: "fixo"` mantém a câmera e o enquadramento estáveis; vídeos continuam tocando, inclusive áudio original quando autorizado. Os planos antigos preservam o movimento padrão. O planejador automático é um rascunho, não verificação editorial; conferir cada mídia e a adequação ao argumento. Para thumbnails `palavra`, `characterPlacement: {x,y,height}` em frações do quadro permite posicionamento/escala do personagem mantendo a proporção; omitir preserva o comportamento anterior. Ajustes não modificam projetos existentes automaticamente.

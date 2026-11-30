@@ -6,7 +6,7 @@ import { packagingVariants } from '../core/workflow.js';
 export function ThumbnailControls({ path, project, value, media, onChange, onGenerated, readOnly, saving }) {
   const labels = packagingVariants(project); const [label, setLabel] = useState('A'); const [busy, setBusy] = useState(false); const [message, setMessage] = useState('');
   const recipes = value.thumbnailVariants || [];
-  const recipe = recipes.find(v => v.label === label) || { label, text: '', layout: 'palavra' };
+  const recipe = recipes.find(v => v.label === label) || { label, text: '', layout: 'palavra', background: 'preto', texture: 'nenhuma' };
   const patch = changes => onChange('thumbnailVariants', [...recipes.filter(v => v.label !== label), { ...recipe, ...changes }]);
   const set = (key, next) => patch({[key]:next});
   const nested = (key, field, next) => set(key, { ...recipe[key], [field]: next });
@@ -18,6 +18,10 @@ export function ThumbnailControls({ path, project, value, media, onChange, onGen
     <label>Composição<select value={recipe.layout || 'palavra'} onChange={e => set('layout', e.target.value)}><option value="palavra">Palavra atravessando o personagem</option><option value="centro">Rosto no centro</option><option value="lado">Texto ao lado</option></select></label>
     <label>Cor da palavra<select value={recipe.tone || 'amarelo'} onChange={e => set('tone', e.target.value)}>{['amarelo','vermelho','azul','branco','verde'].map(c => <option key={c}>{c}</option>)}</select></label>
     {recipe.layout === 'palavra' && <>
+      {project.character && <details><summary>Personagem do projeto</summary><label>Expressão<select value={recipe.humor || (recipe.pose ? 'feliz' : '')} onChange={e => patch({humor:e.target.value || undefined,pose:undefined})}><option value="">Sem personagem</option>{['bravo','feliz','surpreso','tedio','confuso','piscada','determinado','triste'].map(v => <option key={v}>{v}</option>)}</select></label>
+      {(recipe.humor || recipe.pose) && <><label><input type="checkbox" checked={Boolean(recipe.characterPlacement)} onChange={e => set('characterPlacement',e.target.checked ? {x:.65,y:.5,height:.65}:undefined)}/>Posição e escala livres</label>
+      {recipe.characterPlacement && <div className="thumbnail-control-grid">{number('Posição horizontal do personagem',recipe.characterPlacement.x,v=>nested('characterPlacement','x',v),-1,1.5,.01)}{number('Posição vertical do personagem',recipe.characterPlacement.y,v=>nested('characterPlacement','y',v),-1,1.5,.01)}{number('Altura do personagem',recipe.characterPlacement.height,v=>nested('characterPlacement','height',v),.1,2,.01)}</div>}</>}
+      </details>}
       <label>Fundo<select value={recipe.background || 'preto'} onChange={e => patch({background:e.target.value,backgroundMediaId:undefined,backgroundEffects:recipe.backgroundEffects || {blur:3,brightness:.7,saturation:.65,vignette:.75}})}><option value="quadrinhos">Quadrinhos</option><option value="preto">Escuro</option><option value="branco">Claro</option></select></label>
       <label>Textura<select value={recipe.texture || 'tv'} onChange={e => patch({texture:e.target.value,...(e.target.value==='halftone'&&!recipe.halftone?{halftone:{spacing:9,radius:.3,opacity:.595,color:'#000000',full:true}}:{})})}><option value="halftone">Meio-tom</option><option value="tv">TV</option><option value="nenhuma">Sem textura</option></select></label>
       <div className="thumbnail-control-grid">

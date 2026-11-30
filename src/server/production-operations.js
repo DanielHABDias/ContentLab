@@ -275,7 +275,7 @@ export class ProductionOperations {
     const fromTitle = title => { const words = impact(title || '', 3); return words.length ? [...words.slice(0, -1), `*${words.at(-1)}*`].join(' ') : ''; };
     const humor = mood => (project.character ? mood : undefined);
     const saved = packaging.thumbnailVariants || [];
-    const list = singleVariant(project, (variants?.length ? variants : saved.length ? saved : defaultVariants(project, [{ label: 'A', text: fromTitle(packaging.titleA), humor: humor('surpreso') }, { label: 'B', text: fromTitle(packaging.titleB || packaging.titleA), humor: humor('determinado'), side: 'direita' }])).map(v => thumbnailVariantSchema.parse(v)));
+    const list = singleVariant(project, (variants?.length ? variants : saved.length ? saved : defaultVariants(project, [{ label: 'A', text: fromTitle(packaging.titleA), background: 'preto', texture: 'nenhuma', humor: humor('surpreso') }, { label: 'B', text: fromTitle(packaging.titleB || packaging.titleA), background: 'preto', texture: 'nenhuma', humor: humor('determinado'), side: 'direita' }])).map(v => thumbnailVariantSchema.parse(v)));
     const recipes = list.map((variant, index) => {
       const text = String(variant.text || variant.title || '').trim();
       if (!text) throw new Error('Informe o texto curto de cada thumbnail (até 4 palavras)');

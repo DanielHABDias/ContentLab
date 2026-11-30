@@ -43,19 +43,20 @@ export const Background: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'est
 };
 
 /** Entrada com zoom e desfoque de movimento + câmera em movimento contínuo (nunca parada). */
-export const Camera: React.FC<{ children: React.ReactNode; push?: number; from?: number }> = ({ children, push = 0.00035, from = 1.18 }) => {
+export const Camera: React.FC<{ children: React.ReactNode; push?: number; from?: number; fixed?: boolean }> = ({ children, push = 0.00035, from = 1.18, fixed = false }) => {
   const f = useCurrentFrame();
+  if (fixed) return <AbsoluteFill>{children}</AbsoluteFill>;
   const s = interpolate(f, [0, 7], [from, 1], { ...clamp, easing: ease });
   const b = interpolate(f, [0, 5], [10, 0], clamp);
   return <AbsoluteFill style={{ transform: `scale(${s * (1 + Math.min(f, 300) * push)}) rotate(${Math.sin(f / 40) * 0.4}deg)`, filter: b > 0.2 ? `blur(${b}px)` : undefined }}>{children}</AbsoluteFill>;
 };
 
 /** Mídia (imagem ou vídeo sem áudio) cobrindo a caixa, com Ken Burns: entrar, sair ou panorâmica. */
-export const Media: React.FC<{ asset: Asset | null; len: number; motion?: 'entrar' | 'sair' | 'panoramica'; fit?: 'cover' | 'contain'; style?: React.CSSProperties; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string }> = ({ asset, len, motion = 'entrar', fit = 'cover', style: extra, inicio = 0, som = false, volume = 1, zoom = 1, foco }) => {
+export const Media: React.FC<{ asset: Asset | null; len: number; motion?: 'entrar' | 'sair' | 'panoramica' | 'fixo'; fit?: 'cover' | 'contain'; style?: React.CSSProperties; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string }> = ({ asset, len, motion = 'entrar', fit = 'cover', style: extra, inicio = 0, som = false, volume = 1, zoom = 1, foco }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig();
   if (!asset) return <AbsoluteFill style={{ background: C.ink }} />;
   const t = f / Math.max(1, len);
-  const scale = (fit === 'contain' ? (motion === 'sair' ? 0.98 - 0.04 * t : 0.94 + 0.04 * t) : (motion === 'sair' ? 1.18 - 0.14 * t : 1.04 + 0.14 * t)) * zoom;
+  const scale = (motion === 'fixo' ? 1 : fit === 'contain' ? (motion === 'sair' ? 0.98 - 0.04 * t : 0.94 + 0.04 * t) : (motion === 'sair' ? 1.18 - 0.14 * t : 1.04 + 0.14 * t)) * zoom;
   const x = motion === 'panoramica' ? interpolate(t, [0, 1], [-4, 4]) : 0;
   // `foco` (object-position) escolhe a parte que fica no quadro quando a mídia é cortada (ex.: '50% 20%' = rosto no alto).
   const style: React.CSSProperties = { width: '100%', height: '100%', objectFit: fit, objectPosition: foco, transform: `scale(${scale}) translateX(${x}%)`, transformOrigin: foco, ...extra };
