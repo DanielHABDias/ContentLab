@@ -24,8 +24,7 @@ A raiz tem o **nome do canal informado no JSON**. Nela ficam:
 
 - Planilha `Canal do YT — V1.0 (Nome do canal)`, com **Produções, Ideias, Afiliados e Config** (oculta).
 - **Backgrounds**.
-- **Thumbnails/Longos** e **Thumbnails/Shorts**.
-- **Roteiros/Longos** e **Roteiros/Shorts**.
+- **Thumbnails** e **Roteiros**, planas: a numeração é única entre longos e Shorts, e o tipo fica na coluna TIPO da planilha. Thumbnails: `TH_0001_A` e `TH_0001_B` nos longos, `TH_0001` nos Shorts. Drives já preparados com `Longos`/`Shorts` continuam funcionando.
 
 Outras bibliotecas podem ser criadas pela pessoa. Não há pasta por vídeo. Pastas e planilha existentes são reutilizadas; nomes ambíguos e cabeçalhos incompatíveis bloqueiam a criação. A descoberta percorre todas as páginas e também identifica planilhas pelo conjunto de abas, mesmo com outro nome. Abas extras, formatação, validações e campos manuais fora das alterações são preservados.
 

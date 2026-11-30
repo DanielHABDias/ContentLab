@@ -89,6 +89,8 @@ export class GoogleSync {
         return {root,sheet,issues:snapshot?schemaIssues(snapshot.meta,snapshot.values):[]};
     }
     async snapshot(id) { const meta = await this.api.sheets(id, '?fields=spreadsheetId,sheets.properties'); const names = Object.keys(HEADERS).filter(n => meta.sheets.some(s => s.properties.title === n)); const v = names.length ? await this.api.sheets(id, '/values:batchGet?' + names.map(n => `ranges=${encodeURIComponent("'" + n + "'!A:AZ")}`).join('&') + '&valueRenderOption=FORMULA') : { valueRanges: [] }; return { meta, values: Object.fromEntries(names.map((n, i) => [n, v.valueRanges[i]?.values || []])) }; }
+    /** Pasta de destino de um grupo (Roteiros/Thumbnails): plana por padrão, subpasta legada só se o Drive já a tem. */
+    groupFolder(cfg, group, type) { return cfg.folders[`${group}/${type === 'short' ? 'Shorts' : 'Longos'}`] || cfg.folders[group]; }
     async ensure(name, mime, parent, key) { let f = await this.api.find(name, mime, parent); if (!f)
         f = await this.api.create(name, mime, parent, key); const verified = await this.api.file(f.id); if (verified.mimeType !== mime || verified.trashed || parent && !verified.parents?.includes(parent))
         throw new Error('Arquivo Google com identidade/pasta incompatível.'); return verified; }
@@ -96,11 +98,10 @@ export class GoogleSync {
         throw new Error('Desconecte antes de trocar a estrutura vinculada.'); const found = await this.discover(cfg, input); if (found.issues.some(i => i.kind === 'mismatch'))
         throw new Error('Cabeçalhos incompatíveis. Nenhum dado foi sobrescrito.'); const profile = profileFor(cfg); const save = () => writePrivate(this.file, cfg); const root = found.root || await this.ensure(profile.rootName, MIME.folder, null, `${cfg.installation}:root`); cfg.rootId = root.id; await save(); const sheet = found.sheet || await this.ensure(profile.sheetName, MIME.sheet, root.id, `${cfg.installation}:sheet`); cfg.spreadsheetId = sheet.id; await save(); cfg.folders ||= {};
         cfg.folders.Backgrounds = (await this.ensure('Backgrounds', MIME.folder, root.id, `${cfg.installation}:Backgrounds`)).id; await save(); for (const group of ['Roteiros', 'Thumbnails']) {
-        const p = await this.ensure(group, MIME.folder, root.id, `${cfg.installation}:${group}`);
-        for (const kind of ['Longos', 'Shorts']) {
-            cfg.folders[`${group}/${kind}`] = (await this.ensure(kind, MIME.folder, p.id, `${cfg.installation}:${group}:${kind}`)).id;
-            await save();
-        }
+        // Numeração única entre longos e Shorts: Roteiros e Thumbnails ficam planos, sem Longos/Shorts.
+        // Drives já preparados com subpastas legadas continuam usando-as (ver groupFolder).
+        cfg.folders[group] = (await this.ensure(group, MIME.folder, root.id, `${cfg.installation}:${group}`)).id;
+        await save();
     } await this.repair(cfg); cfg.prepared = true; cfg.error = null; await save(); return this.status(); }); }
     row(sheetId, row, values) { return { updateCells: { range: { sheetId, startRowIndex: row, endRowIndex: row + 1, startColumnIndex: 0, endColumnIndex: values.length }, rows: [{ values: values.map(cell) }], fields: 'userEnteredValue' } }; }
     async repair(cfg) {
@@ -244,7 +245,7 @@ export class GoogleSync {
             if(!agrees)throw new Error(`${id} já existe na planilha com outro conteúdo. Confira o vínculo; não foi sobrescrito.`);
             const url=safeGoogleLink(row[9]);
             if(row[9]&&!url)throw new Error(`${id}: vínculo de roteiro inválido na planilha.`);
-            if(url){const docId=googleId(url), expectedFolder=cfg.projects[key]?.folderId || cfg.folders[`Roteiros/${project.type==='short'?'Shorts':'Longos'}`], f=await this.api.file(docId);if(f.mimeType!==MIME.doc||f.trashed||!f.parents?.includes(expectedFolder))throw new Error(`${id}: confira a identidade e pasta do roteiro existente.`);const remote=await this.api.docs(docId);cfg.projects[key]={...cfg.projects[key],id,docId,docHash:hash(docText(remote)),docRevision:remote.revisionId};await writePrivate(this.file,cfg);}
+            if(url){const docId=googleId(url), expectedFolder=cfg.projects[key]?.folderId || this.groupFolder(cfg, 'Roteiros', project.type), f=await this.api.file(docId);if(f.mimeType!==MIME.doc||f.trashed||!f.parents?.includes(expectedFolder))throw new Error(`${id}: confira a identidade e pasta do roteiro existente.`);const remote=await this.api.docs(docId);cfg.projects[key]={...cfg.projects[key],id,docId,docHash:hash(docText(remote)),docRevision:remote.revisionId};await writePrivate(this.file,cfg);}
         }
         const existing = rows[index] || [];
         if (prior?.managed)
@@ -252,14 +253,8 @@ export class GoogleSync {
                 if (String(existing[Number(c)] ?? '') !== v)
                     throw new Error(`${id}: célula editada no Google. Reconcilie antes de sincronizar.`);
         let checkpoint = cfg.projects[key];
-        if (manual && !checkpoint?.docId && !checkpoint?.folderId) {
-            await record({ phase:'Preparando pasta da produção', id });
-            const group = await this.ensure('Produções', MIME.folder, cfg.rootId, `${cfg.installation}:producoes`);
-            const target = await this.ensure(id, MIME.folder, group.id, `${cfg.installation}:${key}:folder`);
-            checkpoint = cfg.projects[key] = { ...checkpoint, id, folderId: target.id };
-            await record({ phase:'Pasta conferida', id, folderId:target.id });
-        }
-        const folder = checkpoint?.folderId || cfg.folders[`Roteiros/${project.type === 'short' ? 'Shorts' : 'Longos'}`];
+        if (manual && !checkpoint?.docId) checkpoint = cfg.projects[key] = { ...checkpoint, id };
+        const folder = checkpoint?.folderId || this.groupFolder(cfg, 'Roteiros', project.type);
         if (!checkpoint?.docId) {
             const documentKey = `${cfg.installation}:${key}:script`;
             const files = await this.api.list(`appProperties has { key='contentlabKey' and value='${quote(documentKey)}' }`);
@@ -325,10 +320,10 @@ export class GoogleSync {
             if((await stat(file)).size>8*1024*1024)throw new Error(`${id}: thumbnail acima de 8 MB.`);const bytes=await readFile(file);const digest=createHash('sha256').update(bytes).digest('hex');
             const mime=bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'image/png':bytes[0]===255&&bytes[1]===216?'image/jpeg':bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'?'image/webp':null;
             if(!mime)throw new Error(`${id}: formato da thumbnail ${variant} inválido.`);
-            const parent=checkpoint.folderId || cfg.folders[`Thumbnails/${project.type==='short'?'Shorts':'Longos'}`],keyName=`${cfg.installation}:${key.slice(0,24)}:${variant}:${digest.slice(0,16)}`;
+            const parent=this.groupFolder(cfg, 'Thumbnails', project.type),keyName=`${cfg.installation}:${key.slice(0,24)}:${variant}:${digest.slice(0,16)}`;
             const files=await this.api.list(`appProperties has { key='contentlabKey' and value='${quote(keyName)}' }`);if(files.length>1)throw new Error('Thumbnails duplicadas no Drive.');
             await record({phase:'Enviando thumbnail '+variant,id,variant,key:keyName,parent,sha256:digest,bytes:bytes.length});
-            const uploaded=files[0]||await this.api.uploadImage(`${id} — Thumbnail ${variant}`,file,mime,parent,keyName);
+            const uploaded=files[0]||await this.api.uploadImage(project.type==='short'?`TH_${String(id).replace(/\D/g,'')}`:`TH_${String(id).replace(/\D/g,'')}_${variant}`,file,mime,parent,keyName);
             const verified=await this.api.file(uploaded.id);if(verified.mimeType!==mime||!verified.parents?.includes(parent)||verified.trashed)throw new Error('Thumbnail enviada para um destino incompatível.');
             await record({phase:'Thumbnail conferida '+variant,id,variant,fileId:uploaded.id,parent,sha256:digest});
             managed[variant==='A'?7:8]=`https://drive.google.com/file/d/${uploaded.id}/view`;
