@@ -12,7 +12,7 @@ export const isPortrait = (asset?: Asset | null) => Boolean(asset && asset.kind 
 export const Assets = createContext<Record<string, Asset>>({});
 export const useAsset = (ref?: string): Asset | null => { const assets = useContext(Assets); if (!ref) return null; const id = ref.startsWith('media:') ? ref.slice(6) : ref; return assets[id] || null; };
 export type Base = { len: number };
-export type Bg = 'estrelas' | 'espiral' | 'meio-tom' | 'solido' | 'papel' | 'papel-dobras' | 'halftone' | 'quadrinhos';
+export type Bg = 'estrelas' | 'espiral' | 'meio-tom' | 'solido' | 'gradiente' | 'grade-neon' | 'papel' | 'papel-dobras' | 'halftone' | 'quadrinhos';
 /** Cores nomeadas (fundos e textos): as três da HQ mais uma paleta moderna e sólida para o fundo `solido`. */
 export const COLORS: Record<string, string> = { branco: '#FFFFFF', preto: '#0E0E12', cinza: '#2B2D35', 'cinza-claro': '#D9DCE3', amarelo: '#FFD21F', vermelho: '#FF3B4E', azul: '#2F6BFF', verde: '#19C37D', roxo: '#7B5CFF', laranja: '#FF8A1F', tinta: C.ink };
 export const color = (name?: string, fallback = C.white) => (name && (COLORS[name] || (/^#[0-9a-f]{6}$/i.test(name) ? name : null))) || fallback;
@@ -44,8 +44,37 @@ const Quadrinhos: React.FC = () => {
   );
 };
 
+/** Mistura uma cor #RRGGBB com preto (k = quanto da cor fica). */
+const escurecer = (hex: string, k: number) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+
+/** Degradê vertical de cinema (padrão vermelho #E3001B → quase preto), com um bloom de luz no alto que respira devagar. */
+const Gradiente: React.FC<{ tint?: string }> = ({ tint }) => {
+  const f = useCurrentFrame();
+  const top = color(tint, '#E3001B');
+  return (
+    <AbsoluteFill style={{ background: `linear-gradient(to bottom, ${top} 0%, ${escurecer(top, 0.55)} 42%, ${escurecer(top, 0.08)} 100%)` }}>
+      <AbsoluteFill style={{ background: `radial-gradient(ellipse 70% 55% at ${50 + Math.sin(f / 70) * 6}% 8%, rgba(255,210,170,.28), transparent 70%)`, mixBlendMode: 'screen' }} />
+    </AbsoluteFill>
+  );
+};
+
+/** Grade neon (estilo Tron): piso em perspectiva com linhas brilhantes correndo para a câmera e o horizonte aceso. */
+const GradeNeon: React.FC<{ tint?: string }> = ({ tint }) => {
+  const f = useCurrentFrame();
+  const luz = color(tint, '#3FE0FF');
+  return (
+    <AbsoluteFill style={{ background: 'linear-gradient(to bottom, #05030f 0%, #120a2e 48%, #05030f 100%)', overflow: 'hidden' }}>
+      <AbsoluteFill style={{ background: `radial-gradient(ellipse 80% 30% at 50% 50%, ${luz}55, transparent 70%)` }} />
+      <div style={{ position: 'absolute', left: '-50%', right: '-50%', top: '50%', height: '120%', transformOrigin: '50% 0%', transform: 'perspective(600px) rotateX(72deg)', backgroundImage: `linear-gradient(${luz} 3px, transparent 3px), linear-gradient(90deg, ${luz} 3px, transparent 3px)`, backgroundSize: '120px 120px', backgroundPosition: `0 ${(f * 4) % 120}px`, filter: `drop-shadow(0 0 6px ${luz})`, opacity: 0.85, maskImage: 'linear-gradient(to bottom, transparent, #000 25%)', WebkitMaskImage: 'linear-gradient(to bottom, transparent, #000 25%)' }} />
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 'calc(50% - 2px)', height: 4, background: luz, boxShadow: `0 0 24px 6px ${luz}` }} />
+    </AbsoluteFill>
+  );
+};
+
 export const BackgroundLayer: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'estrelas', tint }) => {
   if (kind === 'quadrinhos') return <Quadrinhos />;
+  if (kind === 'gradiente') return <Gradiente tint={tint} />;
+  if (kind === 'grade-neon') return <GradeNeon tint={tint} />;
   if (kind === 'espiral') return <Espiral bg={color(tint, C.yellow)} />;
   if (kind === 'meio-tom') return <Halftone bg={color(tint, C.blue)} dot="rgba(255,255,255,.12)" />;
   // Paper drawn in code, four modes (see papel.tsx); `papel` is the faceted one.

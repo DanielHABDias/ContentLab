@@ -10,10 +10,8 @@ O personagem troca o PNG inteiro em cortes secos. Não há articulação de memb
 | --- | --- |
 | `montagemEncaixe` | Recortes diagonais com bordas de tinta e contorno azul ou vermelho entram em sequência; o último cresce até tela cheia e o contorno desaparece na ampliação. |
 | `enquadramentoAlternado` | Cortes secos alternam imagens ou vídeos alinhados, com rótulo e foco configurável por fonte. |
-| `detalheContexto` | Começa ampliado em um ponto da imagem e abre até mostrar a imagem inteira; círculo preserva a referência. |
 | `faixasSequenciais` | Até três fontes dividem a tela; a faixa ativa expande e toca, enquanto as outras congelam e escurecem. |
 | `anotacaoCena` | Vídeo pausa em um frame escolhido, recebe marca localizada e retoma do mesmo frame. |
-| `palavraRecortada` | Palavra grande entra entre a obra de fundo e um recorte PNG transparente, sem modificar a figura. |
 | `personagemPrimeiroPlano` | PNG grande de um lado e obra do outro, separados por divisória inclinada; troca de poses a cada 0,8 s. |
 | `personagemReacao` | O personagem entra e sai por corte, depois do acontecimento; troca de PNG no meio da reação. |
 | `personagemAlternado` | Personagem em destaque, corte para obra em tela cheia, retorno em outra posição e pose. Sem transição de corpo. |
@@ -26,7 +24,7 @@ Cada fonte é `{ midia: "media:<id>", inicio?, titulo?, fonte?, foco?, zoom?, de
 
 As fontes ficam mudas. `anotacaoCena` congela o vídeo e retoma do mesmo frame, mas não pausa a narração. `faixasSequenciais` mantém as faixas futuras no primeiro frame e as passadas no último exibido.
 
-As coordenadas de `detalheContexto` são frações da imagem fonte inteira em contain; as de `anotacaoCena` são frações do quadro já recortado. Ajustar a marca e o enquadramento separadamente para horizontal e vertical. Conferir o ponto no frame de pausa; não reutilizar automaticamente a mesma posição de tela em duas proporções.
+O detalhe que abre para o contexto agora é a `camera` da `evidencia` (preset `zoomRosto` com `marca: true`), com coordenadas em frações do quadro da mídia; as de `anotacaoCena` são frações do quadro já recortado. Ajustar a marca e o enquadramento separadamente para horizontal e vertical. Conferir o ponto no frame de pausa; não reutilizar automaticamente a mesma posição de tela em duas proporções.
 
 `personagemPrimeiroPlano` e `personagemAlternado` trocam poses a cada 0,8 s. `personagemReacao` tem entrada por corte, uma troca no meio do intervalo e saída por corte. Não alterar ou desenhar expressões no aplicativo. A ausência de personagem não gera um substituto: importar o pacote antes de planejar essas cenas.
 
@@ -36,4 +34,4 @@ As coordenadas de `detalheContexto` são frações da imagem fonte inteira em co
 
 Ao continuar uma mídia em outro beat, somar ao `inicio` somente o tempo efetivamente reproduzido, descontando os intervalos de pausa. Para fontes que começaram dentro do beat, descontar também o tempo antes da ativação. Cada composição pode reenquadrar a mídia; conferir o corte visual além da continuidade temporal. Cenas com áudio original seguem o mecanismo próprio de pausa da narração, e não essas pausas visuais.
 
-Conferir entrada, transição e saída em 16:9 e 9:16. Textos e rosto do personagem devem permanecer na área útil, sem comprometer a ação. Usar recorte PNG com transparência real em `palavraRecortada`; essa cena não remove fundo nem busca mídia.
+Conferir entrada, transição e saída em 16:9 e 9:16. Textos e rosto do personagem devem permanecer na área útil, sem comprometer a ação. Para a palavra entre a obra e um recorte PNG, usar `palavraProfunda` (com `girar: false` para a versão sem órbita); o recorte precisa de transparência real.

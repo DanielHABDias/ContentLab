@@ -11,15 +11,6 @@ export const EnquadramentoAlternado:React.FC<Props&{cenas:Clip[];ordem?:number[]
  return <Stage {...p}>{item&&<><AbsoluteFill style={{transform:`scale(${1+(1-k)*.08}) translateX(${(1-k)*side*30}px)`}}><Source item={item} len={p.len} from={cut} fixa/></AbsoluteFill><Tag text={item.titulo} sub={item.fonte} top at={cut}/></>}</Stage>;
 };
 
-export const DetalheContexto:React.FC<Props&{cena:Clip;detalhe?:{x:number;y:number;w?:number;h?:number};zoom?:number}>=p=>{
- const {f,W,H}=useCanvas(),asset=useAsset(p.cena?.midia),d=p.detalhe||{x:.5,y:.5},{fps}=useCanvas(),q=kick(f,Math.round(p.len*.15),fps,Math.max(.3,p.len*.63/fps)),scale=(p.zoom||2.3)*(1-q)+q;
- const ratio=asset?.w&&asset?.h?asset.w/asset.h:W/H,iw=Math.min(W,H*ratio),ih=iw/ratio,px=(W-iw)/2+d.x*iw,py=(H-ih)/2+d.y*ih;
- return <Stage {...p}><AbsoluteFill style={{transform:`translate(${(W/2-px)*(1-q)}px,${(H/2-py)*(1-q)}px) scale(${scale})`,transformOrigin:`${px}px ${py}px`}}>
-  <Source item={p.cena} len={p.len} fit="contain" fixa/>
-  <Stroke x={px-(d.w||.13)*iw/2} y={py-(d.h||.16)*ih/2} w={(d.w||.13)*iw} h={(d.h||.16)*ih} show={Math.max(0,Math.min(1,smooth(progress(f,p.len,.08,.13))*pop(f,Math.round(p.len*.08),10)))}/>
- </AbsoluteFill><Tag text={p.titulo} top/></Stage>;
-};
-
 export const AnotacaoCena:React.FC<Props&{cena:Clip;em?:number;pausa?:number;ponto?:{x:number;y:number;w?:number;h?:number};marca?:'circulo'|'seta'|'sublinhado';texto?:string}>=p=>{
  const {f,W,H}=useCanvas(),state=pauseFrame(f,p.len,p.em??.32,p.pausa??.35),d=p.ponto||{x:.5,y:.5,w:.18,h:.2},x=d.x*W,y=d.y*H,w=(d.w||.18)*W,h=(d.h||.2)*H,q=smooth(progress(f-state.start,p.len,0,.08));
  const {fps}=useCanvas(),hold=state.holding?kick(f,state.start,fps,.4):0;

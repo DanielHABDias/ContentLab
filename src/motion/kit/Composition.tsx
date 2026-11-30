@@ -4,6 +4,7 @@ import { ANTON, C, Film, Flash, resolvePublic, useAnton } from './fx';
 import { Thumbnail, calculateThumb } from './Thumbnail';
 import { SCENES_3D } from './three';
 import { Extra, Extras } from './overlays';
+import { FaixasBeat } from './cinema';
 import { Character, PersonagemCtx } from './Personagem';
 import { Asset, Assets, SCENES } from './scenes';
 import { BackgroundSlot } from './stage';
@@ -36,7 +37,7 @@ const Fluida: React.FC<{ len: number; tail: number; fluidIn: boolean; children: 
   );
 };
 
-export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; transicao?: 'fluida' | 'corte'; legenda?: boolean; extras?: Extra[] };
+export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; transicao?: 'fluida' | 'corte'; legenda?: boolean; extras?: Extra[]; faixas?: 'cinema' | 'ornamento' };
 export type Word = { start: number; end: number; text: string };
 export type MotionProps = {
   plan: { fps: number; width: number; height: number; duration: number; beats: Beat[]; captions?: boolean; musicVolume?: number; duck?: number; pausas?: Array<{ em: number; duracao: number }>; musicPause?: number; musicFade?: number; musicStart?: number; musicParts?: Array<{ at: number; inicio?: number; duracao?: number }>; voiceVolume?: number };
@@ -112,7 +113,7 @@ export const MotionVideo: React.FC<MotionProps> = (raw) => {
           const fluidIn = index > 0 && (beat.transicao ?? 'fluida') === 'fluida';
           // O beat que sai fica montado alguns quadros por baixo do próximo, que entra com fusão: o fundo e as formas se transformam sem corte seco.
           const tail = next && Math.abs(frames(next.at) - (frames(beat.at) + len)) <= 1 && (next.transicao ?? 'fluida') === 'fluida' ? FLUID_TAIL : 0;
-          return Scene ? <Sequence key={beat.id} from={frames(beat.at)} durationInFrames={len + tail} style={{ isolation: 'isolate', zIndex: 0 }}><Fluida len={len} tail={tail} fluidIn={fluidIn}><Scene len={len} {...(beat.props || {})} />{beat.extras?.length ? <Extras extras={beat.extras} fps={fps} beatLen={len} /> : null}</Fluida></Sequence> : null;
+          return Scene ? <Sequence key={beat.id} from={frames(beat.at)} durationInFrames={len + tail} style={{ isolation: 'isolate', zIndex: 0 }}><Fluida len={len} tail={tail} fluidIn={fluidIn}><Scene len={len} {...(beat.props || {})} />{beat.extras?.length ? <Extras extras={beat.extras} fps={fps} beatLen={len} /> : null}{beat.faixas ? <FaixasBeat tipo={beat.faixas} /> : null}</Fluida></Sequence> : null;
         })}
         {beats.filter(b => b.flash !== false && b.transicao === 'corte' && b.at > 0).map(b => <Flash key={`f${b.id}`} at={frames(b.at)} length={5} />)}
         <Film />

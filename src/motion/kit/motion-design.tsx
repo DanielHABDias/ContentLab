@@ -8,10 +8,10 @@ import { Background, Base, Bg, Media, clamp, color, fit, useAsset, useStage } fr
 const WIPE_TONS = ['amarelo', 'vermelho', 'azul', 'amarelo', 'vermelho'];
 
 /**
- * Título mutante: cada palavra entra gigante e FICA na tela, empilhada; a cada palavra o fundo muda de cor ou de estilo
- * com uma cortina circular que nasce na palavra nova. Gancho e viradas de tese.
+ * Título empilhado (`titulo` com modo "empilhar"): cada palavra entra gigante e FICA na tela, empilhada; a cada palavra
+ * a cor do fundo muda com uma cortina circular que nasce na palavra nova. Gancho e viradas de tese.
  */
-export const TituloMutante: React.FC<Base & { palavras: string[]; fundo?: Bg; tons?: string[]; cores?: string[] }> = ({ len, palavras, fundo = 'meio-tom', tons, cores = [] }) => {
+export const TituloEmpilhado: React.FC<Base & { palavras: string[]; fundo?: Bg; tons?: string[]; cores?: string[] }> = ({ len, palavras, fundo = 'meio-tom', tons, cores = [] }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const list = palavras.slice(0, 5); const n = Math.max(1, list.length); const step = Math.max(8, Math.floor((len - 6) / n));
   const k = Math.min(n - 1, Math.floor(f / step)); const local = f - k * step;
@@ -72,13 +72,14 @@ export const PaginaDeitada: React.FC<Base & { midia: string; rotulo?: string; pa
 
 /**
  * Palavra em profundidade: obra escurecida ao fundo, a palavra gigante com extrusão (camadas de sombra) girando devagar
- * no espaço e, opcionalmente, um recorte PNG à frente dela. Variação da palavra recortada, com câmera orbitando.
+ * no espaço e, opcionalmente, um recorte PNG à frente dela (a palavra fica ENTRE a obra e o recorte). `girar: false`
+ * deixa a palavra de frente, só com parallax entre os três planos.
  */
-export const PalavraProfunda: React.FC<Base & { palavra: string; midia?: string; recorte?: string; inicio?: number; fundo?: Bg; tom?: string; cor?: string }> = ({ len, palavra, midia, recorte, inicio, fundo = 'solido', tom, cor }) => {
+export const PalavraProfunda: React.FC<Base & { palavra: string; midia?: string; recorte?: string; inicio?: number; fundo?: Bg; tom?: string; cor?: string; girar?: boolean }> = ({ len, palavra, midia, recorte, inicio, fundo = 'solido', tom, cor, girar = true }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const asset = useAsset(midia); const cut = useAsset(recorte);
   const size = fit(palavra, W - 120, V ? 300 : 420, 2);
-  const orbit = Math.sin(f / 36) * 11; const rise = interpolate(f, [0, 12], [0.4, 1], { ...clamp, easing: ease });
+  const orbit = girar ? Math.sin(f / 36) * 11 : Math.sin(f / 60) * 2; const drift = girar ? 0 : Math.sin(f / 50) * W * 0.008; const rise = interpolate(f, [0, 12], [0.4, 1], { ...clamp, easing: ease });
   const layers = Array.from({ length: 14 }, (_, i) => i);
   const fill = color(cor, C.yellow);
   const rim = fill === C.yellow ? '#fff' : C.yellow;
@@ -93,43 +94,9 @@ export const PalavraProfunda: React.FC<Base & { palavra: string; midia?: string;
           <div style={{ position: 'relative', transform: 'translateZ(4px)', fontFamily: ANTON, fontSize: size, lineHeight: 1, textTransform: 'uppercase', color: fill, whiteSpace: 'nowrap', WebkitTextStroke: `${Math.max(2, size * 0.012)}px ${rim}`, textShadow: `0 0 ${size * 0.12}px rgba(255,255,255,.35)` }}>{palavra}</div>
         </div>
       </AbsoluteFill>
-      {cut && <div style={{ position: 'absolute', left: '50%', bottom: -H * 0.03, height: H * (V ? 0.58 : 0.92), aspectRatio: cut.w && cut.h ? `${cut.w}/${cut.h}` : '0.62', transform: `translateX(-50%) translateY(${(1 - rise) * 90}px)`, filter: 'drop-shadow(0 20px 40px rgba(0,0,0,.8))' }}><Img src={cut.src} style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>}
+      {cut && <div style={{ position: 'absolute', left: '50%', bottom: -H * 0.03, height: H * (V ? 0.58 : 0.92), aspectRatio: cut.w && cut.h ? `${cut.w}/${cut.h}` : '0.62', transform: `translateX(calc(-50% + ${drift * 2}px)) translateY(${(1 - rise) * 90}px)`, filter: 'drop-shadow(0 20px 40px rgba(0,0,0,.8))' }}><Img src={cut.src} style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>}
     </AbsoluteFill>
   );
 };
 
-/**
- * Grade crescente: um item aparece sozinho, troca de símbolo, e a grade se multiplica até virar padrão de fundo.
- * Passa de um detalhe para um sistema (referência dos Reels de identidade visual).
- */
-export const GradeCrescente: React.FC<Base & { trocas?: string[]; palavra?: string; fundo?: Bg; tom?: string }> = ({ len, trocas = ['★', '⚡', '●', '▲'], palavra, fundo = 'meio-tom', tom }) => {
-  const f = useCurrentFrame(); const { W, H, V } = useStage();
-  // O item único dura só ~0,4 s; a grade já começa a se multiplicar em ondas a partir do centro.
-  const growAt = Math.min(12, len * 0.12); const wordAt = len * 0.62;
-  const cols = V ? 5 : 8; const rows = Math.max(3, Math.round(cols * H / W));
-  const cell = Math.min(W / cols, H / rows);
-  const tints = [C.yellow, C.red, C.blue, '#fff'];
-  const mid = (cols - 1) / 2; const midR = (rows - 1) / 2;
-  const symbol = (i: number) => trocas[(i + Math.floor(f / 5)) % trocas.length] || '★';
-  return (
-    <AbsoluteFill>
-      <Background kind={fundo} tint={tom} />
-      <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', display: 'flex' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, ${cell}px)`, gridAutoRows: `${cell}px` }}>
-          {Array.from({ length: cols * rows }, (_, i) => {
-            const c = i % cols; const r = Math.floor(i / cols); const dist = Math.hypot(c - mid, (r - midR) * (W / H));
-            const at = growAt + dist * 3.2;
-            const mine = i === Math.floor(rows / 2) * cols + Math.floor(cols / 2);
-            const s = mine ? Math.max(pop(f, 0, 9), 0) : pop(f, at, 10);
-            return <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${s})` }}>
-              <div style={{ width: cell * 0.78, height: cell * 0.78, borderRadius: '50%', background: tints[(c + r) % tints.length], border: `${cell / 18}px solid ${C.ink}`, boxShadow: `${cell / 18}px ${cell / 18}px 0 ${C.ink}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: ANTON, fontSize: cell * 0.42, color: C.ink }}>{symbol(i)}</div>
-            </div>;
-          })}
-        </div>
-      </AbsoluteFill>
-      {palavra && f >= wordAt && <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', display: 'flex', background: 'radial-gradient(ellipse at center, rgba(0,0,0,.55), transparent 70%)', transform: `scale(${pop(f, wordAt, 10)})` }}><Punch size={fit(palavra, W - 140, V ? 240 : 300, 2)} color="#fff" split={6}>{palavra}</Punch></AbsoluteFill>}
-    </AbsoluteFill>
-  );
-};
-
-export const SCENES_MOTION_DESIGN: Record<string, React.FC<any>> = { tituloMutante: TituloMutante, paginaDeitada: PaginaDeitada, palavraProfunda: PalavraProfunda, gradeCrescente: GradeCrescente };
+export const SCENES_MOTION_DESIGN: Record<string, React.FC<any>> = { paginaDeitada: PaginaDeitada, palavraProfunda: PalavraProfunda };

@@ -10,10 +10,8 @@ export function narrativeEvents(scene, props, duration, fps = 30) {
   switch(scene) {
     case 'montagemEncaixe':for(const t of entryCues(count('cenas',4)))add('camera',t,.3);if(count('cenas',4))add('whoosh-lento',.78,.3);break;
     case 'enquadramentoAlternado':{const n=(props.ordem||props.cenas||[]).slice(0,8).length;for(let i=0;i<n;i++)add(i%2?'swish':'camera',i/n,.3);break;}
-    case 'detalheContexto':add('camera',0,.3);add('whoosh-lento',.15,.3);break;
     case 'faixasSequenciais':{const n=count('cenas',3);for(let i=0;i<n;i++)add('swish',i/n,.3);break;}
     case 'anotacaoCena':add('tick',props.em??.32,.3);add('swish',Math.min(.95,(props.em??.32)+(props.pausa??.35)),.3);break;
-    case 'palavraRecortada':add('impact',.06,.3);break;
     case 'personagemPrimeiroPlano':add('pop',0,.3);break;
     case 'personagemReacao':{const state=reactionState(0,len,props.em??.28,props.ate??.83);add('pop',state.start/len,.3);add('tick',state.swap/len,.25);break;}
     case 'personagemAlternado':add('pop',0,.3);add('camera',.25,.3);add('pop',.62,.3);break;

@@ -7,7 +7,7 @@ const ScenePlayer = lazy(() => import('./KitPreview.jsx').then(module => ({ defa
 const BackgroundPlayer = lazy(() => import('./KitPreview.jsx').then(module => ({ default: module.BackgroundPlayer })));
 
 const COLOR_LABELS = { amarelo: 'Amarelo', vermelho: 'Vermelho', azul: 'Azul', branco: 'Branco', tinta: 'Tinta' };
-const TINTED = new Set(['espiral', 'meio-tom', 'solido']);
+const TINTED = new Set(['espiral', 'meio-tom', 'solido', 'gradiente', 'grade-neon']);
 
 /** Carrega a Anton do kit uma vez, para as prévias usarem a mesma fonte do render. */
 function useKitFont() {
@@ -53,7 +53,7 @@ export function DocsScreen({ onBack }) {
         {selected && <div className="scene-stage">
           <div className="scene-stage-head"><h3 translate="no">{selected.id}</h3>
             <div className="segmented" role="group" aria-label="Formato da prévia"><button type="button" aria-pressed={!vertical} onClick={() => setVertical(false)}>16:9</button><button type="button" aria-pressed={vertical} onClick={() => setVertical(true)}>9:16 Short</button></div></div>
-          {selected.example ? <div className="docs-player" aria-label={`Prévia da cena ${selected.id}`}><VisiblePreview vertical={vertical}><Suspense fallback={loading}><ScenePlayer key={`${selected.id}-${vertical}`} scene={selected.id} props={selected.example} vertical={vertical} seconds={selected.seconds}/></Suspense></VisiblePreview></div> : <p className="empty-state">Esta cena não tem prévia ao vivo.</p>}
+          {selected.example ? <div className="docs-player" aria-label={`Prévia da cena ${selected.id}`}><VisiblePreview vertical={vertical}><Suspense fallback={loading}><ScenePlayer key={`${selected.id}-${vertical}`} scene={selected.scene || selected.id} props={selected.example} vertical={vertical} seconds={selected.seconds}/></Suspense></VisiblePreview></div> : <p className="empty-state">Esta cena não tem prévia ao vivo.</p>}
           <p className="scene-desc">{selected.use}</p>
         </div>}
       </div>

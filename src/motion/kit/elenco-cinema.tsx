@@ -147,6 +147,18 @@ export const ElencoCinema: React.FC<Base & { personagens: PersonagemCinema[]; ro
   const cPrev = camera(g, prev, stPrev, 1); const cCur = camera(g, p, stCur, u);
   const intro = interpolate(f, [0, 26], [1.16, 1], { ...clamp, easing: ease });
   const cam: Cam = { x: lerp(cPrev.x, cCur.x, tCam) + Math.sin(f / 37) * 5, y: lerp(cPrev.y, cCur.y, tCam) + Math.cos(f / 43) * 4, z: lerp(cPrev.z, cCur.z, tCam) * intro, r: lerp(cPrev.r, cCur.r, tCam), dolly: lerp(cPrev.dolly, cCur.dolly, tCam) };
+  // Texto da frente nunca sai do quadro: a câmera reduz o zoom e desloca o alvo até a caixa do texto caber na margem.
+  const lAlvo = textoLayout(g, p, stCur);
+  if (lAlvo && lAlvo.frente && p.texto) {
+    const mm = g.m * 0.5; const tw = larguraTexto(lAlvo, p.texto) / 2; const extra = p.subtexto ? lAlvo.size * 0.45 : 0;
+    const top = lAlvo.cy - lAlvo.size * 0.6; const bottom = lAlvo.cy + lAlvo.size * 0.6 + extra;
+    const fix = { ...cam, z: Math.min(cam.z, (H - 2 * mm) / Math.max(1, bottom - top), (W - 2 * mm) / Math.max(1, 2 * tw)) };
+    const sy = (py: number) => H / 2 + fix.z * (py - H / 2 - fix.y); const sx = (px: number) => W / 2 + fix.z * (px - W / 2 - fix.x);
+    if (sy(bottom) > H - mm) fix.y += (sy(bottom) - (H - mm)) / fix.z; else if (sy(top) < mm) fix.y -= (mm - sy(top)) / fix.z;
+    if (sx(lAlvo.cx + tw) > W - mm) fix.x += (sx(lAlvo.cx + tw) - (W - mm)) / fix.z; else if (sx(lAlvo.cx - tw) < mm) fix.x -= (mm - sx(lAlvo.cx - tw)) / fix.z;
+    // Na troca de passo a correção entra junto com a câmera (sem salto).
+    const w = lim(tCam, 0, 1); cam.x = lerp(cam.x, fix.x, w); cam.y = lerp(cam.y, fix.y, w); cam.z = lerp(cam.z, fix.z, w);
+  }
   const lightOf = (i: number) => color(list[i]?.luz || luz, C.yellow);
   const focoLuz = p.foco >= 0 ? lightOf(p.foco) : color(luz, C.yellow);
   const rise = anticipate(f, 2, 20);

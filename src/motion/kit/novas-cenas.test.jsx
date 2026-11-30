@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 vi.mock('remotion', async importOriginal => ({ ...(await importOriginal()), Img: props => <img {...props}/>, OffthreadVideo: ({ src }) => <video src={src}/>, useCurrentFrame: () => 70, useVideoConfig: () => ({ width: 1920, height: 1080, fps: 30, durationInFrames: 150 }) }));
 import { Assets } from './stage';
-import { ElencoProfundo, PersonagemDestaque, SCENES_PERSONAGENS_PNG } from './personagens-png';
+import { PersonagemDestaque, SCENES_PERSONAGENS_PNG } from './personagens-png';
 import { SCENES_TRANSICOES, TransicaoLiquida, TransicaoOnda } from './transicoes';
 import { SCENES } from './scenes';
 import { MOTION_SCENES } from '../../core/contracts.js';
@@ -11,7 +11,7 @@ import catalog from './catalog.json';
 
 const assets = { cap: { src: 'cap.png', kind: 'image', w: 600, h: 1000 }, tony: { src: 'tony.png', kind: 'image', w: 600, h: 1000 }, a: { src: 'a.jpg', kind: 'image', w: 1600, h: 900 }, b: { src: 'b.jpg', kind: 'image', w: 1600, h: 900 } };
 const withAssets = node => render(<Assets.Provider value={assets}>{node}</Assets.Provider>);
-const NOVAS = ['personagemDestaque', 'elencoProfundo', 'transicaoLiquida', 'transicaoOnda'];
+const NOVAS = ['personagemDestaque', 'transicaoLiquida', 'transicaoOnda'];
 
 test('new scenes are registered in SCENES, the contract and the catalog', () => {
   NOVAS.forEach(name => {
@@ -30,22 +30,6 @@ test('personagemDestaque draws the PNG with rim light, the label and the optiona
   expect(container.querySelector('img[src="a.jpg"]')).toBeTruthy();
   expect(screen.getByText('O SOLDADO')).toBeInTheDocument();
   expect(screen.getByText('LEAL')).toBeInTheDocument();
-});
-
-test('elencoProfundo lights the speaker and dims and blurs the others', () => {
-  const { container } = withAssets(<ElencoProfundo len={150} personagens={[{ midia: 'media:cap', rotulo: 'CAP' }, { midia: 'media:tony', rotulo: 'TONY' }]} falando={1}/>);
-  const front = container.querySelector('img[src="tony.png"]').parentElement.style.filter;
-  const back = container.querySelector('img[src="cap.png"]').parentElement.style.filter;
-  expect(front).toContain('brightness(1)');
-  expect(back).toContain('blur(3.5px)');
-  expect(screen.getByText('TONY')).toBeInTheDocument();
-  expect(screen.queryByText('CAP')).toBeNull();
-});
-
-test('elencoProfundo follows `ordem` across the cuts', () => {
-  // frame 70 of 150 with ordem [0, 1, 0]: second slot (index 1) is speaking.
-  withAssets(<ElencoProfundo len={150} personagens={[{ midia: 'media:cap', rotulo: 'CAP' }, { midia: 'media:tony', rotulo: 'TONY' }]} ordem={[0, 1, 0]}/>);
-  expect(screen.getByText('TONY')).toBeInTheDocument();
 });
 
 test('organic transitions show both media and mask them with round SVG shapes', () => {

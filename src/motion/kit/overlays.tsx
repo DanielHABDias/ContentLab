@@ -3,15 +3,18 @@ import { Img, random, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ANTON, C } from './fx';
 import { boil } from './Personagem';
 import { Assets } from './scenes';
+import { FalaFlutuante, FalaSpec } from './cinema';
 
 /**
  * Elementos por cima de qualquer cena (`extras` do beat), com tempos em segundos relativos ao beat:
  * - caixinha: lembrete HQ que não precisa ser falado (inscreva-se, like, sininho, opinião, spoiler, fonte, livre);
- * - recorte: PNG de algo que está sendo falado (objeto, personagem recortado) que estala na tela em stop motion.
+ * - recorte: PNG de algo que está sendo falado (objeto, personagem recortado) que estala na tela em stop motion;
+ * - falaFlutuante: uma palavra por vez ao lado da cabeça de quem fala (tempos das palavras relativos ao beat).
  */
 export type Extra =
   | { tipo: 'caixinha'; preset?: keyof typeof PRESETS; texto?: string; canto?: 'superior-esquerdo' | 'superior-direito' | 'inferior-esquerdo' | 'inferior-direito'; at?: number; duracao?: number }
-  | { tipo: 'recorte'; midia: string; lado?: 'esquerda' | 'direita' | 'centro'; tamanho?: number; at?: number; duracao?: number; giro?: number };
+  | { tipo: 'recorte'; midia: string; lado?: 'esquerda' | 'direita' | 'centro'; tamanho?: number; at?: number; duracao?: number; giro?: number }
+  | ({ tipo: 'falaFlutuante'; duracao?: number } & FalaSpec);
 
 export const PRESETS = {
   inscricao: { text: 'INSCREVA-SE', box: '#E62F3F', color: '#FFFFFF', icon: 'youtube' },
@@ -85,6 +88,7 @@ export const Extras: React.FC<{ extras: Extra[]; fps: number; beatLen: number }>
   return (
     <>
       {extras.map((extra, i) => {
+        if (extra.tipo === 'falaFlutuante') return <FalaFlutuante key={i} spec={extra} />;
         const start = Math.round((extra.at || 0) * fps);
         const len = Math.max(4, Math.round((extra.duracao || (extra.tipo === 'caixinha' ? 3 : beatLen / fps)) * fps));
         const local = frame - start;

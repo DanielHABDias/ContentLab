@@ -152,9 +152,10 @@ export const timelineSchema = z.object({
  * Tempos em segundos; props das cenas são JSON e citam mídia como `media:<id>`.
  */
 const motionValue = z.lazy(() => z.union([z.string().max(2000), z.number().finite(), z.boolean(), z.null(), z.array(motionValue).max(40), z.record(z.string().max(64), motionValue)]));
-export const MOTION_SCENES = ['titulo', 'frase', 'personagem', 'evidencia', 'pagina', 'numero', 'ficha', 'formula', 'lista', 'comparacao', 'cta', 'aparte', 'paineis3d', 'telafinal', 'carrossel3d', 'tunelQuadros', 'cuboRevelacao', 'tituloMutante', 'paginaDeitada', 'palavraProfunda', 'gradeCrescente', 'apresentacaoPersonagem', 'dossie', 'cronologiaRamos', 'revelacaoCamadas', 'contradicao', 'efeitoDomino', 'constelacao', 'lupaEvidencia', 'bifurcacao', 'limiar', 'balancaCusto', 'ecoVisual', 'pecaAusente', 'convergencia', 'vinculo', 'memoria', 'duplaVida', 'trilhaViva', 'personagemClose', 'pensamentoVivo', 'montagemEncaixe', 'enquadramentoAlternado', 'detalheContexto', 'faixasSequenciais', 'anotacaoCena', 'palavraRecortada', 'personagemPrimeiroPlano', 'personagemReacao', 'personagemAlternado', 'legendaVirada', 'divisaoResolvida', 'personagemDestaque', 'elencoProfundo', 'elencoCinema', 'transicaoLiquida', 'transicaoOnda'];
+export const MOTION_SCENES = ['titulo', 'frase', 'personagem', 'evidencia', 'pagina', 'numero', 'ficha', 'formula', 'lista', 'comparacao', 'cta', 'aparte', 'paineis3d', 'telafinal', 'carrossel3d', 'tunelQuadros', 'cuboRevelacao', 'paginaDeitada', 'palavraProfunda', 'apresentacaoPersonagem', 'dossie', 'cronologiaRamos', 'revelacaoCamadas', 'contradicao', 'efeitoDomino', 'constelacao', 'lupaEvidencia', 'bifurcacao', 'limiar', 'balancaCusto', 'ecoVisual', 'pecaAusente', 'convergencia', 'vinculo', 'memoria', 'duplaVida', 'trilhaViva', 'personagemClose', 'pensamentoVivo', 'montagemEncaixe', 'enquadramentoAlternado', 'faixasSequenciais', 'anotacaoCena', 'personagemPrimeiroPlano', 'personagemReacao', 'personagemAlternado', 'legendaVirada', 'divisaoResolvida', 'personagemDestaque', 'elencoCinema', 'transicaoLiquida', 'transicaoOnda', 'capaQuadrinho', 'mesaPolaroid'];
 /** Nomes de SFX do kit (lista `sfx` de src/motion/kit/catalog.json; o arquivo fica em assets/kit/sfx). */
 export const MOTION_SFX = kitCatalog.sfx;
+const pontoSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
 export const motionBeatSchema = z.object({
   id: z.string().regex(/^[a-z0-9_-]{1,40}$/i),
   // Migração de projetos antigos: a cena do personagem se chamava `nox` (contentlab-motion-v1 até a 2.1).
@@ -171,7 +172,13 @@ export const motionBeatSchema = z.object({
   extras: z.array(z.discriminatedUnion('tipo', [
     z.object({ tipo: z.literal('caixinha'), preset: z.enum(['inscricao', 'like', 'sininho', 'opiniao', 'spoiler', 'fonte', 'comenta', 'livre']).default('inscricao'), texto: z.string().max(40).optional(), canto: z.enum(['superior-esquerdo', 'superior-direito', 'inferior-esquerdo', 'inferior-direito']).optional(), at: z.number().min(0).max(120).default(0), duracao: z.number().min(0.5).max(10).default(3) }),
     z.object({ tipo: z.literal('recorte'), midia: z.string().regex(/^media:[\w.-]+$/), lado: z.enum(['esquerda', 'direita', 'centro']).optional(), tamanho: z.number().min(0.1).max(0.9).optional(), at: z.number().min(0).max(120).default(0), duracao: z.number().min(0.3).max(30).optional(), giro: z.number().min(-45).max(45).optional() }),
+    // Palavras ao lado da cabeça de quem fala, uma por vez (tempos relativos ao beat, vindos da transcrição).
+    z.object({ tipo: z.literal('falaFlutuante'), ancora: pontoSchema, ancoraFim: pontoSchema.optional(), lado: z.enum(['esquerda', 'direita', 'auto']).optional(), afastamento: z.number().min(0).max(0.4).optional(),
+      palavras: z.array(z.union([z.string().min(1).max(30), z.object({ texto: z.string().min(1).max(30), at: z.number().min(0).max(120).optional(), ate: z.number().min(0).max(120).optional(), linha2: z.string().max(30).optional() })])).min(1).max(40),
+      tamanho: z.number().min(0.03).max(0.18).optional(), destaque: z.array(z.number().int().min(0)).max(40).optional(), entrada: z.enum(['desfoque', 'corte', 'pop']).optional(), cor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(), at: z.number().min(0).max(120).optional(), passo: z.number().min(0.15).max(3).optional() }),
   ])).max(6).optional(),
+  // Faixas de cinema (letterbox) ou ornamentais (trechos de filme) durante o beat inteiro.
+  faixas: z.enum(['cinema', 'ornamento']).optional(),
 });
 export const motionPlanSchema = z.object({
   schema: z.literal('contentlab-motion-v1'),

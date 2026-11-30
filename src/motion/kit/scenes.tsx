@@ -3,6 +3,7 @@ import { AbsoluteFill, Img, OffthreadVideo, interpolate, random, useCurrentFrame
 import { ANTON, C, Halftone, Panel, Punch, ROUND, Espiral, Stars, TelaTV, anticipate, ease, pop, shake, slide, tvFilter } from './fx';
 import { Figura, Mood, PersonagemPose, figW, useHasPersonagem } from './Personagem';
 import { IconArt } from './icons';
+import { CameraQuadro, CameraSpec, FalaFlutuante, FalaSpec, LetrasQueda, estadoCamera, pontoNaTela, resolverCamera } from './cinema';
 
 /**
  * Cenas do kit de motion do Content Lab. Cada cena recebe `len` (frames do beat) e ajusta os próprios tempos.
@@ -15,14 +16,18 @@ export { Assets, Background, Camera, Media, isPortrait, useStage } from './stage
 export type { Asset } from './stage';
 import { NARRATIVE_SCENES } from './narrative';
 import { SCENES_PROFUNDIDADE } from './profundidade3d';
-import { SCENES_MOTION_DESIGN } from './motion-design';
+import { SCENES_MOTION_DESIGN, TituloEmpilhado } from './motion-design';
 import { ApresentacaoPersonagem } from './apresentacao-personagem';
 import { SCENES_PERSONAGENS_PNG } from './personagens-png';
 import { SCENES_ELENCO_CINEMA } from './elenco-cinema';
 import { SCENES_TRANSICOES } from './transicoes';
+import { SCENES_CAPAS } from './capas';
 
 /** Palavras gigantes em cortes secos, distribuídas pela duração do beat. */
-export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string }> = ({ len, palavras, cores = [], fundo = 'estrelas', tom }) => {
+export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string; modo?: 'corte' | 'empilhar'; entrada?: 'estouro' | 'queda'; tons?: string[] }> = props => props.modo === 'empilhar' ? <TituloEmpilhado {...props} fundo={props.fundo || 'meio-tom'} /> : <TituloCorte {...props} />;
+
+/** Modo "corte": uma palavra por vez em cortes secos; `entrada: queda` faz as letras caírem uma a uma. */
+const TituloCorte: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string; entrada?: 'estouro' | 'queda' }> = ({ len, palavras, cores = [], fundo = 'estrelas', tom, entrada = 'estouro' }) => {
   const f = useCurrentFrame(); const { W, V } = useStage();
   const n = Math.max(1, palavras.length); const step = len / n; const i = Math.min(n - 1, Math.floor(f / step)); const local = f - i * step;
   const word = palavras[i] || '';
@@ -31,7 +36,9 @@ export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fun
   return (
     <AbsoluteFill style={{ transform: shake(f, palavras.map((_, k) => Math.round(k * step))) }}>
       <Background kind={fundo} tint={tom} />
-      <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', transform: `scale(${s})`, padding: 80 }}><Punch size={size} color={color(cores[i], fundo === 'solido' && tom === 'branco' ? C.red : i === n - 1 && !(tom === 'amarelo' && fundo !== 'estrelas' && fundo !== 'solido') ? C.yellow : C.white)} style={{ textAlign: 'center' }}>{word}</Punch></AbsoluteFill>
+      <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', transform: `scale(${entrada === 'queda' ? interpolate(local, [0, step], [1, 1.06], clamp) : s})`, padding: 80 }}>{entrada === 'queda'
+        ? <LetrasQueda texto={word} size={size} at={Math.round(i * step)} cor={color(cores[i], fundo === 'gradiente' ? '#F0901C' : i === n - 1 ? C.yellow : C.white)} style={{ textAlign: 'center' }} />
+        : <Punch size={size} color={color(cores[i], fundo === 'solido' && tom === 'branco' ? C.red : i === n - 1 && !(tom === 'amarelo' && fundo !== 'estrelas' && fundo !== 'solido') ? C.yellow : C.white)} style={{ textAlign: 'center' }}>{word}</Punch>}</AbsoluteFill>
     </AbsoluteFill>
   );
 };
@@ -81,8 +88,9 @@ export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; sub
 };
 
 /** Evidência da obra: imagem/vídeo num painel HQ com Ken Burns, etiqueta, legenda e reação opcional do personagem (só a parte de cima, num canto). */
-export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: string; rotulo?: string; legenda?: string; humor?: Mood; movimento?: 'entrar' | 'sair' | 'panoramica' | 'fixo'; fundo?: Bg; tom?: string; tela?: boolean | 'forte'; cheia?: boolean; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string }> = ({ len, midia, rotulo, legenda, humor, ajuste = 'cover', movimento = 'entrar', fundo = 'halftone', tom, tela = false, cheia, inicio, som, volume, zoom, foco }) => {
-  const f = useCurrentFrame(); const { W, H, V } = useStage();
+/** Evidência: com `camera` a mídia segue pontos-chave (zoomRosto abre do rosto para a cena); `fala` põe palavras flutuantes ao lado da cabeça. */
+export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: string; rotulo?: string; legenda?: string; humor?: Mood; movimento?: 'entrar' | 'sair' | 'panoramica' | 'fixo'; fundo?: Bg; tom?: string; tela?: boolean | 'forte'; cheia?: boolean; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string; camera?: CameraSpec; fala?: FalaSpec }> = ({ len, midia, rotulo, legenda, humor, ajuste = 'cover', movimento = 'entrar', fundo = 'halftone', tom, tela = false, cheia, inicio, som, volume, zoom, foco, camera, fala }) => {
+  const f = useCurrentFrame(); const { W, H, V } = useStage(); const { fps } = useVideoConfig();
   const asset = useAsset(midia);
   const full = cheia ?? false;
   const reage = Boolean(humor) && useHasPersonagem();
@@ -95,11 +103,13 @@ export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: s
   const peek = reage ? interpolate(f, [2, 10], [0, 1], { ...clamp, easing: ease }) : 0;
   const nh = V ? 760 : 620;
   return (
-    <Camera from={1.1} fixed={movimento === 'fixo'}>
+    <>
+    <Camera from={1.1} fixed={movimento === 'fixo' || (Boolean(camera) && full)}>
       <Background kind={fundo} tint={tom} />
       {tall && <AbsoluteFill style={{ opacity: 0.6 }}><Media asset={asset} len={len} motion={movimento === 'fixo' ? 'fixo' : 'panoramica'} style={{ filter: 'blur(26px) brightness(.5) saturate(1.2)' }} /></AbsoluteFill>}
       <Panel x={box.x} y={box.y} w={box.w} h={box.h} rotate={full ? 0 : -1.2} bg={C.ink} style={tela ? { borderRadius: 30 } : full ? { border: 'none', boxShadow: 'none' } : undefined}>
-        <Media asset={asset} len={len} fit={ajuste} motion={movimento} inicio={inicio} som={som} volume={volume} zoom={zoom} foco={focus} style={tela === 'forte' ? { filter: tvFilter('forte') } : undefined} />
+        {camera ? <CameraQuadro spec={camera} len={len}><Media asset={asset} len={len} fit={ajuste} motion="fixo" inicio={inicio} som={som} volume={volume} zoom={zoom} foco={focus} style={tela === 'forte' ? { filter: tvFilter('forte') } : undefined} /></CameraQuadro>
+          : <Media asset={asset} len={len} fit={ajuste} motion={movimento} inicio={inicio} som={som} volume={volume} zoom={zoom} foco={focus} style={tela === 'forte' ? { filter: tvFilter('forte') } : undefined} />}
         {tela && <TelaTV nivel={tela === 'forte' ? 'forte' : 'normal'} />}
         {rotulo && <div style={{ position: 'absolute', left: 0, top: 0, background: C.yellow, borderRight: `7px solid ${C.ink}`, borderBottom: `7px solid ${C.ink}`, padding: '8px 22px', fontFamily: ANTON, fontSize: V ? 56 : 52, color: C.ink, transform: `translateX(${(1 - anticipate(f, 3, 12)) * -400}px)` }}>{rotulo}</div>}
       </Panel>
@@ -108,6 +118,12 @@ export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: s
         <Figura humor={humor} height={nh} x={0} y={0} tilt={Math.sin(f / 8) * 3} flip />
       </div>}
     </Camera>
+    {fala && <FalaFlutuante spec={fala} posicao={(p, t) => {
+      // A âncora é um ponto da mídia: segue a câmera (se houver) e a caixa do painel.
+      const q = camera ? pontoNaTela(p, estadoCamera(resolverCamera(camera, len / fps), t, len / fps)) : p;
+      return { x: (box.x + q.x * box.w) / W, y: (box.y + q.y * box.h) / H };
+    }} />}
+    </>
   );
 };
 
@@ -396,4 +412,4 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
 };
 
 /** Catálogo das cenas (nome usado no roteiro em beats → componente). */
-export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, apresentacaoPersonagem: ApresentacaoPersonagem, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
+export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, apresentacaoPersonagem: ApresentacaoPersonagem, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, ...SCENES_CAPAS, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };

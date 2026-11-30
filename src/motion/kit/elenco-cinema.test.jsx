@@ -55,8 +55,8 @@ test('duracao weights split the beat and out-of-range indexes are clamped', () =
   expect(passos[1].start).toBe(90);
 });
 
-test('apresentacaoPersonagem (legacy single act) uses neon text, moves the subtitle with the hero and adds the bottom shadow', () => {
-  const { container } = withAssets(<ApresentacaoPersonagem len={150} personagem="media:a" titulo="BATMAN" subtitulo="O PREÇO DA ESCOLHA"/>);
+test('apresentacaoPersonagem (single act) uses neon text, moves the subtitle with the hero and adds the bottom shadow', () => {
+  const { container } = withAssets(<ApresentacaoPersonagem len={150} atos={[{ personagem: 'media:a', titulo: 'BATMAN', subtitulo: 'O PREÇO DA ESCOLHA' }]}/>);
   expect(container.innerHTML).not.toContain('text-stroke');
   const group = container.querySelector('[data-grupo="heroi"]');
   expect(group.textContent).toBe('O PREÇO DA ESCOLHA');
@@ -78,12 +78,12 @@ test('TextoBrilho is neon: one flat color with stacked glow, no metallic gradien
   expect(render(<TextoBrilho size={100} luz="#3FE0FF" nucleo="cor" piscar={false}>X</TextoBrilho>).container.querySelector('[data-neon]').style.color).toBe('rgb(63, 224, 255)');
 });
 
-test('prepararAtos keeps up to 3 acts, alternates side/tone/light and accepts the legacy single act', () => {
+test('prepararAtos keeps up to 3 acts and alternates side/tone/light', () => {
   const atos = prepararAtos({ atos: [{ personagem: 'media:a', titulo: 'A' }, { personagem: 'media:b', titulo: 'B' }, { personagem: 'media:c', titulo: 'C' }, { personagem: 'media:d', titulo: 'D' }] });
   expect(atos).toHaveLength(3);
   expect(atos.map(a => a.lado)).toEqual(['esquerda', 'direita', 'esquerda']);
   expect(new Set(atos.map(a => a.tom)).size).toBe(3);
-  expect(prepararAtos({ personagem: 'media:a', titulo: 'X', lado: 'direita' })).toMatchObject([{ personagem: 'media:a', titulo: 'X', lado: 'direita' }]);
+  expect(prepararAtos({})).toEqual([]);
 });
 
 test('apresentacaoPersonagem splits the beat into acts: the second act shows its hero, its subtitle and the new background', () => {
@@ -117,7 +117,7 @@ test('docs expose the preview length and map each personagens PNG to the demo cu
   const scene = docs.scenes.find(item => item.id === 'elencoCinema');
   expect(scene.seconds).toBe(16);
   expect(scene.example.personagens.every(item => item.midia === 'media:demoRecorte')).toBe(true);
-  expect(docs.scenes.find(item => item.id === 'titulo').seconds).toBeUndefined();
+  expect(docs.scenes.find(item => item.id === 'titulo').seconds).toBe(4);
   const apresentacao = docs.scenes.find(item => item.id === 'apresentacaoPersonagem');
   expect(apresentacao.seconds).toBeGreaterThanOrEqual(16);
   expect(apresentacao.example.atos).toHaveLength(3);

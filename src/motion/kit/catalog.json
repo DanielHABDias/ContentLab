@@ -77,6 +77,8 @@
     "espiral",
     "meio-tom",
     "solido",
+    "grade-neon",
+    "gradiente",
     "papel",
     "papel-dobras",
     "halftone",
@@ -84,18 +86,44 @@
   ],
   "cenas": {
     "titulo": {
-      "uso": "Gancho e viradas: palavras gigantes em cortes secos (1 a 4 por beat)",
+      "uso": "Gancho e viradas: palavras gigantes (1 a 5 por beat). modo corte (padrão): uma palavra por vez em cortes secos; modo empilhar: as palavras ficam empilhadas e a cor do fundo muda a cada uma numa cortina circular. entrada queda: as letras caem uma a uma com giro e assentam com overshoot (cor chapada; com fundo gradiente fica laranja)",
       "props": {
-        "palavras": "string[] (obrigatório)",
-        "cores": "string[] opcional (branco, amarelo, vermelho, azul ou #RRGGBB)",
-        "fundo": "fundo (padrão estrelas; solido com tom branco deixa as letras vermelhas)"
+        "palavras": "string[] (obrigatório, até 5)",
+        "modo": "corte (padrão) | empilhar",
+        "entrada": "estouro (padrão) | queda (letras caindo uma a uma, só no modo corte)",
+        "cores": "string[] opcional (branco, amarelo, vermelho, azul, laranja ou #RRGGBB)",
+        "fundo": "fundo (padrão estrelas; empilhar usa meio-tom; solido com tom branco deixa as letras vermelhas)",
+        "tom": "cor do fundo",
+        "tons": "empilhar: lista de cores do fundo, uma por palavra"
       },
       "exemplo": {
         "palavras": [
-          "IMAGINA",
-          "UM HERÓI",
-          "QUE NUNCA PERDE."
-        ]
+          "PERDER",
+          "É",
+          "OBRIGATÓRIO"
+        ],
+        "entrada": "queda",
+        "fundo": "gradiente"
+      },
+      "previa": {
+        "segundos": 4
+      },
+      "som": "impact quando a palavra bate (na queda, ~0,3 s depois do início da palavra); modo empilhar: whoosh-curto-sintetico na cortina",
+      "variantes": {
+        "empilhar": {
+          "uso": "modo empilhar: as palavras ficam empilhadas e a cor do fundo muda a cada uma numa cortina circular",
+          "exemplo": {
+            "palavras": [
+              "ELE",
+              "NUNCA",
+              "DESISTIU"
+            ],
+            "modo": "empilhar"
+          },
+          "previa": {
+            "segundos": 4
+          }
+        }
       }
     },
     "frase": {
@@ -115,6 +143,9 @@
         ],
         "riscar": "diminui",
         "destaque": "A HISTÓRIA."
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "personagem": {
@@ -132,10 +163,13 @@
         "humor": "piscada",
         "texto": "PERFEITO,",
         "subtexto": "NÉ?"
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "evidencia": {
-      "uso": "Cena da obra (imagem ou vídeo) num painel HQ com zoom lento; etiqueta, legenda e reação do personagem opcionais",
+      "uso": "Cena da obra (imagem ou vídeo) em tela cheia ou num painel HQ. Com `camera` a mídia segue pontos-chave: zoomRosto começa no rosto e abre para a cena toda (imagem e vídeo); com `fala`, as palavras da narração aparecem uma a uma ao lado da cabeça de quem fala. Etiqueta, legenda e reação do personagem opcionais",
       "props": {
         "midia": "media:<id> (obrigatório)",
         "rotulo": "etiqueta amarela (nome, edição)",
@@ -150,12 +184,83 @@
         "volume": "vídeo com som: 0–1 (padrão 1)",
         "zoom": "multiplica o zoom da mídia (1,15 preenche clipes 4:3 e corta bordas)",
         "foco": "parte da mídia que fica no quadro quando ela é cortada (object-position, ex.: '50% 20%' mantém o rosto no alto). Capa vertical fora da tela cheia vira painel em pé, sem corte",
-        "ajuste": "cover (padrão) ou contain: mostra a mídia inteira com margem segura durante o movimento"
+        "ajuste": "cover (padrão) ou contain: mostra a mídia inteira com margem segura durante o movimento",
+        "camera": "pontos-chave da câmera sobre a mídia (imagem ou vídeo): { preset?: 'zoomRosto' (começa no rosto com escala ~2,4 e abre para a cena toda com ease-out em 1,2–2 s) | 'fecharRosto' (o inverso, acelerando até o rosto no fim do beat), rosto?: {x,y} (frações do quadro da mídia), escala? (zoom no rosto, padrão 2,4), de?/para?: {x,y,escala} (câmera livre), easing?: inOut|in|out, at?/ate?: segundos no beat, marca?: true (círculo no ponto focal, mantém a referência enquanto abre), faixas?: true (letterbox entra quando a escala passa de 1,6) }. Com camera, `movimento` é ignorado",
+        "fala": "palavras flutuantes ao lado da cabeça (o mesmo objeto do extra falaFlutuante, sem tipo); a âncora é um ponto da mídia e acompanha a câmera"
       },
       "exemplo": {
         "midia": "media:<id>",
-        "rotulo": "BATMAN #1 (1940)",
-        "humor": "surpreso"
+        "cheia": true,
+        "camera": {
+          "preset": "zoomRosto",
+          "rosto": {
+            "x": 0.3,
+            "y": 0.4
+          },
+          "escala": 2.4,
+          "marca": true
+        },
+        "fala": {
+          "ancora": {
+            "x": 0.36,
+            "y": 0.4
+          },
+          "palavras": [
+            "NOSSA",
+            "BATALHA",
+            "SERÁ",
+            {
+              "texto": "LENDÁRIA"
+            }
+          ],
+          "destaque": [
+            3
+          ],
+          "at": 1.6
+        }
+      },
+      "previa": {
+        "segundos": 5
+      },
+      "som": "camera na entrada; whoosh-lento quando a câmera abre do rosto (zoomRosto) ou fecha nele",
+      "variantes": {
+        "detalhe": {
+          "uso": "Detalhe em contexto: o painel começa ampliado num ponto marcado com círculo e abre até a imagem inteira (camera zoomRosto com marca)",
+          "exemplo": {
+            "midia": "media:<id>",
+            "rotulo": "OLHE O CONTEXTO",
+            "camera": {
+              "preset": "zoomRosto",
+              "rosto": {
+                "x": 0.7,
+                "y": 0.6
+              },
+              "escala": 2.3,
+              "marca": true
+            }
+          },
+          "previa": {
+            "segundos": 5
+          }
+        },
+        "fecharRosto": {
+          "uso": "O inverso: a cena inteira e, no fim, a câmera acelera até o rosto com faixas de cinema",
+          "exemplo": {
+            "midia": "media:<id>",
+            "cheia": true,
+            "camera": {
+              "preset": "fecharRosto",
+              "rosto": {
+                "x": 0.5,
+                "y": 0.35
+              },
+              "faixas": true
+            }
+          },
+          "previa": {
+            "segundos": 4
+          }
+        }
       }
     },
     "pagina": {
@@ -177,6 +282,9 @@
           }
         ],
         "conclusao": "SEM RISCO = SEM HISTÓRIA."
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "numero": {
@@ -202,6 +310,9 @@
           "CUSTO",
           "ESCOLHA"
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "ficha": {
@@ -226,6 +337,9 @@
           }
         ],
         "carimbo": "PERFEITO"
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "formula": {
@@ -256,6 +370,9 @@
           }
         ],
         "carimbo": "ZERO TENSÃO"
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "lista": {
@@ -278,6 +395,9 @@
           }
         ],
         "conclusao": "= RISCO REAL"
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "comparacao": {
@@ -297,6 +417,9 @@
           "midia": "media:<id>"
         },
         "veredito": "QUEM PASSA O MANTO?"
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "cta": {
@@ -311,6 +434,9 @@
       },
       "exemplo": {
         "pergunta": "qual fraqueza deixa o seu herói favorito interessante?"
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "paineis3d": {
@@ -334,7 +460,10 @@
         ],
         "conclusao": "TUDO MUDOU."
       },
-      "render": "precisa de WebGL; imagem ou vídeo (vídeo vira textura quadro a quadro, sem som); 2–3 s por painel"
+      "render": "precisa de WebGL; imagem ou vídeo (vídeo vira textura quadro a quadro, sem som); 2–3 s por painel",
+      "previa": {
+        "segundos": 5
+      }
     },
     "aparte": {
       "uso": "Aparte do personagem do projeto (momentos cômicos, opinião; precisa de personagem): a cena da obra desfoca e o personagem aparece INTEIRO subindo pela borda de baixo (pernas fora do quadro); cada fala é uma pose nova em stop motion (troca seca, sem animação entre poses), com balão de ícone ou texto; depois ele sai de uma vez e o fundo volta nítido",
@@ -375,6 +504,9 @@
             "texto": "SPOILER: NÃO DEU"
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "telafinal": {
@@ -400,6 +532,9 @@
           "titulo": "VENOM"
         },
         "canal": "DIAZVERSO"
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "dossie": {
@@ -456,6 +591,9 @@
             "volume": 0.4
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "cronologiaRamos": {
@@ -505,6 +643,9 @@
             "volume": 0.4
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "revelacaoCamadas": {
@@ -554,6 +695,9 @@
             "volume": 0.4
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "contradicao": {
@@ -599,6 +743,9 @@
             "volume": 0.4
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "efeitoDomino": {
@@ -652,6 +799,9 @@
             "volume": 0.4
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "constelacao": {
@@ -716,6 +866,9 @@
             "volume": 0.4
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "lupaEvidencia": {
@@ -759,6 +912,9 @@
             "volume": 0.4
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "bifurcacao": {
@@ -813,6 +969,9 @@
             "volume": 0.4
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "limiar": {
@@ -859,6 +1018,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "balancaCusto": {
@@ -910,6 +1072,9 @@
             "volume": 0.28
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "ecoVisual": {
@@ -963,6 +1128,9 @@
             "volume": 0.4
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "pecaAusente": {
@@ -1012,6 +1180,9 @@
             "volume": 0.4
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "convergencia": {
@@ -1065,6 +1236,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "vinculo": {
@@ -1112,6 +1286,9 @@
             "volume": 0.4
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "memoria": {
@@ -1152,6 +1329,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "duplaVida": {
@@ -1198,6 +1378,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "trilhaViva": {
@@ -1261,6 +1444,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "personagemClose": {
@@ -1313,6 +1499,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "pensamentoVivo": {
@@ -1366,6 +1555,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "montagemEncaixe": {
@@ -1421,6 +1613,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "enquadramentoAlternado": {
@@ -1477,48 +1672,9 @@
             "volume": 0.3
           }
         ]
-      }
-    },
-    "detalheContexto": {
-      "uso": "Começa ampliado em um ponto da imagem e abre até mostrar a imagem inteira; círculo preserva a referência.",
-      "props": {
-        "len": "frames do beat (fornecido pelo render)",
-        "titulo": "título curto opcional",
-        "fundo": "estrelas | solido | meio-tom | espiral",
-        "tom": "amarelo | vermelho | azul | #RRGGBB",
-        "cena": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
-        "detalhe": "{ x, y, w?, h? }: frações 0–1 da imagem fonte, sem corte; padrão centro. Usar imagem com dimensões conhecidas.",
-        "zoom": "ampliação inicial, padrão 2,3; foco escolhido deve ter resolução suficiente"
       },
-      "exemplo": {
-        "titulo": "OLHE O CONTEXTO",
-        "cena": {
-          "midia": "media:<id-a>",
-          "titulo": "ANTES",
-          "inicio": 0
-        },
-        "detalhe": {
-          "x": 0.83,
-          "y": 0.75,
-          "w": 0.22,
-          "h": 0.4
-        },
-        "zoom": 2.3
-      },
-      "som": {
-        "regra": "Recalcular com narrativeEvents para duração, props e fps reais e gravar a saída em sfx do beat. Fontes mudas sob a narração.",
-        "eventos": [
-          {
-            "name": "camera",
-            "fracao": 0,
-            "volume": 0.3
-          },
-          {
-            "name": "whoosh-lento",
-            "fracao": 0.15,
-            "volume": 0.3
-          }
-        ]
+      "previa": {
+        "segundos": 5
       }
     },
     "faixasSequenciais": {
@@ -1568,6 +1724,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "anotacaoCena": {
@@ -1615,37 +1774,9 @@
             "volume": 0.3
           }
         ]
-      }
-    },
-    "palavraRecortada": {
-      "uso": "Palavra grande entra entre a obra de fundo e um recorte PNG transparente, sem modificar a figura.",
-      "props": {
-        "len": "frames do beat (fornecido pelo render)",
-        "titulo": "título curto opcional",
-        "fundo": "estrelas | solido | meio-tom | espiral",
-        "tom": "amarelo | vermelho | azul | #RRGGBB",
-        "cena": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
-        "recorte": "media:<id> de PNG realmente transparente, fornecido pelo projeto",
-        "palavra": "palavra curta; evitar frases longas"
       },
-      "exemplo": {
-        "cena": {
-          "midia": "media:<id-a>",
-          "titulo": "ANTES",
-          "inicio": 0
-        },
-        "recorte": "media:<recorte>",
-        "palavra": "ESCOLHA"
-      },
-      "som": {
-        "regra": "Recalcular com narrativeEvents para duração, props e fps reais e gravar a saída em sfx do beat. Fontes mudas sob a narração.",
-        "eventos": [
-          {
-            "name": "impact",
-            "fracao": 0.058,
-            "volume": 0.3
-          }
-        ]
+      "previa": {
+        "segundos": 5
       }
     },
     "personagemPrimeiroPlano": {
@@ -1678,6 +1809,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "personagemReacao": {
@@ -1719,6 +1853,9 @@
             "volume": 0.25
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "personagemAlternado": {
@@ -1761,6 +1898,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "legendaVirada": {
@@ -1797,6 +1937,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "divisaoResolvida": {
@@ -1835,6 +1978,9 @@
             "volume": 0.3
           }
         ]
+      },
+      "previa": {
+        "segundos": 5
       }
     },
     "carrossel3d": {
@@ -1863,7 +2009,10 @@
         "destaque": 2,
         "legenda": "A QUEDA"
       },
-      "som": "whoosh-longo-sintetico na entrada; impact quando o destaque para"
+      "som": "whoosh-longo-sintetico na entrada; impact quando o destaque para",
+      "previa": {
+        "segundos": 5
+      }
     },
     "tunelQuadros": {
       "uso": "A câmera voa por uma fila de quadros no espaço e atravessa o último, onde a palavra de impacto estala: sensação de avanço, escalada ou descida (3–7 quadros)",
@@ -1889,7 +2038,10 @@
         ],
         "palavra": "SEM VOLTA"
       },
-      "som": "riser-sintetico durante o voo; impact na palavra"
+      "som": "riser-sintetico durante o voo; impact na palavra",
+      "previa": {
+        "segundos": 5
+      }
     },
     "cuboRevelacao": {
       "uso": "Cubo que gira 90° a cada face, com solavanco de stop motion: listas curtas e viradas ('por outro lado…') sem cortar a cena (2–4 faces)",
@@ -1910,24 +2062,10 @@
           }
         ]
       },
-      "som": "tick ou swish a cada giro; sem trilha de impacto"
-    },
-    "tituloMutante": {
-      "uso": "Gancho e viradas: as palavras entram gigantes, ficam empilhadas e a cada palavra só a COR do fundo muda, com uma cortina circular (2–5 palavras); o estilo do fundo é o mesmo do começo ao fim",
-      "props": {
-        "palavras": "string[] (obrigatório, até 5)",
-        "tons": "lista de cores do fundo por palavra (amarelo, vermelho, azul ou #RRGGBB)",
-        "cores": "cores das palavras",
-        "fundo": "um único estilo de fundo (padrão meio-tom); só a cor muda a cada palavra"
-      },
-      "exemplo": {
-        "palavras": [
-          "ELE",
-          "NUNCA",
-          "DESISTIU"
-        ]
-      },
-      "som": "impact a cada palavra, whoosh-curto-sintetico na cortina"
+      "som": "tick ou swish a cada giro; sem trilha de impacto",
+      "previa": {
+        "segundos": 5
+      }
     },
     "paginaDeitada": {
       "uso": "A mídia (página web, documento, captura) aparece levemente inclinada e a câmera desce por ela; no fim a página escurece e a palavra escrita estala (sem 3D forte)",
@@ -1943,40 +2081,30 @@
         "rotulo": "A PÁGINA",
         "palavra": "OLHA ISSO"
       },
-      "som": "whoosh-longo-sintetico no deslize; impact na palavra"
+      "som": "whoosh-longo-sintetico no deslize; impact na palavra",
+      "previa": {
+        "segundos": 5
+      }
     },
     "palavraProfunda": {
-      "uso": "Obra escurecida ao fundo, palavra gigante com extrusão girando devagar no espaço e recorte PNG opcional à frente (variação da palavraRecortada com câmera orbitando)",
+      "uso": "Palavra gigante ENTRE a obra escurecida ao fundo e um recorte PNG à frente, com extrusão girando devagar no espaço (ou de frente, só com parallax, com girar false)",
       "props": {
         "palavra": "palavra curta (obrigatório)",
         "midia": "media:<id> da obra de fundo (opcional)",
         "recorte": "media:<id> de PNG transparente (opcional)",
         "cor": "cor da palavra (padrão amarelo)",
-        "fundo": "fundo (padrão solido preto)"
+        "fundo": "fundo (padrão solido preto)",
+        "girar": "true (padrão) orbita a palavra; false deixa de frente com parallax leve entre os três planos"
       },
       "exemplo": {
         "palavra": "ESCOLHA",
-        "midia": "media:<id>"
+        "midia": "media:<id>",
+        "recorte": "media:<recorte>"
       },
-      "som": "impact na entrada; sub se a palavra for o clímax"
-    },
-    "gradeCrescente": {
-      "uso": "Um círculo com símbolo aparece e em menos de meio segundo a grade de círculos se multiplica em onda a partir do centro até virar padrão; passa de um detalhe para um sistema",
-      "props": {
-        "trocas": "lista de símbolos/emoji que se sucedem no item único",
-        "palavra": "palavra final sobre a grade",
-        "fundo": "fundo (padrão halftone)"
-      },
-      "exemplo": {
-        "trocas": [
-          "★",
-          "⚡",
-          "●",
-          "▲"
-        ],
-        "palavra": "UM SISTEMA"
-      },
-      "som": "tick a cada troca; riser-sintetico na multiplicação"
+      "som": "impact na entrada; sub se a palavra for o clímax",
+      "previa": {
+        "segundos": 4
+      }
     },
     "personagemDestaque": {
       "uso": "Um PNG livre de personagem da obra (ex.: Capitão América) grande, com contraluz na cor da luz, brilho nas bordas, sombra no chão, respiração leve e entrada com antecipação; obra desfocada ao fundo em parallax 2.5D (3 camadas). Use no lugar do Nox quando o personagem da obra é o assunto",
@@ -1998,39 +2126,10 @@
         "luz": "azul",
         "palavra": "LEAL"
       },
-      "som": "whoosh-lento na entrada; impact se houver palavra"
-    },
-    "elencoProfundo": {
-      "uso": "2 a 4 PNGs de personagens em profundidade: quem fala vem à frente, iluminado; os outros recuam escurecidos e desfocados. A troca de foco tem antecipação. Diálogos, rivalidades e grupos",
-      "props": {
-        "personagens": "lista de 2–4 { midia: media:<id> do PNG, rotulo? }",
-        "falando": "índice (0…) de quem está em foco",
-        "ordem": "lista de índices que se alternam em partes iguais da duração (substitui falando)",
-        "midia": "media:<id> da obra desfocada ao fundo (opcional)",
-        "inicio": "segundo inicial do vídeo de fundo",
-        "luz": "cor da luz de quem fala (padrão amarelo)",
-        "fundo": "fundo sem mídia (padrão solido preto)",
-        "tom": "cor do fundo"
-      },
-      "exemplo": {
-        "personagens": [
-          {
-            "midia": "media:demoRecorte",
-            "rotulo": "CAP"
-          },
-          {
-            "midia": "media:demoRecorte",
-            "rotulo": "TONY"
-          }
-        ],
-        "ordem": [
-          0,
-          1,
-          0
-        ],
-        "midia": "media:demo1"
-      },
-      "som": "swish a cada troca de foco"
+      "som": "whoosh-lento na entrada; impact se houver palavra",
+      "previa": {
+        "segundos": 5
+      }
     },
     "elencoCinema": {
       "uso": "Cena cinematográfica num plano contínuo (sem corte seco) com 1 a 4 PNGs de personagens, em 2.5D com câmera virtual (zoom, panorâmica, dolly, inclinação) e parallax. Um roteiro de passos divide o beat: mostra todos, foca um (os outros escurecem, desfocam e recuam), escreve texto brilhante em Anton atrás/ao lado/em cima, dá zoom no texto, desliza para o lado, passa ao próximo e pode voltar a um já mostrado. Introduções de lista ('os 4 mais perigosos') e troca de personagem ou empresa",
@@ -2142,7 +2241,10 @@
         },
         "cor": "amarelo"
       },
-      "som": "whoosh-longo-sintetico; boing-elastico em tom leve"
+      "som": "whoosh-longo-sintetico; boing-elastico em tom leve",
+      "previa": {
+        "segundos": 5
+      }
     },
     "transicaoOnda": {
       "uso": "Transição orgânica: uma borda em onda senoidal varre a tela (sobe no vertical) com espuma e bolhas na crista, trazendo a próxima mídia",
@@ -2161,18 +2263,32 @@
         },
         "cor": "azul"
       },
-      "som": "whoosh-lento ou swish"
+      "som": "whoosh-lento ou swish",
+      "previa": {
+        "segundos": 5
+      }
     },
     "apresentacaoPersonagem": {
-      "uso": "Apresentação de 1 a 3 personagens em PNG livre, em atos no mesmo plano (2.5D com parallax, ideal para introduções): em cada ato o herói salta com antecipação e assenta com peso (sombra no chão reage), o título NEON gigante acende ATRÁS dele, o herói desliza para o lado com overshoot e o título/subtítulo acompanham, a descrição acende em neon ao lado da cabeça, a câmera vai até ela com inércia e volta ao herói; na troca tudo gira 180° com luz varrendo, o fundo muda de cor (cortina circular ou fade) e o próximo ato revela outro personagem. Contraluz na cor do ato, faíscas na frente e vinheta de cinema",
+      "uso": "Apresentação de personagens em PNG livre. modo atos (padrão): 1 a 3 personagens em atos no mesmo plano (2.5D com parallax, ideal para introduções): em cada ato o herói salta com antecipação e assenta com peso (sombra no chão reage), o título NEON gigante acende ATRÁS dele, o herói desliza para o lado com overshoot e o título/subtítulo acompanham, a descrição acende em neon ao lado da cabeça, a câmera vai até ela com inércia e volta ao herói; na troca tudo gira 180° com luz varrendo, o fundo muda de cor (cortina circular ou fade) e o próximo ato revela outro personagem. Contraluz na cor do ato, faíscas na frente e vinheta de cinema. modo cartaz: abertura de cartaz de cinema com vários PNGs juntos (veja a variante cartaz)",
       "props": {
+        "modo": "atos (padrão) | cartaz",
         "atos": "lista de 1 a 3 atos (divide o tempo do beat): { personagem: media:<id> de PNG transparente (obrigatório), titulo (neon gigante atrás; pode ter quebra de linha), descricao? (texto neon curto ao lado da cabeça; a câmera vai até ele), subtitulo? (linha que anda com o herói), tom? (cor do fundo do ato; padrão azul → vermelho → roxo), luz? (cor do neon, contraluz e faíscas; padrão amarelo → ciano → verde), lado?: esquerda | direita (para onde o herói desliza; padrão alterna) }",
-        "personagem / titulo / descricao / subtitulo / tom / luz / lado": "compatibilidade: sem `atos`, estas props no topo viram um ato único",
         "fundo": "fundo de todos os atos (padrão solido; o `tom` de cada ato muda a cor)",
         "troca": "cortina (círculo que abre com aro neon, padrão) | fade",
         "flash": "clarão curto na cor da luz em cada troca de ato (padrão false)",
         "vinheta": "força da vinheta escura nas bordas (0–1, padrão 0,88)",
-        "sombraBaixo": "força da sombra que sobe de baixo (0–1, padrão 0,85)"
+        "sombraBaixo": "força da sombra que sobe de baixo (0–1, padrão 0,85)",
+        "cartaz: personagem": "media:<id> do PNG central (à frente, mais claro)",
+        "cartaz: grupo": "lista de até 4 media:<id> de PNGs laterais (menores, mais escuros, andam menos no parallax)",
+        "cartaz: titulo": "palavra que cai letra a letra ATRÁS do central (cor chapada, Anton, ~95% da largura)",
+        "cartaz: cor": "cor do título (padrão laranja #F0901C)",
+        "cartaz: tom": "cor do alto do degradê (padrão vermelho #E3001B)",
+        "cartaz: fundo": "padrão gradiente",
+        "cartaz: foco": "{x,y} dos olhos no PNG central (frações do PNG, padrão {x:0.5,y:0.16}): alvo do mergulho final",
+        "cartaz: aproximacao": "true (padrão): no último terço a palavra escurece e desce, e a câmera acelera até os olhos (escala ~2,3)",
+        "cartaz: faixas": "true (padrão): letterbox entra junto do mergulho",
+        "cartaz: flash": "true (padrão): clarão de exposição avermelhado que cai em ~0,4 s no início",
+        "cartaz: atrasoLetra": "segundos entre as letras (padrão 0,08)"
       },
       "exemplo": {
         "atos": [
@@ -2208,10 +2324,131 @@
         "troca": "cortina",
         "flash": true
       },
-      "som": "whoosh-longo-sintetico no salto de cada herói; impact quando assenta; swish no deslize; whoosh-lento no giro de troca",
+      "som": "atos: whoosh-lento na troca de ato, impact quando o herói assenta. cartaz: impact-grave-eco no clarão (0 s), tick baixo por letra ou impact quando a palavra assenta (~30% do beat), riser-reverso terminando no fim do mergulho",
       "previa": {
         "segundos": 18
+      },
+      "variantes": {
+        "cartaz": {
+          "uso": "Abertura em cartaz de cinema: até 5 vilões/heróis em PNG sobre o degradê vermelho→preto, o central à frente; clarão curto, palavra caindo letra a letra atrás do central, aproximação contínua e, no fim, faixas de cinema e mergulho até os olhos. Duração ideal 5–7 s, no gancho",
+          "exemplo": {
+            "modo": "cartaz",
+            "personagem": "media:<recorte>",
+            "grupo": [
+              "media:<recorte-b>",
+              "media:<recorte-c>"
+            ],
+            "titulo": "PERDER"
+          },
+          "previa": {
+            "segundos": 7
+          }
+        }
       }
+    },
+    "capaQuadrinho": {
+      "uso": "Personagem ou cena da obra dentro de uma moldura de HQ: capa (logotipo, número, selo), painel com legenda ou polaroide com fita. A capa cai com antecipação e assenta; reflexo no papel; câmera sempre em movimento. Com camera zoomRosto começa no rosto e abre até a capa inteira. PNG recortado estoura a moldura (cabeça na frente do logotipo). Apresentar personagem, edição clássica, 'a primeira aparição'",
+      "props": {
+        "midia": "media:<id> (foto, cena ou PNG recortado; obrigatório)",
+        "moldura": "capa (padrão) | painel | polaroide",
+        "logo": "texto do topo da capa, da legenda do painel ou escrito na polaroide",
+        "numero": "canto da capa (ex.: Nº 1 · 1962)",
+        "selo": "estrela amarela no canto de baixo (texto curto)",
+        "cor": "cor do logotipo/fundo da arte do PNG (padrão vermelho)",
+        "inclinacao": "−8 a 8 graus (padrão −4)",
+        "camera": "o mesmo objeto da evidencia; rosto em frações da CAPA (ex.: {preset:'zoomRosto', rosto:{x:0.5,y:0.35}})",
+        "textoLateral": "frase curta ao lado da capa (16:9) ou embaixo (9:16), branca sem caixa",
+        "vazar": "PNG estoura a moldura por cima (padrão: automático para PNG)",
+        "inicio": "vídeo: segundo inicial",
+        "fundo": "fundo atrás da capa (padrão gradiente)",
+        "tom": "cor do fundo"
+      },
+      "exemplo": {
+        "midia": "media:<recorte>",
+        "logo": "O INCRÍVEL HULK",
+        "numero": "Nº 1 · 1962",
+        "selo": "PRIMEIRA APARIÇÃO",
+        "textoLateral": "ONDE TUDO COMEÇOU",
+        "camera": {
+          "preset": "zoomRosto",
+          "rosto": {
+            "x": 0.5,
+            "y": 0.3
+          },
+          "escala": 2
+        }
+      },
+      "variantes": {
+        "polaroide": {
+          "uso": "Moldura polaroide com fita e legenda escrita, para foto real ou cena lembrada",
+          "exemplo": {
+            "midia": "media:<id>",
+            "moldura": "polaroide",
+            "logo": "VERÃO DE 1986",
+            "inclinacao": 5
+          },
+          "previa": {
+            "segundos": 4
+          }
+        },
+        "painel": {
+          "uso": "Painel de HQ com legenda amarela, para uma cena da obra",
+          "exemplo": {
+            "midia": "media:<id>",
+            "moldura": "painel",
+            "logo": "ENQUANTO ISSO...",
+            "textoLateral": "A VIRADA"
+          },
+          "previa": {
+            "segundos": 4
+          }
+        }
+      },
+      "previa": {
+        "segundos": 5
+      },
+      "som": "camera quando a capa assenta (~0,3 s); whoosh-lento se a câmera abrir do rosto"
+    },
+    "mesaPolaroid": {
+      "uso": "Mural de polaroides visto de cima: 1 a 6 fotos em cartões coloridos com clipes caem uma a uma numa mesa branca com luz de janela; a câmera deriva e gira devagar e, com mergulho, acelera até a foto destaque até ela encher o quadro (o beat seguinte abre a mesma mídia em tela cheia e parece a mesma cena). Suspeitos, elenco, linha de investigação, 'os 5 vilões'",
+      "props": {
+        "fotos": "lista de 1–6 { midia: media:<id>, rotulo?, giro? (graus; padrão aleatório ±8–20) } (obrigatório)",
+        "cor": "cor dos cartões (padrão amarelo)",
+        "superficie": "branca (padrão) | madeira",
+        "luzJanela": "true (padrão): faixas de luz de janela atravessam a mesa",
+        "destaque": "índice da foto do mergulho (padrão a última)",
+        "mergulho": "true (padrão): no último terço a câmera vai até a foto destaque",
+        "titulo": "texto opcional sobre a mesa (some no mergulho)"
+      },
+      "exemplo": {
+        "fotos": [
+          {
+            "midia": "media:<id-a>",
+            "rotulo": "TAI LUNG"
+          },
+          {
+            "midia": "media:<id-b>",
+            "rotulo": "SHEN"
+          },
+          {
+            "midia": "media:<id-c>",
+            "rotulo": "KAI"
+          },
+          {
+            "midia": "media:<id-d>",
+            "rotulo": "CHAMELEON"
+          },
+          {
+            "midia": "media:<id-e>",
+            "rotulo": "FENG"
+          }
+        ],
+        "destaque": 0
+      },
+      "previa": {
+        "segundos": 6
+      },
+      "som": "camera na entrada (um por cartão é demais: só no primeiro e no destaque); whoosh-lento começando no mergulho (~66% do beat)"
     }
   },
   "thumbnail": {
@@ -2276,7 +2513,7 @@
     ]
   },
   "extras": {
-    "uso": "por cima de qualquer cena, no campo extras do beat (tempos relativos ao beat)",
+    "uso": "por cima de qualquer cena, no campo extras do beat (tempos relativos ao beat). Campo do beat `faixas`: cinema (letterbox preto que entra em 0,25 s) ou ornamento (faixas finas decoradas, trechos de filme)",
     "caixinha": {
       "props": {
         "preset": "inscricao | like | sininho | opiniao | spoiler | fonte | comenta | livre",
@@ -2296,6 +2533,22 @@
         "duracao": "segundos"
       },
       "regra": "objeto ou personagem de que se fala estala na tela em stop motion"
+    },
+    "falaFlutuante": {
+      "props": {
+        "ancora": "{x,y} (0–1): ponto da cabeça ou da boca de quem fala no quadro",
+        "ancoraFim": "{x,y} opcional: a âncora anda até aqui se a cabeça se mover no plano",
+        "lado": "esquerda | direita | auto (padrão: o lado com espaço vazio)",
+        "afastamento": "distância da âncora em fração da largura (padrão 0,08)",
+        "palavras": "lista de palavras (uma por vez) ou { texto, at?, ate?, linha2? } com os tempos em segundos dentro do beat, tirados de narration_transcript (start da palavra − at do beat)",
+        "passo": "palavras sem tempo trocam a cada passo segundos (padrão 0,6)",
+        "at": "segundo do beat em que a primeira palavra sem tempo entra",
+        "tamanho": "altura das letras em fração da altura do quadro (0,05–0,09; padrão 0,07; até 0,15 no clímax)",
+        "destaque": "índices das palavras que crescem 1,6×",
+        "entrada": "desfoque (padrão: só a primeira desliza com rastro) | pop | corte; as seguintes trocam por corte seco no mesmo lugar",
+        "cor": "#RRGGBB (padrão branco)"
+      },
+      "regra": "palavra-chave da narração no espaço vazio ao lado da cabeça do personagem da obra, sincronizada com a fala; sem caixa e sem contorno, sombra suave; grotesca pesada (Inter Black). Não usar junto da legenda no mesmo trecho"
     }
   }
 }
