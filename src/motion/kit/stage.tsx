@@ -37,7 +37,7 @@ const Quadrinhos: React.FC = () => {
   const f = useCurrentFrame();
   return (
     <AbsoluteFill style={{ background: '#16141c' }}>
-      <AbsoluteFill style={{ backgroundImage: `url(${quadrinhosHq})`, backgroundSize: '6400px 3600px', backgroundPosition: `${-f * 1.5}px ${-f * 0.85}px`, filter: 'blur(1.6px) brightness(.62) saturate(.9)' }} />
+      <AbsoluteFill style={{ backgroundImage: `url(${quadrinhosHq})`, backgroundSize: '6400px 3600px', backgroundPosition: `${-f * 1.5}px ${-f * 0.85}px`, filter: 'blur(6px) brightness(.62) saturate(.9)' }} />
       <AbsoluteFill style={{ background: 'radial-gradient(ellipse at center, rgba(10,8,16,0), rgba(10,8,16,.5))' }} />
     </AbsoluteFill>
   );

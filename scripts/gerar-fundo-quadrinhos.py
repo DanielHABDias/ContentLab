@@ -11,7 +11,7 @@ rnd = random.Random(11)
 PAL = [(245, 197, 24), (230, 57, 70), (38, 118, 232), (242, 232, 213), (60, 190, 150), (150, 80, 200), (240, 130, 40)]
 INK = (14, 12, 22)
 SLOPE = 0.14
-GAP = 14
+GAP = 8
 img = Image.new('RGB', (W, H), (242, 232, 213))
 font_path = Path(__file__).resolve().parents[1] / 'assets/kit/fonts/Anton-Regular.ttf'
 darker = lambda c, k: tuple(int(v * k) for v in c)
@@ -20,7 +20,7 @@ def decorate(size, color, kind):
     pw, ph = size
     im = Image.new('RGB', size, color); d = ImageDraw.Draw(im)
     if kind == 'dots':
-        step = 26
+        step = 14
         for yy in range(0, ph, step):
             for xx in range(0, pw, step):
                 r = 8 * (1 - yy / ph) + 2; o = (yy // step % 2) * step // 2
@@ -44,17 +44,17 @@ def decorate(size, color, kind):
             y0 = rnd.randint(0, ph); l = rnd.randint(pw // 3, pw)
             d.line((pw - l, y0, pw, y0 + ph * .08), fill=darker(color, .6), width=rnd.choice([4, 8, 14]))
     else:  # stripes
-        for xx in range(-ph, pw, 56):
-            d.polygon([(xx, ph), (xx + 28, ph), (xx + 28 + ph, 0), (xx + ph, 0)], fill=darker(color, .82))
+        for xx in range(-ph, pw, 30):
+            d.polygon([(xx, ph), (xx + 15, ph), (xx + 15 + ph, 0), (xx + ph, 0)], fill=darker(color, .82))
     return im
 
 y = 0
 while y < H:
-    rh = rnd.choice([330, 390, 450]) if H - y > 520 else H - y
+    rh = rnd.choice([170, 210, 250]) if H - y > 300 else H - y
     off = rnd.randint(0, 400); x = -off
     shift = SLOPE * rh
     while x < W - off + 500:
-        pw = rnd.choice([380, 470, 560, 650]); color = rnd.choice(PAL); kind = rnd.choice(['dots', 'rays', 'figure', 'word', 'speed', 'stripes', 'dots', 'rays'])
+        pw = rnd.choice([200, 250, 300, 360]); color = rnd.choice(PAL); kind = rnd.choice(['dots', 'rays', 'figure', 'word', 'speed', 'stripes', 'dots', 'rays'])
         w_in, h_in = pw - GAP, rh - GAP
         art = decorate((int(w_in + shift), h_in), color, kind)
         mask = Image.new('L', art.size, 0)
@@ -64,7 +64,7 @@ while y < H:
             px, py = int(x + wrap + GAP / 2), int(y + GAP / 2)
             if px > W or px + art.size[0] < 0: continue
             img.paste(art, (px, py), mask)
-            ImageDraw.Draw(img).line([(px + a, py + b) for a, b in poly + [poly[0]]], fill=INK, width=8)
+            ImageDraw.Draw(img).line([(px + a, py + b) for a, b in poly + [poly[0]]], fill=INK, width=5)
         x += pw
     y += rh
 # Garante a emenda vertical: o bloco de baixo repete as primeiras linhas (a imagem já fecha em H, e as fileiras são desenhadas até H).
