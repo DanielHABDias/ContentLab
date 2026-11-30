@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { cleanMetadata } from './clean-metadata.js';
 import { pngSize } from '../core/character-pack.js';
 import { sceneFrameRange } from './scene-preview.js';
+import { incrementalRanges, incrementalKey, treeDigest, publishCached, renderRanges, writeConcatList } from './motion-incremental.js';
 
 const run = promisify(execFile);
 const here = import.meta.url.startsWith('file:') ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'src/render');
@@ -151,6 +152,7 @@ export class MotionRenderer {
         signal?.addEventListener('abort', cancel, { once: true });
         const results = [];
         try {
+          if (signal?.aborted) return { status: 'cancelled', scenes: [] };
           for (const scene of sceneClips.scenes) {
             if (signal?.aborted) break;
             const output = path.join(sceneClips.directory, scene.file);
@@ -184,7 +186,15 @@ export class MotionRenderer {
       }
       const raw = path.join(work, 'raw.mp4');
       const { cancelSignal: cancel, cancel: stop } = makeCancelSignal(); signal?.addEventListener('abort', stop, { once: true });
-      await renderMedia({ serveUrl, composition, codec: 'h264', crf: 18, outputLocation: raw, inputProps, scale, chromiumOptions, ...renderResources(), logLevel: 'error', cancelSignal: cancel, onProgress: ({ progress }) => onProgress({ phase: 'Renderizando a composição', progress: 0.05 + progress * 0.85 }) });
+      try {
+        if (signal?.aborted) return { status: 'cancelled', output: null };
+        if (process.env.CONTENTLAB_INCREMENTAL_MOTION === '1') {
+          await this.#incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress });
+        } else {
+          await renderMedia({ serveUrl, composition, codec: 'h264', crf: 18, outputLocation: raw, inputProps, scale, chromiumOptions, ...renderResources(), logLevel: 'error', cancelSignal: cancel, onProgress: ({ progress }) => onProgress({ phase: 'Renderizando a composição', progress: 0.05 + progress * 0.85 }) });
+        }
+      } finally { signal?.removeEventListener('abort', stop); }
+      if (signal?.aborted) return { status: 'cancelled', output: null };
       onProgress({ phase: 'Ajustando o volume', progress: 0.92 });
       const temporary = `${output}.partial.mp4`;
       await this.#loudness(raw, temporary, plan.loudness ?? LOUDNESS_TARGET);
@@ -196,6 +206,51 @@ export class MotionRenderer {
       if (signal?.aborted || /cancel/i.test(error.message)) return { status: 'cancelled', output: null };
       throw error.code ? error : Object.assign(new Error(`Render da composição falhou: ${String(error.message).split('\n').slice(0, 3).join(' ')}`), { code: 'MOTION_RENDER_FAILED' });
     } finally { await rm(work, { recursive: true, force: true }); }
+  }
+
+  /** Opt-in: vídeo mudo por intervalo, áudio global uma vez, montagem sem recodificar o vídeo. */
+  async #incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress }) {
+    const fps=composition.fps;
+    const cache=path.join(this.root,'motion-incremental-v1');
+    await mkdir(cache,{recursive:true});
+    const environment={kit:await treeDigest(path.resolve(here,'../motion')), assets:await treeDigest(publicDir), scale, chromiumOptions, node:process.versions.node, platform:process.platform, arch:process.arch, renderer:'4.0.543'};
+    const ranges=incrementalRanges(inputProps.plan.beats,fps,composition.durationInFrames);
+    const fileFor=range=>path.join(cache,incrementalKey(inputProps,range,environment)+'.mp4');
+    const verified=async(file,range)=>{
+      const result=await run(this.ffprobe,['-v','error','-select_streams','v:0','-show_entries','stream=nb_frames,width,height,codec_name','-of','json',file]).catch(()=>null);
+      if(!result)return false;
+      const v=JSON.parse(result.stdout).streams?.[0];
+      return v?.codec_name==='h264'&&Number(v.nb_frames)===range[1]-range[0]+1&&v.width===Math.round(composition.width*scale)&&v.height===Math.round(composition.height*scale);
+    };
+    const options={serveUrl,composition,inputProps,scale,chromiumOptions,...renderResources(),logLevel:'error',cancelSignal:cancel};
+    const results=await renderRanges(ranges,{
+      signal,
+      resolve:async range=>{const file=fileFor(range);return await verified(file,range)?file:null;},
+      render:async range=>{
+        const file=fileFor(range);const part=path.join(work,`range-${range[0]}.mp4`);
+        try {
+          await renderMedia({...options,frameRange:range,muted:true,codec:'h264',crf:18,outputLocation:part});
+          if(signal?.aborted)throw new Error('Render cancelado');
+          if(!await verified(part,range))throw new Error('Intervalo de vídeo inválido');
+          await publishCached(part,file);
+          return file;
+        } finally { await rm(part,{force:true}); }
+      },
+      onProgress:(done,total)=>onProgress({phase:`Intervalos ${done}/${total}`,progress:.05+.65*done/total})
+    });
+    if(signal?.aborted)throw new Error('Render cancelado');
+    const concat=path.join(work,'ranges.txt');await writeConcatList(concat,results.map(item=>item.file));
+    const video=path.join(work,'joined.mp4');
+    await run(this.ffmpeg,['-hide_banner','-loglevel','error','-y','-f','concat','-safe','0','-i',concat,'-map','0:v:0','-c:v','copy','-an',video]);
+    if(!await verified(video,[0,composition.durationInFrames-1]))throw new Error('Montagem de intervalos inválida');
+    if(signal?.aborted)throw new Error('Render cancelado');
+    onProgress({phase:'Renderizando mix global',progress:.75});
+    const audio=path.join(work,'mix.wav');
+    await renderMedia({...options,codec:'wav',outputLocation:audio});
+    if(signal?.aborted)throw new Error('Render cancelado');
+    await run(this.ffmpeg,['-hide_banner','-loglevel','error','-y','-i',video,'-i',audio,'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-b:a','192k',raw]);
+    const inspection=await this.inspect(raw);
+    if(!inspection.audio||Math.abs(inspection.duration-composition.durationInFrames/fps)>.2)throw new Error('Mix global fora da duração');
   }
 
   /** Ganho para o alvo (padrão −14 LUFS, medido) e limitador de pico; sem áudio, só copia. */

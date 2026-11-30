@@ -776,7 +776,7 @@ export class ProductionOperations {
   async scenePreviewManifest(directory) {
     const project = await readProjectDirectory(directory);
     const manifest = await readFile(path.join(path.resolve(directory), 'output', 'cenas', 'manifest.json'), 'utf8').then(JSON.parse).catch(() => null);
-    const active = Boolean(manifest?.revision === project.revision && this.app.mediaOps.jobs.list({ projectPath: directory }).some(job => job.kind === 'motion.preview' && job.label === manifest.label && ['queued', 'running'].includes(job.state)));
+    const active = Boolean(manifest?.revision === project.revision && this.app.mediaOps?.jobs.list({ projectPath: directory }).some(job => job.kind === 'motion.preview' && job.label === manifest.label && ['queued', 'running'].includes(job.state)));
     return { revision: project.revision, active, scenes: previewRows(project.motion?.beats || [], manifest, project.revision, active) };
   }
 
@@ -810,7 +810,7 @@ export class ProductionOperations {
         manifest.scenes[index] = { id, ...value };
         await save();
       };
-      return this.app.mediaOps.jobs.start({ kind: 'motion.preview', label, projectPath: directory, run: ({ signal, progress }) => this.app.activities.track(directory, 'prévia por cena', async activitySignal => {
+      const job = this.app.mediaOps.jobs.start({ kind: 'motion.preview', label, projectPath: directory, run: ({ signal, progress }) => this.app.activities.track(directory, 'prévia por cena', async activitySignal => {
         const combined = AbortSignal.any([signal, activitySignal]);
         try {
           const current = await readProjectDirectory(directory);
@@ -829,6 +829,7 @@ export class ProductionOperations {
           throw error;
         }
       }, { cancellable: true }) });
+      return { ...job, jobId: job.id };
     } finally { this.scenePreviewLocks.delete(key); }
   }
 
