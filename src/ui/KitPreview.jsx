@@ -40,8 +40,8 @@ export function ScenePlayer({ scene, props, vertical = false, seconds = 5 }) {
 }
 
 export function BackgroundPlayer({ kind, tint, playing = false }) {
-  // A small documentation swatch does not need to calculate a full-HD canvas every frame.
+  // Full-HD composition so size-dependent backgrounds (big comic collage) look like the real render.
   const props = { component: BackgroundDemo, inputProps: { kind, tint }, durationInFrames: 10 * FPS, fps: FPS,
-    compositionWidth: 640, compositionHeight: 360, style: { width: '100%', aspectRatio: '16 / 9' } };
+    compositionWidth: 1920, compositionHeight: 1080, style: { width: '100%', aspectRatio: '16 / 9' } };
   return playing ? <Player {...props} loop autoPlay muted/> : <Thumbnail {...props} frameToDisplay={60}/>;
 }
