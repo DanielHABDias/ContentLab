@@ -222,9 +222,17 @@ export class MotionRenderer {
       const v=JSON.parse(result.stdout).streams?.[0];
       return v?.codec_name==='h264'&&Number(v.nb_frames)===range[1]-range[0]+1&&v.width===Math.round(composition.width*scale)&&v.height===Math.round(composition.height*scale);
     };
-    const options={serveUrl,composition,inputProps,scale,chromiumOptions,...renderResources(),logLevel:'error',cancelSignal:cancel};
+    const resources=renderResources();
+    const requested=Number(process.env.CONTENTLAB_INCREMENTAL_WORKERS||1);
+    const workers=Number.isSafeInteger(requested)&&requested>=1?Math.min(2,requested,resources.concurrency):1;
+    const options={serveUrl,composition,inputProps,scale,chromiumOptions,...resources,
+      concurrency:Math.max(1,Math.floor(resources.concurrency/workers)),
+      offthreadVideoThreads:Math.max(1,Math.floor(resources.offthreadVideoThreads/workers)),
+      offthreadVideoCacheSizeInBytes:Math.floor(resources.offthreadVideoCacheSizeInBytes/workers),
+      mediaCacheSizeInBytes:Math.floor(resources.mediaCacheSizeInBytes/workers),
+      logLevel:'error',cancelSignal:cancel};
     const results=await renderRanges(ranges,{
-      signal,
+      signal,workers,
       resolve:async range=>{const file=fileFor(range);return await verified(file,range)?file:null;},
       render:async range=>{
         const file=fileFor(range);const part=path.join(work,`range-${range[0]}.mp4`);

@@ -57,21 +57,25 @@ export async function publishCached(source,target) {
 }
 
 /** Pure orchestration seam. Only finalize when every range is valid. Other ranges still run after isolated failures. */
-export async function renderRanges(ranges, { signal, resolve, render, onProgress=()=>{} }) {
-  const results=[]; const failures=[];
-  for (const range of ranges) {
-    if(signal?.aborted) throw Object.assign(new Error('Render cancelado'),{code:'CANCELLED'});
-    try {
-      let file=await resolve(range); const cached=Boolean(file);
-      if(!file) file=await render(range);
-      results.push({range,file,cached});
-    } catch(error) {
-      if(signal?.aborted) throw error;
-      failures.push({range,error:String(error.message||error)});
+export async function renderRanges(ranges, { signal, resolve, render, onProgress=()=>{}, workers=1 }) {
+  if(!Number.isSafeInteger(workers)||workers<1||workers>4)throw new Error('Quantidade de workers inválida');
+  const results=new Array(ranges.length);const failures=[];let next=0,done=0;
+  const worker=async()=>{
+    while(next<ranges.length&&!signal?.aborted){
+      const index=next++;const range=ranges[index];
+      try {
+        let file=await resolve(range);const cached=Boolean(file);
+        if(!file&&!signal?.aborted)file=await render(range);
+        if(!signal?.aborted)results[index]={range,file,cached};
+      }catch(error){
+        if(!signal?.aborted)failures.push({range,error:String(error.message||error)});
+      }
+      done++;onProgress(done,ranges.length);
     }
-    onProgress(results.length+failures.length,ranges.length);
-  }
-  if(failures.length) throw Object.assign(new Error('Falharam '+failures.length+' intervalos; cache válido preservado'),{code:'MOTION_SEGMENTS_FAILED',details:failures});
+  };
+  await Promise.all(Array.from({length:Math.min(workers,ranges.length)},worker));
+  if(signal?.aborted)throw Object.assign(new Error('Render cancelado'),{code:'CANCELLED'});
+  if(failures.length)throw Object.assign(new Error('Falharam '+failures.length+' intervalos; cache válido preservado'),{code:'MOTION_SEGMENTS_FAILED',details:failures});
   return results;
 }
 

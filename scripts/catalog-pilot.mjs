@@ -21,10 +21,10 @@ if(!['index','list','reserve'].includes(command)||!database||database===':memory
         const project=JSON.parse(await readFile(path.join(directory,'project.json'),'utf8'));
         if(path.basename(directory)!==project.id)throw new Error('ID diverge da pasta: '+directory);
         const pack=project.creative?.packaging||{};
-        const selected=pack.selectedThumbnail||'A';
+        const selected=project.type==='short'?'A':pack.selectedThumbnail||'A';
         const mediaId=selected==='B'?pack.thumbnailB:pack.thumbnailA||pack.thumbnailMediaId;
         const media=Array.isArray(project.media)?project.media:[];
-        catalog.index({id:project.id,path:directory,revision:project.revision,kind:project.type,title:pack.titleA||project.title,thumbnailVariant:selected,thumbnailPath:media.find(item=>item.id===mediaId)?.path??null,assets:media.map(item=>({id:item.id,path:item.path??null,kind:item.kind}))});
+        catalog.index({id:project.id,path:directory,revision:project.revision,kind:project.type,title:pack.titleA||project.title,thumbnailVariant:selected,thumbnailPath:media.find(item=>item.id===mediaId)?.uri??null,assets:media.map(item=>({id:item.id,uri:item.uri??null,kind:item.kind}))});
       }
       console.log(JSON.stringify(catalog.list(),null,2));
     }else if(command==='list')console.log(JSON.stringify(catalog.list(),null,2));
