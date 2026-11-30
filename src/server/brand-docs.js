@@ -76,10 +76,11 @@ export const SOUND_RULES = [
 ];
 
 /** Troca as referências `media:<id>` do exemplo por imagens de demonstração do kit (`demo0`…`demo2`; `demoRecorte` para o PNG recortado). */
-const withDemoMedia = (value, state = { n: 0 }, key = '') => {
-  if (Array.isArray(value)) return value.map(item => withDemoMedia(item, state, key));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, withDemoMedia(item, state, name)]));
-  if (typeof value === 'string' && value.startsWith('media:')) return key === 'recorte' || key === 'personagem' ? 'media:demoRecorte' : `media:demo${state.n++ % 3}`;
+const withDemoMedia = (value, state = { n: 0 }, key = '', parent = '') => {
+  if (Array.isArray(value)) return value.map(item => withDemoMedia(item, state, key, key));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, withDemoMedia(item, state, name, key)]));
+  // PNGs recortados: `recorte`, `personagem` e o `midia` de cada item de `personagens`.
+  if (typeof value === 'string' && value.startsWith('media:')) return key === 'recorte' || key === 'personagem' || parent === 'personagem' || (parent === 'personagens' && key === 'midia') ? 'media:demoRecorte' : `media:demo${state.n++ % 3}`;
   return value;
 };
 
@@ -90,7 +91,7 @@ export class BrandDocs {
     const sfx = await Promise.all((this.kit.sfx || []).map(async name => ({ name, use: SFX_USE[name] || '', origin: SFX_ORIGIN.has(name) ? 'CC0 (Freesound)' : SFX_CREATOR.has(name) ? 'Pixabay / acervo do criador' : 'Original (procedural)', available: await exists(path.join(this.root, 'sfx', `${name}.wav`)) })));
     return {
       schema: 'contentlab-brand-docs-v2',
-      scenes: Object.entries(this.kit.cenas || {}).map(([id, scene]) => ({ id, use: scene.uso, ...(NO_PREVIEW.has(id) || !scene.exemplo ? {} : { example: withDemoMedia(scene.exemplo) }) })),
+      scenes: Object.entries(this.kit.cenas || {}).map(([id, scene]) => ({ id, use: scene.uso, ...(NO_PREVIEW.has(id) || !scene.exemplo ? {} : { example: withDemoMedia(scene.exemplo) }), ...(scene.previa?.segundos > 0 ? { seconds: Number(scene.previa.segundos) } : {}) })),
       moods: this.kit.humores || [],
       backgrounds: this.kit.fundos || [],
       colors: ['amarelo', 'vermelho', 'azul', 'branco', 'tinta'],

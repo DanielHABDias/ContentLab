@@ -120,6 +120,41 @@ export const Flash: React.FC<{ at: number; length?: number; color?: string }> = 
   return <AbsoluteFill style={{ background: color, opacity: o, pointerEvents: 'none' }} />;
 };
 
+/**
+ * Vinheta de cinema: cantos escuros em volta (radial, luz no centro) mais uma sombra que sobe de baixo para cima
+ * nos primeiros quadros. `forca` (0–1) escurece as bordas; `baixo` (0–1) a sombra inferior; `sobe` (quadros) a subida.
+ */
+export const VinhetaCinema: React.FC<{ forca?: number; baixo?: number; sobe?: number; centro?: string }> = ({ forca = 0.88, baixo = 0.85, sobe = 22, centro = '50% 45%' }) => {
+  const f = useCurrentFrame();
+  const rise = sobe > 0 ? interpolate(f, [0, sobe], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: ease }) : 1;
+  const k = (v: number) => Math.max(0, Math.min(1, v)).toFixed(3);
+  return (
+    <AbsoluteFill style={{ pointerEvents: 'none' }}>
+      <AbsoluteFill style={{ background: `radial-gradient(ellipse at ${centro}, rgba(0,0,0,0) 36%, rgba(0,0,0,${k(forca * 0.55)}) 70%, rgba(0,0,0,${k(forca)}) 100%)` }} />
+      <div data-vinheta="baixo" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${46 * rise}%`, background: `linear-gradient(to top, rgba(0,0,0,${k(baixo)}) 0%, rgba(0,0,0,${k(baixo * 0.55)}) 38%, rgba(0,0,0,0) 100%)` }} />
+    </AbsoluteFill>
+  );
+};
+
+/** Hex de alfa (0–1) para sufixar uma cor #RRGGBB. */
+const alpha = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0');
+
+/**
+ * Texto brilhante em Anton (nada de contorno de desenho): gradiente metálico, reflexo que atravessa as letras,
+ * leve extrusão escura e brilho (glow) na cor `luz`. `brilho` (0–1) controla a intensidade do glow.
+ */
+export const TextoBrilho: React.FC<{ children: React.ReactNode; size: number; luz?: string; brilho?: number; style?: React.CSSProperties }> = ({ children, size, luz = C.yellow, brilho = 1, style }) => {
+  const f = useCurrentFrame();
+  const sweep = ((f * 1.4) % 220) - 60;
+  const light = /^#[0-9a-f]{6}$/i.test(luz) ? luz : C.yellow;
+  return (
+    <div style={{ fontFamily: ANTON, fontSize: size, lineHeight: 0.95, textTransform: 'uppercase', letterSpacing: size * 0.012, whiteSpace: 'pre-line', color: 'transparent',
+      backgroundImage: `linear-gradient(105deg, rgba(255,255,255,0) ${sweep - 10}%, rgba(255,255,255,.95) ${sweep}%, rgba(255,255,255,0) ${sweep + 10}%), linear-gradient(180deg, #FFFFFF 0%, #F3F0EA 40%, #A9A7B2 56%, #FFFFFF 78%, ${light} 100%)`,
+      WebkitBackgroundClip: 'text', backgroundClip: 'text',
+      filter: `drop-shadow(0 ${size * 0.016}px 0 #5A5966) drop-shadow(0 ${size * 0.03}px 0 #24232C) drop-shadow(0 0 ${size * 0.06}px ${light}${alpha(0.85 * brilho)}) drop-shadow(0 0 ${size * 0.18}px ${light}${alpha(0.45 * brilho)})`, ...style }}>{children}</div>
+  );
+};
+
 /** Painel HQ: borda de tinta, sombra sólida deslocada e leve rotação. */
 export const Panel: React.FC<{ x: number; y: number; w: number; h: number; rotate?: number; bg?: string; children?: React.ReactNode; style?: React.CSSProperties }> = ({ x, y, w, h, rotate = 0, bg = C.paper, children, style }) => (
   <div style={{ position: 'absolute', left: x, top: y, width: w, height: h, background: bg, border: `8px solid ${C.ink}`, boxShadow: `14px 14px 0 ${C.ink}`, transform: `rotate(${rotate}deg)`, overflow: 'hidden', ...style }}>{children}</div>

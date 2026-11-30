@@ -10,7 +10,7 @@ import { Asset, Background, Base, Bg, Media, clamp, color, fit, useAsset, useSta
 type PersonagemPNG = { midia: string; rotulo?: string; foco?: 'esquerda' | 'centro' | 'direita' };
 
 /** Brilho de recorte: contorno fino e halo na cor da luz, mais uma sombra escura que descola o PNG do fundo. */
-const rimLight = (luz: string, size: number) => `drop-shadow(0 0 ${Math.max(2, size * 0.004)}px ${luz}) drop-shadow(0 0 ${size * 0.025}px ${luz}) drop-shadow(${-size * 0.012}px 0 ${size * 0.03}px ${luz}aa) drop-shadow(0 ${size * 0.03}px ${size * 0.05}px rgba(0,0,0,.55))`;
+export const rimLight = (luz: string, size: number) => `drop-shadow(0 0 ${Math.max(2, size * 0.004)}px ${luz}) drop-shadow(0 0 ${size * 0.025}px ${luz}) drop-shadow(${-size * 0.012}px 0 ${size * 0.03}px ${luz}aa) drop-shadow(0 ${size * 0.03}px ${size * 0.05}px rgba(0,0,0,.55))`;
 
 /** Etiqueta amarela de rótulo (nunca caixa preta atrás de texto). */
 const Etiqueta: React.FC<{ text: string; size: number; style?: React.CSSProperties }> = ({ text, size, style }) => (

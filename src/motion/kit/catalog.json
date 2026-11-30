@@ -2032,6 +2032,98 @@
       },
       "som": "swish a cada troca de foco"
     },
+    "elencoCinema": {
+      "uso": "Cena cinematográfica num plano contínuo (sem corte seco) com 1 a 4 PNGs de personagens, em 2.5D com câmera virtual (zoom, panorâmica, dolly, inclinação) e parallax. Um roteiro de passos divide o beat: mostra todos, foca um (os outros escurecem, desfocam e recuam), escreve texto brilhante em Anton atrás/ao lado/em cima, dá zoom no texto, desliza para o lado, passa ao próximo e pode voltar a um já mostrado. Introduções de lista ('os 4 mais perigosos') e troca de personagem ou empresa",
+      "props": {
+        "personagens": "lista de 1–4 { midia: media:<id> do PNG, nome? (texto padrão quando o passo não tem texto), rotulo? (legenda pequena sob o foco), luz? (cor do contraluz desse personagem) }",
+        "roteiro": "lista de passos que dividem o tempo do beat: { foco: índice (0…) ou 'todos', texto?, subtexto?, posicao: 'atras'|'lado'|'cima'|'baixo'|'cabeca', camera: 'zoom'|'zoom-texto'|'panoramica'|'dolly'|'inclina'|'fixa', intensidade? (0–2, padrão 1), flash? (clarão na troca), duracao? (peso relativo, padrão 1), lado?: 'esquerda'|'direita'|'centro' }. Passo sem texto com o mesmo foco mantém o texto anterior, que acompanha o personagem; um índice pode se repetir para retomar",
+        "luz": "cor do contraluz padrão (padrão amarelo)",
+        "fundo": "fundo do kit (padrão solido)",
+        "tom": "cor do fundo (padrão preto)",
+        "vinheta": "força dos cantos escuros (0–1, padrão 0,9)",
+        "sombraBaixo": "força da sombra que sobe de baixo (0–1, padrão 0,85)"
+      },
+      "exemplo": {
+        "personagens": [
+          {
+            "midia": "media:demoRecorte",
+            "nome": "CORINGA",
+            "rotulo": "O PALHAÇO",
+            "luz": "verde"
+          },
+          {
+            "midia": "media:demoRecorte",
+            "nome": "DARKSEID",
+            "luz": "vermelho"
+          },
+          {
+            "midia": "media:demoRecorte",
+            "nome": "ZOOM",
+            "luz": "azul"
+          },
+          {
+            "midia": "media:demoRecorte",
+            "nome": "ECLIPSO",
+            "luz": "roxo"
+          }
+        ],
+        "roteiro": [
+          {
+            "foco": "todos",
+            "texto": "OS 4 MAIS PERIGOSOS",
+            "subtexto": "DA DC",
+            "posicao": "cima",
+            "camera": "dolly"
+          },
+          {
+            "foco": 0,
+            "texto": "CORINGA",
+            "posicao": "atras",
+            "camera": "zoom",
+            "flash": true
+          },
+          {
+            "foco": 0,
+            "camera": "zoom-texto",
+            "duracao": 0.8
+          },
+          {
+            "foco": 0,
+            "posicao": "lado",
+            "lado": "esquerda",
+            "camera": "panoramica"
+          },
+          {
+            "foco": 1,
+            "texto": "DARKSEID",
+            "subtexto": "o deus de Apokolips",
+            "posicao": "cabeca",
+            "camera": "inclina",
+            "lado": "direita"
+          },
+          {
+            "foco": 2,
+            "texto": "ZOOM",
+            "posicao": "baixo",
+            "camera": "zoom",
+            "intensidade": 1.4
+          },
+          {
+            "foco": 0,
+            "texto": "O PIOR DE TODOS",
+            "posicao": "atras",
+            "camera": "zoom",
+            "flash": true,
+            "duracao": 1.2
+          }
+        ],
+        "luz": "amarelo"
+      },
+      "som": "whoosh grave na entrada; swish a cada troca de foco; impacto + clarão nos passos com flash; zoom-texto com subida (riser) curta",
+      "previa": {
+        "segundos": 16
+      }
+    },
     "transicaoLiquida": {
       "uso": "Transição orgânica: uma bolha líquida ondulante nasce num ponto e se espalha até cobrir a tela, com borda de cor e gotas; por dentro aparece a próxima mídia",
       "props": {
@@ -2080,7 +2172,9 @@
         "fundo": "fundo (padrão solido)",
         "tom": "cor do fundo sólido ou de outros fundos (padrão azul)",
         "luz": "cor do contraluz e das faíscas (padrão amarelo)",
-        "lado": "centro | esquerda | direita"
+        "lado": "centro | esquerda | direita",
+        "vinheta": "força da vinheta escura nas bordas (0–1, padrão 0,88)",
+        "sombraBaixo": "força da sombra que sobe de baixo (0–1, padrão 0,85)"
       },
       "exemplo": {
         "personagem": "media:<recorte>",
