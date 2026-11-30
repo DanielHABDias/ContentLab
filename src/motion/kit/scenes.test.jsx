@@ -11,9 +11,10 @@ test('a formula without an optional stamp renders its terms and a legible inequa
   expect(screen.getByText('≠')).toHaveStyle({ fontFamily: 'Arial, sans-serif' });
 });
 
-test('yellow kinetic type has a dark backing on a yellow background', () => {
+test('kinetic type on a yellow background turns white instead of using a black box', () => {
   render(<Titulo len={90} palavras={['CHANCE?']} fundo="explosao" tom="amarelo"/>);
-  expect(screen.getByText('CHANCE?').style.background).not.toBe('');
+  expect(screen.getByText('CHANCE?').style.background).toBe('');
+  expect(screen.getByText('CHANCE?').style.color).toBe('rgb(255, 255, 255)');
 });
 
 test('the strong TV filter adds visible scanlines, a rolling band and noise; the normal one stays light', async () => {

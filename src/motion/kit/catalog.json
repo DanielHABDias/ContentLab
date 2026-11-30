@@ -2065,12 +2065,12 @@
       "som": "tick ou swish a cada giro; sem trilha de impacto"
     },
     "tituloMutante": {
-      "uso": "Gancho e viradas: as palavras entram gigantes, ficam empilhadas e a cada palavra o fundo muda de cor ou de estilo com uma cortina circular (2–5 palavras)",
+      "uso": "Gancho e viradas: as palavras entram gigantes, ficam empilhadas e a cada palavra só a COR do fundo muda, com uma cortina circular (2–5 palavras); o estilo do fundo é o mesmo do começo ao fim",
       "props": {
         "palavras": "string[] (obrigatório, até 5)",
-        "fundos": "lista de fundos, um por palavra (padrão: estrelas, explosao, meio-tom, halftone, escuro)",
         "tons": "lista de cores do fundo por palavra (amarelo, vermelho, azul ou #RRGGBB)",
-        "cores": "cores das palavras"
+        "cores": "cores das palavras",
+        "fundo": "um único estilo de fundo (padrão meio-tom); só a cor muda a cada palavra"
       },
       "exemplo": {
         "palavras": [

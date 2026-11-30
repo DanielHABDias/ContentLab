@@ -5,19 +5,18 @@ import { Background, Base, Bg, Media, clamp, color, fit, useAsset, useStage } fr
 
 /** Cenas de motion design de composição própria: o fundo, a câmera e a tipografia contam a ideia, sem painel de HQ. */
 
-const WIPE_KINDS: Bg[] = ['estrelas', 'explosao', 'meio-tom', 'halftone', 'escuro'];
 const WIPE_TONS = ['amarelo', 'vermelho', 'azul', 'amarelo', 'vermelho'];
 
 /**
  * Título mutante: cada palavra entra gigante e FICA na tela, empilhada; a cada palavra o fundo muda de cor ou de estilo
  * com uma cortina circular que nasce na palavra nova. Gancho e viradas de tese.
  */
-export const TituloMutante: React.FC<Base & { palavras: string[]; fundos?: Bg[]; tons?: string[]; cores?: string[] }> = ({ len, palavras, fundos, tons, cores = [] }) => {
+export const TituloMutante: React.FC<Base & { palavras: string[]; fundo?: Bg; tons?: string[]; cores?: string[] }> = ({ len, palavras, fundo = 'meio-tom', tons, cores = [] }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const list = palavras.slice(0, 5); const n = Math.max(1, list.length); const step = Math.max(8, Math.floor((len - 6) / n));
   const k = Math.min(n - 1, Math.floor(f / step)); const local = f - k * step;
-  const kinds = (fundos?.length ? fundos : WIPE_KINDS); const tints = (tons?.length ? tons : WIPE_TONS);
-  const bg = (i: number) => <Background kind={kinds[i % kinds.length]} tint={tints[i % tints.length]} />;
+  const tints = (tons?.length ? tons : WIPE_TONS);
+  const bg = (i: number) => <Background kind={fundo} tint={tints[i % tints.length]} />;
   const lineH = Math.min(H / (n + 1.2), V ? 300 : 280);
   const size = Math.min(lineH * 0.98, ...list.map(word => fit(word, W - 160, 400, 1)));
   const reveal = interpolate(local, [0, 9], [0, 1], { ...clamp, easing: ease });
@@ -31,7 +30,7 @@ export const TituloMutante: React.FC<Base & { palavras: string[]; fundos?: Bg[];
         {list.map((word, i) => {
           if (i > k) return null;
           const at = f - i * step; const s = interpolate(at, [0, 3, 7], [2.1, 0.92, 1], { ...clamp });
-          return <div key={i} style={{ transform: `scale(${i === k ? s : 1})`, height: lineH, display: 'flex', alignItems: 'center' }}><Punch size={size} color={color(cores[i], i === n - 1 ? C.yellow : C.white)} split={5} style={{ background: C.ink, padding: '4px 26px' }}>{word}</Punch></div>;
+          return <div key={i} style={{ transform: `scale(${i === k ? s : 1})`, height: lineH, display: 'flex', alignItems: 'center' }}><Punch size={size} color={color(cores[i], i === n - 1 ? C.yellow : C.white)} split={5} style={{ padding: '4px 26px' }}>{word}</Punch></div>;
         })}
       </AbsoluteFill>
     </AbsoluteFill>
@@ -80,6 +79,7 @@ export const PalavraProfunda: React.FC<Base & { palavra: string; midia?: string;
   const orbit = Math.sin(f / 36) * 11; const rise = interpolate(f, [0, 12], [0.4, 1], { ...clamp, easing: ease });
   const layers = Array.from({ length: 14 }, (_, i) => i);
   const fill = color(cor, C.yellow);
+  const rim = fill === C.yellow ? '#fff' : C.yellow;
   return (
     <AbsoluteFill>
       <Background kind={fundo} tint={tom} />
@@ -87,8 +87,8 @@ export const PalavraProfunda: React.FC<Base & { palavra: string; midia?: string;
       <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 55%, transparent 30%, rgba(0,0,0,.7))' }} />
       <AbsoluteFill style={{ perspective: 1100, justifyContent: 'center', alignItems: 'center', display: 'flex' }}>
         <div style={{ position: 'relative', transformStyle: 'preserve-3d', transform: `scale(${rise}) rotateY(${orbit}deg) rotateX(${-4 + Math.cos(f / 44) * 3}deg)` }}>
-          {layers.map(i => <div key={i} style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center', alignItems: 'center', transform: `translateZ(${-i * 9}px)`, opacity: 1 }}><div style={{ fontFamily: ANTON, fontSize: size, lineHeight: 1, textTransform: 'uppercase', color: C.ink, whiteSpace: 'nowrap' }}>{palavra}</div></div>)}
-          <div style={{ fontFamily: ANTON, fontSize: size, lineHeight: 1, textTransform: 'uppercase', color: fill, whiteSpace: 'nowrap', textShadow: `0 ${size * 0.03}px 0 rgba(0,0,0,.35)` }}>{palavra}</div>
+          {layers.map(i => <div key={i} style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center', alignItems: 'center', transform: `translateZ(${-i * 9}px)`, opacity: 1 }}><div style={{ fontFamily: ANTON, fontSize: size, lineHeight: 1, textTransform: 'uppercase', color: '#1b1033', whiteSpace: 'nowrap' }}>{palavra}</div></div>)}
+          <div style={{ position: 'relative', transform: 'translateZ(4px)', fontFamily: ANTON, fontSize: size, lineHeight: 1, textTransform: 'uppercase', color: fill, whiteSpace: 'nowrap', WebkitTextStroke: `${Math.max(2, size * 0.012)}px ${rim}`, textShadow: `0 0 ${size * 0.12}px rgba(255,255,255,.35)` }}>{palavra}</div>
         </div>
       </AbsoluteFill>
       {cut && <div style={{ position: 'absolute', left: '50%', bottom: -H * 0.03, height: H * (V ? 0.58 : 0.92), aspectRatio: cut.w && cut.h ? `${cut.w}/${cut.h}` : '0.62', transform: `translateX(-50%) translateY(${(1 - rise) * 90}px)`, filter: 'drop-shadow(0 20px 40px rgba(0,0,0,.8))' }}><Img src={cut.src} style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>}
@@ -116,7 +116,7 @@ export const GradeCrescente: React.FC<Base & { icone?: string; trocas?: string[]
           {Array.from({ length: cols * rows }, (_, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: ANTON, fontSize: cell * 0.55, color: tints[(i + Math.floor(f / 6)) % 3], transform: `scale(${pop(f, swapEnd + (random(`g${i}`) * 0.3) * (growEnd - swapEnd), 8)}) rotate(${(random(`r${i}`) - 0.5) * 14}deg)`, opacity: cols === 1 ? 1 : 0.9, textShadow: `4px 4px 0 ${C.ink}` }}>{symbol}</div>)}
         </div>
       </AbsoluteFill>
-      {palavra && f >= growEnd && <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', display: 'flex', transform: `scale(${pop(f, growEnd, 8)})` }}><Punch size={fit(palavra, W - 140, V ? 240 : 300, 2)} color="#fff" split={6} style={{ background: C.ink, padding: '6px 30px' }}>{palavra}</Punch></AbsoluteFill>}
+      {palavra && f >= growEnd && <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', display: 'flex', transform: `scale(${pop(f, growEnd, 8)})` }}><Punch size={fit(palavra, W - 140, V ? 240 : 300, 2)} color="#fff" split={6} style={{ padding: '6px 30px' }}>{palavra}</Punch></AbsoluteFill>}
     </AbsoluteFill>
   );
 };

@@ -27,7 +27,7 @@ export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fun
   return (
     <AbsoluteFill style={{ transform: shake(f, palavras.map((_, k) => Math.round(k * step))) }}>
       <Background kind={fundo} tint={tom} />
-      <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', transform: `scale(${s})`, padding: 80 }}><Punch size={size} color={color(cores[i], fundo === 'branco' ? C.red : i === n - 1 ? C.yellow : C.white)} style={{ textAlign: 'center', ...(!['estrelas', 'escuro'].includes(fundo) ? { background: C.ink, padding: '14px 30px' } : {}) }}>{word}</Punch></AbsoluteFill>
+      <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', transform: `scale(${s})`, padding: 80 }}><Punch size={size} color={color(cores[i], fundo === 'branco' ? C.red : i === n - 1 && !(tom === 'amarelo' && fundo !== 'estrelas' && fundo !== 'escuro') ? C.yellow : C.white)} style={{ textAlign: 'center' }}>{word}</Punch></AbsoluteFill>
     </AbsoluteFill>
   );
 };
