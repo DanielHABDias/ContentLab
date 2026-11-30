@@ -12,7 +12,6 @@ As cenas usam o mesmo palco, Anton, câmera, mídia, efeitos e composição do k
 | `contradicao` | Uma afirmação é riscada quando a evidência entra; não é uma comparação simétrica. |
 | `efeitoDomino` | Encadeamento causal de consequências em cascata, com tombamento progressivo. |
 | `constelacao` | Relações simultâneas ao redor da tese; não é o percurso entre nós de BrainstormHQ. |
-| `quadrosProfundidade` | Travelling lateral por planos sobrepostos em Z, com o conjunto visível; sem voo WebGL. |
 | `lupaEvidencia` | Inspecionar detalhe da mesma fonte com lente ampliada, sem fabricar outra evidência. |
 | `bifurcacao` | Comparar possibilidades mutuamente exclusivas e realçar a escolha; rotular hipótese. |
 | `limiar` | Identificar o cruzamento de um limite; valores precisam de fonte ou simulação. |

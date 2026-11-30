@@ -68,24 +68,29 @@ export const Stars: React.FC<{ speed?: number }> = ({ speed = 1 }) => {
   );
 };
 
-/** Espiral hipnótica (HQ): faixas em espiral de duas cores girando em torno do centro, com leve pulsar. */
-export const Espiral: React.FC<{ color?: string; bg?: string; arms?: number; twist?: number; speed?: number }> = ({ color = C.ink, bg = C.yellow, arms = 12, twist = 0.0032, speed = 1.6 }) => {
+/**
+ * Espiral pixelada e leve: faixas em espiral de duas cores em torno do centro, desenhadas em blocos grandes (pixel art)
+ * num canvas de baixa resolução, com contraste suave para não competir com o texto. Gira e pulsa devagar.
+ */
+export const Espiral: React.FC<{ color?: string; bg?: string; arms?: number; twist?: number; speed?: number; pixel?: number }> = ({ color = C.ink, bg = C.yellow, arms = 8, twist = 0.0042, speed = 1.1, pixel = 16 }) => {
   const frame = useCurrentFrame(); const { width, height } = useVideoConfig();
-  // A square as wide as the frame's diagonal: rotating it never exposes a corner, in 16:9 or 9:16.
-  const side = Math.ceil(Math.hypot(width, height)) + 4;
-  const R = 1500; const steps = 48; const band = Math.PI / arms;
-  const pulse = 1 + 0.035 * Math.sin(frame / 9);
-  // Each stripe is bounded by two Archimedean curves (angle grows linearly with radius).
-  const curve = (start: number, reverse = false) => {
-    const pts = Array.from({ length: steps + 1 }, (_, j) => { const r = (j / steps) * R; const a = start + r * twist; return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`; });
-    return reverse ? pts.reverse() : pts;
-  };
+  const ref = React.useRef<HTMLCanvasElement>(null);
+  const cols = Math.ceil(width / pixel); const rows = Math.ceil(height / pixel);
+  React.useLayoutEffect(() => {
+    const ctx = ref.current?.getContext('2d'); if (!ctx) return;
+    ctx.clearRect(0, 0, cols, rows);
+    const rot = (frame * speed * Math.PI) / 180; const pulse = 1 + 0.03 * Math.sin(frame / 12);
+    ctx.fillStyle = color; ctx.globalAlpha = 0.28;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const dx = (x + 0.5 - cols / 2) * pixel; const dy = (y + 0.5 - rows / 2) * pixel;
+      const r = Math.hypot(dx, dy) / pulse; if (r < pixel * 3) continue;
+      const phase = (((Math.atan2(dy, dx) - r * twist - rot) / ((Math.PI * 2) / arms)) % 1 + 1) % 1;
+      if (phase < 0.5) ctx.fillRect(x, y, 1, 1);
+    }
+  }, [frame, cols, rows, color, arms, twist, speed, pixel, width, height]);
   return (
     <AbsoluteFill style={{ background: bg, overflow: 'hidden' }}>
-      <svg viewBox="-1000 -1000 2000 2000" width={side} height={side} style={{ position: 'absolute', left: '50%', top: '50%', transform: `translate(-50%, -50%) rotate(${frame * speed}deg) scale(${pulse})` }}>
-        {Array.from({ length: arms }, (_, i) => { const a = (i / arms) * Math.PI * 2; return <polygon key={i} fill={color} points={[...curve(a), ...curve(a + band, true)].join(' ')} />; })}
-      </svg>
-      <AbsoluteFill style={{ background: `radial-gradient(circle at center, ${bg} 0%, ${bg} ${8 * pulse}%, transparent ${20 * pulse}%)` }} />
+      <canvas ref={ref} width={cols} height={rows} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', imageRendering: 'pixelated' }} />
     </AbsoluteFill>
   );
 };

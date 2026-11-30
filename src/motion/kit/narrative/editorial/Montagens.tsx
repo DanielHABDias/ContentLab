@@ -1,7 +1,7 @@
 import React from 'react';
 import {AbsoluteFill} from 'remotion';
-import {Stage,Source,Fill,Tag,Chip,Clip,Props,useCanvas,C,kick,drift,pop} from './media';
-import {cueFrame,progress,smooth,segmentState,recallState} from './timing';
+import {Stage,Source,Tag,Chip,Clip,Props,useCanvas,C,kick,drift,pop} from './media';
+import {cueFrame,progress,smooth,segmentState} from './timing';
 
 export const MontagemEncaixe:React.FC<Props&{cenas:Clip[]}>=p=>{
  const {f,W,H,V,fps}=useCanvas(),items=(p.cenas||[]).slice(0,4),n=items.length,mk=kick(f,cueFrame(p.len,.78),fps,Math.min(.6,p.len*.21/fps)),merge=Math.max(0,Math.min(1,mk));
@@ -26,18 +26,6 @@ export const FaixasSequenciais:React.FC<Props&{cenas:Clip[]}>=p=>{
    <Source item={item} len={p.len} from={state.start(i)} until={state.end(i)}/><Chip width={w} text={item.titulo} tone={active?C.yellow:'#bfc4d0'}/>
   </div>;
  })}</Stage>;
-};
-
-export const FotogramasMudanca:React.FC<Props&{cenas:Clip[]}>=p=>{
- const {f,W,H,V,fps}=useCanvas(),items=(p.cenas||[]).slice(0,3),qk=kick(f,cueFrame(p.len,.79),fps,Math.min(.6,p.len*.2/fps)),q=Math.max(0,Math.min(1,qk));
- return <Stage {...p}>{items.map((item,i)=>{const k=kick(f,cueFrame(p.len,i*.2),fps),enter=Math.max(0,Math.min(1,smooth(progress(f,p.len,i*.2,.06)))),last=i===items.length-1,z=last?q:0,d=drift(f,fps,(1-z)*(i-1)*.4),x=W*(V?.08+i*.13:.08+i*.25),y=H*(V?.15+i*.12:.19+i*.04),w=W*(V?.67:.37),h=H*(V?.3:.62);
-  return <div key={i} style={{position:'absolute',left:x*(1-z)+(1-k)*W*.1+d.x,top:y*(1-z)+d.y,width:w+(W-w)*z,height:h+(H-h)*z,opacity:enter,transform:`rotate(${(i-1)*5*(1-z)+(1-k)*8}deg) scale(${last&&qk>1?qk:.9+.1*Math.min(1.1,k)})`,overflow:'hidden',boxShadow:`9px 9px 0 ${C.ink}`,border:z>.99?'none':`4px solid ${i===1?C.red:C.blue}`,zIndex:last&&z>0?20:i}}><Source item={item} len={p.len} frame={0}/>{z<.5&&<Chip width={w} text={item.titulo}/>}</div>;
- })}<Tag text={q<.5?p.titulo:undefined} top/></Stage>;
-};
-
-export const RetornoImagem:React.FC<Props&{atual:Clip;lembranca:Clip;em?:number;duracao?:number}>=p=>{
- const {f,fps}=useCanvas(),state=recallState(f,p.len,p.em??.35,p.duracao??.2),open=kick(f,state.start,fps,.35);
- return <Stage {...p}><Fill item={p.atual} len={p.len} frame={state.frame}/>{state.recalling&&<AbsoluteFill data-editorial-recall style={{transform:`scale(${1+(1-open)*.1})`}}><Source item={p.lembranca} len={p.len} from={state.start} until={state.end}/><Tag text={p.lembranca.titulo||'ANTES'} top tone={C.white} at={state.start}/><AbsoluteFill style={{boxShadow:`inset 0 0 0 7px ${C.blue}`}}/></AbsoluteFill>}</Stage>;
 };
 
 export const DivisaoResolvida:React.FC<Props&{cenas:Clip[];escolhida?:number;virada?:number}>=p=>{

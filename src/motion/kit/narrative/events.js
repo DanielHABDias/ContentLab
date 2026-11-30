@@ -12,9 +12,7 @@ export function narrativeEvents(scene, props, duration, fps = 30) {
     case 'enquadramentoAlternado':{const n=(props.ordem||props.cenas||[]).slice(0,8).length;for(let i=0;i<n;i++)add(i%2?'swish':'camera',i/n,.3);break;}
     case 'detalheContexto':add('camera',0,.3);add('whoosh-lento',.15,.3);break;
     case 'faixasSequenciais':{const n=count('cenas',3);for(let i=0;i<n;i++)add('swish',i/n,.3);break;}
-    case 'fotogramasMudanca':for(let i=0;i<count('cenas',3);i++)add('camera',i*.2,.3);if(count('cenas',3))add('whoosh-lento',.79,.3);break;
     case 'anotacaoCena':add('tick',props.em??.32,.3);add('swish',Math.min(.95,(props.em??.32)+(props.pausa??.35)),.3);break;
-    case 'retornoImagem':add('camera',props.em??.35,.3);add('swish',Math.min(.95,(props.em??.35)+(props.duracao??.2)),.3);break;
     case 'palavraRecortada':add('impact',.06,.3);break;
     case 'personagemPrimeiroPlano':add('pop',0,.3);break;
     case 'personagemReacao':{const state=reactionState(0,len,props.em??.28,props.ate??.83);add('pop',state.start/len,.3);add('tick',state.swap/len,.25);break;}
@@ -27,7 +25,6 @@ export function narrativeEvents(scene, props, duration, fps = 30) {
     case 'contradicao':add('whoosh',0);add('error',props.virada??.42);add('sub',props.virada??.42,.3);if(props.veredito)add('impact',.76);break;
     case 'efeitoDomino':for(let i=0;i<count('etapas',4);i++)add(['tick','impact','sub','impact'][i],.16+i*.15);if(props.conclusao)add('sub',.76);break;
     case 'constelacao':for(let i=0;i<count('ideias',6);i++)add(i%2?'tick':'pop',.08+i*.08,.3);if(props.ligacoes?.length)add('swish',.6,.3);add('impact',.65);break;
-    case 'quadrosProfundidade':{const n=count('planos',4);for(let i=0;i<n;i++)add(i?'camera':'whoosh',i*.12);for(let i=0;i<n-1;i++)add('swish',.18+.68*(i+.5)/(n-1),.3);break;}
     case 'lupaEvidencia':add('camera',0);add('swish',.15);if(props.detalhe)add('ding',.48);break;
     case 'bifurcacao':for(let i=0;i<count('opcoes',2);i++)add(i?'swish':'pop',.2+i*.12);if(Number.isInteger(props.escolhida)&&props.escolhida>=0&&props.escolhida<count('opcoes',2))add('impact',props.virada??.6);if(props.conclusao)add('sub',.76);break;
     case 'limiar':{add('tick',.12);const f=thresholdFrame({len,from:props.de??0,to:props.valor,limit:props.limite});if(f!==null){add('error',f/len);add('impact',f/len,.32);}add('ding',.7,.3);break;}

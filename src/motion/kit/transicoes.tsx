@@ -4,7 +4,7 @@ import { C, ease } from './fx';
 import { Background, Base, Media, clamp, color, useAsset, useStage } from './stage';
 
 /**
- * Transições orgânicas entre DUAS mídias (`cena` → `proxima`): líquido, onda e fumaça, todas de formas redondas.
+ * Transições orgânicas entre DUAS mídias (`cena` → `proxima`): líquido e onda, todas de formas redondas.
  * A máscara é SVG (clipPath ou ruído de turbulência), sem cortina reta nem quadrados.
  */
 type Plano = { midia?: string; inicio?: number };
@@ -102,41 +102,4 @@ export const TransicaoOnda: React.FC<Props> = ({ len, cena, proxima, cor, tom })
   );
 };
 
-/**
- * Transição de fumaça: nuvens de turbulência (feTurbulence) entram rolando, encobrem a cena e, ao se desfazer
- * em bordas arredondadas, revelam a próxima mídia. A fumaça é colorida (`cor`, padrão grafite arroxeado), nunca preta chapada.
- */
-export const TransicaoFumaca: React.FC<Props> = ({ len, cena, proxima, cor, tom }) => {
-  const f = useCurrentFrame(); const { W, H } = useStage(); const id = useSvgId('fumo');
-  const mid = len * 0.5;
-  // Densidade: sobe até cobrir no meio e depois se desfaz (offset do limiar alfa do ruído).
-  const dens = interpolate(f, [0, mid - 3, mid + 3, len * 0.95], [-2.2, 2.6, 2.6, -2.4], { ...clamp, easing: ease });
-  const smoke = color(cor, '#3a3046');
-  const rgb = [1, 3, 5].map(i => parseInt(smoke.slice(i, i + 2), 16) / 255);
-  const darken = interpolate(f, [0, mid], [0, 0.35], clamp) * (f < mid ? 1 : 0);
-  const showNext = f >= mid;
-  const layer = (k: number, freq: number, speed: number, alphaGain: number) => (
-    <g transform={`translate(${-f * speed * (k ? -1 : 1)} ${Math.sin(f / 30 + k) * 20}) scale(${1 + f * 0.0015})`}>
-      <rect x={-W * 0.4} y={-H * 0.4} width={W * 1.8} height={H * 1.8} filter={`url(#${id}-${k})`} />
-      <defs>
-        <filter id={`${id}-${k}`} x={-W * 0.4} y={-H * 0.4} width={W * 1.8} height={H * 1.8} filterUnits="userSpaceOnUse">
-          <feTurbulence type="fractalNoise" baseFrequency={freq} numOctaves={4} seed={k * 7 + 3} />
-          <feColorMatrix type="matrix" values={`0 0 0 0 ${rgb[0]} 0 0 0 0 ${rgb[1]} 0 0 0 0 ${rgb[2]} ${alphaGain} 0 0 0 ${dens - alphaGain * 0.5}`} />
-          <feGaussianBlur stdDeviation={6} />
-        </filter>
-      </defs>
-    </g>
-  );
-  return (
-    <AbsoluteFill style={{ overflow: 'hidden' }}>
-      <AbsoluteFill style={{ opacity: showNext ? 0 : 1, filter: `brightness(${1 - darken})` }}><PlanoMidia plano={cena} len={len} tint={tom || 'azul'} motion="entrar" /></AbsoluteFill>
-      {showNext && <AbsoluteFill><PlanoMidia plano={proxima} len={len} tint={tom || 'vermelho'} motion="sair" /></AbsoluteFill>}
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: 'absolute', inset: 0 }}>
-        {layer(0, 0.0045, 1.4, 3.2)}
-        {layer(1, 0.009, 2.2, 2.6)}
-      </svg>
-    </AbsoluteFill>
-  );
-};
-
-export const SCENES_TRANSICOES: Record<string, React.FC<any>> = { transicaoLiquida: TransicaoLiquida, transicaoOnda: TransicaoOnda, transicaoFumaca: TransicaoFumaca };
+export const SCENES_TRANSICOES: Record<string, React.FC<any>> = { transicaoLiquida: TransicaoLiquida, transicaoOnda: TransicaoOnda };

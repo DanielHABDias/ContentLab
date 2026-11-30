@@ -12,9 +12,7 @@ O personagem troca o PNG inteiro em cortes secos. Não há articulação de memb
 | `enquadramentoAlternado` | Cortes secos alternam imagens ou vídeos alinhados, com rótulo e foco configurável por fonte. |
 | `detalheContexto` | Começa ampliado em um ponto da imagem e abre até mostrar a imagem inteira; círculo preserva a referência. |
 | `faixasSequenciais` | Até três fontes dividem a tela; a faixa ativa expande e toca, enquanto as outras congelam e escurecem. |
-| `fotogramasMudanca` | Três imagens congeladas entram sobrepostas e deslocadas; a última preenche o quadro. |
 | `anotacaoCena` | Vídeo pausa em um frame escolhido, recebe marca localizada e retoma do mesmo frame. |
-| `retornoImagem` | Intercala uma lembrança breve em tela cheia; a fonte atual pausa durante o retorno e continua depois. |
 | `palavraRecortada` | Palavra grande entra entre a obra de fundo e um recorte PNG transparente, sem modificar a figura. |
 | `personagemPrimeiroPlano` | PNG grande de um lado e obra do outro, separados por divisória inclinada; troca de poses a cada 0,8 s. |
 | `personagemReacao` | O personagem entra e sai por corte, depois do acontecimento; troca de PNG no meio da reação. |
@@ -26,7 +24,7 @@ O personagem troca o PNG inteiro em cortes secos. Não há articulação de memb
 
 Cada fonte é `{ midia: "media:<id>", inicio?, titulo?, fonte?, foco?, zoom?, deslocamento? }`. `inicio` é em segundos da mídia. `foco` segue `object-position`; `deslocamento: { x,y }` move a mídia por frações da largura/altura do quadro dela, com zero no alinhamento original. Combinar zoom, foco e deslocamento na comparação; o alinhamento depende de ajuste editorial, sem reconhecimento automático.
 
-As fontes ficam mudas. `anotacaoCena` congela o vídeo e retoma do mesmo frame, mas não pausa a narração. `retornoImagem` também pausa a fonte atual enquanto a lembrança aparece. `faixasSequenciais` mantém as faixas futuras no primeiro frame e as passadas no último exibido. `fotogramasMudanca` usa somente o primeiro frame do `inicio` de cada fonte, mesmo quando a mídia é vídeo.
+As fontes ficam mudas. `anotacaoCena` congela o vídeo e retoma do mesmo frame, mas não pausa a narração. `faixasSequenciais` mantém as faixas futuras no primeiro frame e as passadas no último exibido.
 
 As coordenadas de `detalheContexto` são frações da imagem fonte inteira em contain; as de `anotacaoCena` são frações do quadro já recortado. Ajustar a marca e o enquadramento separadamente para horizontal e vertical. Conferir o ponto no frame de pausa; não reutilizar automaticamente a mesma posição de tela em duas proporções.
 

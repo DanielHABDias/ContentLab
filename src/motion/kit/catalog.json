@@ -721,58 +721,6 @@
         ]
       }
     },
-    "quadrosProfundidade": {
-      "uso": "Travelling lateral por planos sobrepostos em Z, com o conjunto visível; sem voo WebGL.",
-      "props": {
-        "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
-        "tom": "amarelo | vermelho | azul | #RRGGBB",
-        "planos": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[], 1–4; último = primeiro plano",
-        "profundidade": "30–160, separação dos planos (padrão 85)"
-      },
-      "exemplo": {
-        "titulo": "O CONTEXTO MUDA O QUADRO",
-        "planos": [
-          {
-            "titulo": "CONTEXTO",
-            "texto": "Ao fundo"
-          },
-          {
-            "titulo": "AÇÃO",
-            "texto": "No meio"
-          },
-          {
-            "titulo": "DETALHE",
-            "texto": "Em primeiro plano"
-          }
-        ]
-      },
-      "som": {
-        "regra": "Eventos do exemplo de 4 s a 30 fps. Recalcular pelo conteúdo, duração e virada; narrativeEvents em src/motion/kit/narrative/events.js produz SFX em segundos, alinhados ao frame. A prévia visual da Documentação é muda.",
-        "eventos": [
-          {
-            "name": "whoosh",
-            "fracao": 0,
-            "volume": 0.4
-          },
-          {
-            "name": "camera",
-            "fracao": 0.117,
-            "volume": 0.4
-          },
-          {
-            "name": "camera",
-            "fracao": 0.242,
-            "volume": 0.4
-          },
-          {
-            "name": "swish",
-            "fracao": 0.35,
-            "volume": 0.3
-          }
-        ]
-      }
-    },
     "lupaEvidencia": {
       "uso": "Inspecionar detalhe da mesma fonte com lente ampliada, sem fabricar outra evidência.",
       "props": {
@@ -1625,61 +1573,6 @@
         ]
       }
     },
-    "fotogramasMudanca": {
-      "uso": "Três imagens congeladas entram sobrepostas e deslocadas; a última preenche o quadro.",
-      "props": {
-        "len": "frames do beat (fornecido pelo render)",
-        "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | espiral",
-        "tom": "amarelo | vermelho | azul | #RRGGBB",
-        "cenas": "2–3 itens { midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }; usa primeiro frame de cada inicio, mesmo se for vídeo"
-      },
-      "exemplo": {
-        "titulo": "O QUE MUDOU?",
-        "cenas": [
-          {
-            "midia": "media:<id-a>",
-            "titulo": "ANTES",
-            "inicio": 0
-          },
-          {
-            "midia": "media:<id-b>",
-            "titulo": "DEPOIS",
-            "inicio": 0
-          },
-          {
-            "midia": "media:<id-c>",
-            "titulo": "A MUDANÇA",
-            "inicio": 0
-          }
-        ]
-      },
-      "som": {
-        "regra": "Recalcular com narrativeEvents para duração, props e fps reais e gravar a saída em sfx do beat. Fontes mudas sob a narração.",
-        "eventos": [
-          {
-            "name": "camera",
-            "fracao": 0,
-            "volume": 0.3
-          },
-          {
-            "name": "camera",
-            "fracao": 0.2,
-            "volume": 0.3
-          },
-          {
-            "name": "camera",
-            "fracao": 0.4,
-            "volume": 0.3
-          },
-          {
-            "name": "whoosh-lento",
-            "fracao": 0.792,
-            "volume": 0.3
-          }
-        ]
-      }
-    },
     "anotacaoCena": {
       "uso": "Vídeo pausa em um frame escolhido, recebe marca localizada e retoma do mesmo frame.",
       "props": {
@@ -1722,48 +1615,6 @@
           {
             "name": "swish",
             "fracao": 0.667,
-            "volume": 0.3
-          }
-        ]
-      }
-    },
-    "retornoImagem": {
-      "uso": "Intercala uma lembrança breve em tela cheia; a fonte atual pausa durante o retorno e continua depois.",
-      "props": {
-        "len": "frames do beat (fornecido pelo render)",
-        "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | espiral",
-        "tom": "amarelo | vermelho | azul | #RRGGBB",
-        "atual": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
-        "lembranca": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
-        "em": "fração do beat, padrão 0,35",
-        "duracao": "fração do beat reservada à lembrança, padrão 0,2"
-      },
-      "exemplo": {
-        "atual": {
-          "midia": "media:<id-b>",
-          "titulo": "DEPOIS",
-          "inicio": 0
-        },
-        "lembranca": {
-          "midia": "media:<id-a>",
-          "titulo": "ANTES",
-          "inicio": 0
-        },
-        "em": 0.35,
-        "duracao": 0.2
-      },
-      "som": {
-        "regra": "Recalcular com narrativeEvents para duração, props e fps reais e gravar a saída em sfx do beat. Fontes mudas sob a narração.",
-        "eventos": [
-          {
-            "name": "camera",
-            "fracao": 0.35,
-            "volume": 0.3
-          },
-          {
-            "name": "swish",
-            "fracao": 0.55,
             "volume": 0.3
           }
         ]
@@ -2222,24 +2073,6 @@
         "cor": "azul"
       },
       "som": "whoosh-lento ou swish"
-    },
-    "transicaoFumaca": {
-      "uso": "Transição orgânica: nuvens de fumaça (turbulência SVG) entram rolando, encobrem a cena e se desfazem revelando a próxima mídia; mistério, passagem de tempo, virada sombria",
-      "props": {
-        "cena": "{ midia: media:<id>, inicio? } (mídia que sai)",
-        "proxima": "{ midia: media:<id>, inicio? } (mídia que entra)",
-        "cor": "cor da fumaça (padrão grafite arroxeado #3a3046)",
-        "tom": "cor do meio-tom quando faltar mídia"
-      },
-      "exemplo": {
-        "cena": {
-          "midia": "media:demo2"
-        },
-        "proxima": {
-          "midia": "media:demo0"
-        }
-      },
-      "som": "stinger-suspense ou riser-reverso"
     }
   },
   "thumbnail": {

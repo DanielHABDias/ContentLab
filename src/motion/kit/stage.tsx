@@ -27,7 +27,7 @@ export const fit = (text: string, width: number, max: number, lines = 3) => {
 };
 
 /** Fundo por nome. */
-export const Background: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'estrelas', tint }) => {
+const BackgroundLayer: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'estrelas', tint }) => {
   if (kind === 'quadrinhos') return <AbsoluteFill><Img src={quadrinhos} style={{width:'100%',height:'100%',objectFit:'cover'}}/></AbsoluteFill>;
   if (kind === 'espiral') return <Espiral bg={color(tint, C.yellow)} />;
   if (kind === 'meio-tom') return <Halftone bg={color(tint, C.blue)} dot="rgba(255,255,255,.12)" />;
@@ -40,6 +40,12 @@ export const Background: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'est
   if (kind === 'branco') return <AbsoluteFill style={{ background: '#fff' }} />;
   if (kind === 'escuro') return <AbsoluteFill style={{ background: '#121219' }} />;
   return <Stars />;
+};
+
+/** Fundo por nome, em um plano próprio: anda devagar contra o conteúdo (parallax 2.5D) e fica um pouco maior que o quadro para não mostrar borda. */
+export const Background: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'estrelas', tint }) => {
+  const f = useCurrentFrame();
+  return <AbsoluteFill style={{ transform: `translate(${-Math.min(f, 300) * 0.16}px, ${Math.min(f, 300) * 0.07}px) scale(1.1)` }}><BackgroundLayer kind={kind} tint={tint} /></AbsoluteFill>;
 };
 
 /** Entrada com zoom e desfoque de movimento + câmera em movimento contínuo (nunca parada). */
