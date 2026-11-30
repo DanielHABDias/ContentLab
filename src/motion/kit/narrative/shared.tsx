@@ -6,7 +6,7 @@ import { atFrame, clamp01, linear } from './choreography';
 
 export { C, Punch, pop, slide, shake, anticipate, Media, useAsset, color, linear, clamp01 };
 export type Item = { titulo: string; texto?: string; midia?: string; fonte?: string; tom?: string };
-export type Common = { len: number; titulo?: string; fundo?: 'estrelas' | 'escuro' | 'meio-tom' | 'espiral'; tom?: string; virada?: number };
+export type Common = { len: number; titulo?: string; fundo?: 'estrelas' | 'solido' | 'meio-tom' | 'espiral'; tom?: string; virada?: number };
 export function useBoard() {
   const f = useCurrentFrame(); const { width, height, fps } = useVideoConfig(); const V = height > width;
   const w = V ? 900 : 1600, h = V ? 1050 : 780;

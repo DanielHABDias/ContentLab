@@ -69,7 +69,7 @@ const Panel3D: React.FC<PanelProps & { asset?: { src: string; kind: 'image' | 'v
  * Voo de câmera por painéis HQ no espaço: cada painel é uma mídia da obra, em zigue-zague e
  * profundidade; a câmera para em cada um enquanto o rótulo entra. Aceita imagem ou vídeo.
  */
-export const Paineis3D: React.FC<Base & { paineis: Array<{ midia?: string; rotulo?: string }>; conclusao?: string; fundo?: 'estrelas' | 'meio-tom' | 'escuro'; tom?: string }> = ({ len, paineis, conclusao, fundo = 'estrelas', tom }) => {
+export const Paineis3D: React.FC<Base & { paineis: Array<{ midia?: string; rotulo?: string }>; conclusao?: string; fundo?: 'estrelas' | 'meio-tom' | 'solido'; tom?: string }> = ({ len, paineis, conclusao, fundo = 'estrelas', tom }) => {
   const frame = useCurrentFrame(); const { width, height } = useVideoConfig();
   const assets = useContext(Assets);
   const n = Math.max(1, paineis.length);

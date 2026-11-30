@@ -24,4 +24,4 @@ O Content Lab é neutro: marca, regras editoriais e personagens vêm do projeto 
 
 ## Fundos do kit
 
-**Half-Tone** (`halftone`) é o fundo pontilhado anteriormente chamado de papel. Os IDs atuais `papel`, `papel-dobras`, `papel-hq` e `papel-sutil` são os fundos de papel amassado gerados por código. Preservar essa distinção ao editar a documentação e as prévias.
+**Half-Tone** (`halftone`) é o fundo pontilhado anteriormente chamado de papel. Os IDs atuais `papel` e `papel-dobras` são os fundos de papel amassado gerados por código. Preservar essa distinção ao editar a documentação e as prévias.

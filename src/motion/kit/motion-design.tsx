@@ -41,7 +41,7 @@ export const TituloMutante: React.FC<Base & { palavras: string[]; fundo?: Bg; to
  * Página deitada: a mídia (página web, documento, captura) fica estendida no chão do ambiente, em perspectiva; a câmera
  * desliza por ela, ergue e termina diante de uma palavra gigante ao fundo. Serve para “olha o que está escrito aqui”.
  */
-export const PaginaDeitada: React.FC<Base & { midia: string; rotulo?: string; palavra?: string; inicio?: number; fundo?: Bg; tom?: string }> = ({ len, midia, rotulo, palavra, inicio, fundo = 'escuro', tom }) => {
+export const PaginaDeitada: React.FC<Base & { midia: string; rotulo?: string; palavra?: string; inicio?: number; fundo?: Bg; tom?: string }> = ({ len, midia, rotulo, palavra, inicio, fundo = 'solido', tom }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const asset = useAsset(midia);
   const fly = Math.max(24, len - (palavra ? 28 : 6));
@@ -74,7 +74,7 @@ export const PaginaDeitada: React.FC<Base & { midia: string; rotulo?: string; pa
  * Palavra em profundidade: obra escurecida ao fundo, a palavra gigante com extrusão (camadas de sombra) girando devagar
  * no espaço e, opcionalmente, um recorte PNG à frente dela. Variação da palavra recortada, com câmera orbitando.
  */
-export const PalavraProfunda: React.FC<Base & { palavra: string; midia?: string; recorte?: string; inicio?: number; fundo?: Bg; tom?: string; cor?: string }> = ({ len, palavra, midia, recorte, inicio, fundo = 'escuro', tom, cor }) => {
+export const PalavraProfunda: React.FC<Base & { palavra: string; midia?: string; recorte?: string; inicio?: number; fundo?: Bg; tom?: string; cor?: string }> = ({ len, palavra, midia, recorte, inicio, fundo = 'solido', tom, cor }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const asset = useAsset(midia); const cut = useAsset(recorte);
   const size = fit(palavra, W - 120, V ? 300 : 420, 2);

@@ -153,7 +153,7 @@ export function planMotion({ windows, words = [], media = [], title = '', questi
   const pool = all.filter(item => !isCut(item)); const cutouts = all.filter(isCut);
   const cutFor = text => { const said = new Set(fold(text).split(/[^a-z0-9]+/).filter(word => word.length >= 3)); return cutouts.find(item => item.key.split(/[^a-z0-9]+/).some(word => word.length >= 3 && !['recorte', 'png'].includes(word) && said.has(word))); };
   // Fundos em rodízio, cada um mantido por 3 beats seguidos para não trocar de cenário a cada frase.
-  const BGS = [['halftone'], ['meio-tom', 'azul'], ['escuro'], ['estrelas']];
+  const BGS = [['halftone'], ['meio-tom', 'azul'], ['solido'], ['estrelas']];
   let bgTurn = 0; const nextBg = (allowed = BGS) => { const [kind, tone] = allowed[Math.floor(bgTurn++ / 3) % allowed.length]; return tone ? { fundo: kind, tom: tone } : { fundo: kind }; };
   let next = 0; const recent = []; let lastMedia = null; let streak = 0;
   const pick = text => {

@@ -3,7 +3,7 @@ import React, { createContext, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import { C, Halftone, Espiral, Stars, ease } from './fx';
-import { PapelDobrasHQ, PapelDobrasReal, PapelDobrasSutil, PapelFacetado } from './papel';
+import { PapelDobrasReal, PapelFacetado } from './papel';
 
 export const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 export type Asset = { src: string; kind: 'image' | 'video'; w?: number; h?: number };
@@ -12,8 +12,9 @@ export const isPortrait = (asset?: Asset | null) => Boolean(asset && asset.kind 
 export const Assets = createContext<Record<string, Asset>>({});
 export const useAsset = (ref?: string): Asset | null => { const assets = useContext(Assets); if (!ref) return null; const id = ref.startsWith('media:') ? ref.slice(6) : ref; return assets[id] || null; };
 export type Base = { len: number };
-export type Bg = 'estrelas' | 'espiral' | 'meio-tom' | 'branco' | 'papel' | 'papel-dobras' | 'papel-hq' | 'papel-sutil' | 'halftone' | 'escuro' | 'quadrinhos';
-const COLORS: Record<string, string> = { branco: C.white, amarelo: C.yellow, vermelho: C.red, azul: C.blue, tinta: C.ink };
+export type Bg = 'estrelas' | 'espiral' | 'meio-tom' | 'solido' | 'papel' | 'papel-dobras' | 'halftone' | 'quadrinhos';
+/** Cores nomeadas (fundos e textos): as três da HQ mais uma paleta moderna e sólida para o fundo `solido`. */
+export const COLORS: Record<string, string> = { branco: '#FFFFFF', preto: '#0E0E12', cinza: '#2B2D35', 'cinza-claro': '#D9DCE3', amarelo: '#FFD21F', vermelho: '#FF3B4E', azul: '#2F6BFF', verde: '#19C37D', roxo: '#7B5CFF', laranja: '#FF8A1F', tinta: C.ink };
 export const color = (name?: string, fallback = C.white) => (name && (COLORS[name] || (/^#[0-9a-f]{6}$/i.test(name) ? name : null))) || fallback;
 
 /** Palco: tamanho do vídeo e orientação. */
@@ -38,7 +39,7 @@ const Quadrinhos: React.FC = () => {
   return (
     <AbsoluteFill style={{ background: '#16141c' }}>
       <AbsoluteFill style={{ backgroundImage: `url(${quadrinhosHq})`, backgroundSize: '6400px 3600px', backgroundPosition: `${-f * 1.5}px ${-f * 0.85}px`, filter: 'blur(6px) brightness(.62) saturate(.9)' }} />
-      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at center, rgba(10,8,16,0), rgba(10,8,16,.5))' }} />
+      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 35%, rgba(0,0,0,.92))' }} />
     </AbsoluteFill>
   );
 };
@@ -50,11 +51,9 @@ const BackgroundLayer: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'estre
   // Paper drawn in code, four modes (see papel.tsx); `papel` is the faceted one.
   if (kind === 'papel') return <PapelFacetado />;
   if (kind === 'papel-dobras') return <PapelDobrasReal />;
-  if (kind === 'papel-hq') return <PapelDobrasHQ />;
-  if (kind === 'papel-sutil') return <PapelDobrasSutil />;
   if (kind === 'halftone') return <Halftone />;
-  if (kind === 'branco') return <AbsoluteFill style={{ background: '#fff' }} />;
-  if (kind === 'escuro') return <AbsoluteFill style={{ background: '#121219' }} />;
+  // Cor sólida: só muda o `tom` (padrão preto). Usada nas cenas de texto em Anton.
+  if (kind === 'solido') return <AbsoluteFill style={{ background: color(tint, COLORS.preto) }} />;
   return <Stars />;
 };
 

@@ -22,7 +22,7 @@ As cenas usam o mesmo palco, Anton, câmera, mídia, efeitos e composição do k
 
 ## Propriedades e limites
 
-`len` vem da duração do beat em frames. `titulo`, `fundo` (estrelas, escuro, meio-tom ou espiral) e `tom` são comuns. Cada item recebe `titulo`, `texto`, `midia`, `fonte` e `tom` opcionais, com `titulo` obrigatório. Props específicas e exemplos estão no catálogo; o exemplo de cada cena também aparece na Documentação. Respeitar os limites de itens informados: as cenas limitam a quantidade para manter legibilidade. Títulos até 40 caracteres; itens com 1–4 palavras e explicação curta. Para textos maiores, dividir o beat em vez de apertar a fonte.
+`len` vem da duração do beat em frames. `titulo`, `fundo` (estrelas, solido, meio-tom ou espiral) e `tom` são comuns; `solido` é a cor sólida, preta por padrão, e `tom` escolhe a cor. Cada item recebe `titulo`, `texto`, `midia`, `fonte` e `tom` opcionais, com `titulo` obrigatório. Props específicas e exemplos estão no catálogo; o exemplo de cada cena também aparece na Documentação. Respeitar os limites de itens informados: as cenas limitam a quantidade para manter legibilidade. Títulos até 40 caracteres; itens com 1–4 palavras e explicação curta. Para textos maiores, dividir o beat em vez de apertar a fonte.
 
 `virada` é a fração do beat em `contradicao` (padrão 0,42), `bifurcacao` e `pecaAusente` (0,6). A abertura, progressão e conclusão são dirigidas por frame, sem relógio ou animação CSS. As áreas úteis se adaptam a 1920×1080 e 1080×1920; no Short o conteúdo fica entre 14% e 69% da altura. Imagens/vídeos vêm de `media:<id>`; a lupa exige imagem, as outras cenas aceitam mídia do projeto. Imagens de páginas de quadrinhos podem ser conteúdo de uma evidência. Os novos fundos não incluem papel.
 

@@ -29,7 +29,7 @@ const FundoObra: React.FC<{ asset: Asset | null; len: number; inicio?: number; f
  * Personagem em destaque: um PNG grande com luz de recorte (contraluz na cor `luz`), brilho nas bordas, sombra no chão,
  * respiração leve e entrada com antecipação. Parallax 2.5D em três camadas: obra ao fundo, luz/chão no meio, PNG à frente.
  */
-export const PersonagemDestaque: React.FC<Base & { personagem: PersonagemPNG; midia?: string; inicio?: number; fundo?: Bg; tom?: string; luz?: string; palavra?: string }> = ({ len, personagem, midia, inicio, fundo = 'escuro', tom, luz, palavra }) => {
+export const PersonagemDestaque: React.FC<Base & { personagem: PersonagemPNG; midia?: string; inicio?: number; fundo?: Bg; tom?: string; luz?: string; palavra?: string }> = ({ len, personagem, midia, inicio, fundo = 'solido', tom, luz, palavra }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const png = useAsset(personagem?.midia); const bg = useAsset(midia);
   const light = color(luz, C.blue);
@@ -72,7 +72,7 @@ const quemFala = (f: number, len: number, n: number, falando = 0, ordem?: number
  * Elenco em profundidade: 2 a 4 PNGs de personagens em planos diferentes. Quem fala (`falando`, ou a sequência `ordem`)
  * vem à frente, iluminado na cor `luz`; os outros recuam escurecidos e levemente desfocados. A troca de foco usa antecipação.
  */
-export const ElencoProfundo: React.FC<Base & { personagens: PersonagemPNG[]; falando?: number; ordem?: number[]; midia?: string; inicio?: number; fundo?: Bg; tom?: string; luz?: string }> = ({ len, personagens = [], falando = 0, ordem, midia, inicio, fundo = 'escuro', tom, luz }) => {
+export const ElencoProfundo: React.FC<Base & { personagens: PersonagemPNG[]; falando?: number; ordem?: number[]; midia?: string; inicio?: number; fundo?: Bg; tom?: string; luz?: string }> = ({ len, personagens = [], falando = 0, ordem, midia, inicio, fundo = 'solido', tom, luz }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const list = personagens.slice(0, 4); const n = Math.max(1, list.length);
   const bg = useAsset(midia); const light = color(luz, C.yellow);

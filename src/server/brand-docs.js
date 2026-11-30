@@ -79,7 +79,7 @@ export const SOUND_RULES = [
 const withDemoMedia = (value, state = { n: 0 }, key = '') => {
   if (Array.isArray(value)) return value.map(item => withDemoMedia(item, state, key));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, withDemoMedia(item, state, name)]));
-  if (typeof value === 'string' && value.startsWith('media:')) return key === 'recorte' ? 'media:demoRecorte' : `media:demo${state.n++ % 3}`;
+  if (typeof value === 'string' && value.startsWith('media:')) return key === 'recorte' || key === 'personagem' ? 'media:demoRecorte' : `media:demo${state.n++ % 3}`;
   return value;
 };
 

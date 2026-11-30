@@ -9,7 +9,7 @@ export const outline=(n=3,tone=C.ink)=>`${n}px ${n}px 0 ${tone},${-n*.6}px ${-n*
 /** Entrance/turn with anticipation in absolute frames: recoils, fires, overshoots, settles. */
 export const kick=(f:number,at:number,fps:number,s=.45)=>anticipate(f,at,Math.max(6,Math.round(fps*s)));
 export type Clip={midia:string;titulo?:string;fonte?:string;inicio?:number;foco?:string;zoom?:number;deslocamento?:{x:number;y:number}};
-export type Props={len:number;titulo?:string;tom?:string;fundo?:'estrelas'|'escuro'|'meio-tom'|'espiral'};
+export type Props={len:number;titulo?:string;tom?:string;fundo?:'estrelas'|'solido'|'meio-tom'|'espiral'};
 export const useCanvas=()=>{const f=useCurrentFrame(),{width:W,height:H,fps}=useVideoConfig();return {f,W,H,fps,V:H>W};};
 /** 2.5D stage: background drifts slowly behind, directional light, the shot in the middle and fast blurred motes in front. */
 export const Stage:React.FC<Props&{children:React.ReactNode}>=p=>{

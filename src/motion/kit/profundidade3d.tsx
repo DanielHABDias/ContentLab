@@ -56,7 +56,7 @@ export const Carrossel3D: React.FC<Base & { quadros: Quadro[]; destaque?: number
  * Túnel de quadros: a câmera voa por dentro de uma fila de quadros no espaço e atravessa o último,
  * onde a palavra de impacto estala. Dá sensação de avanço e escalada (etapas, camadas, descida).
  */
-export const TunelQuadros: React.FC<Base & { quadros: Quadro[]; palavra?: string; fundo?: Bg; tom?: string }> = ({ len, quadros, palavra, fundo = 'escuro', tom }) => {
+export const TunelQuadros: React.FC<Base & { quadros: Quadro[]; palavra?: string; fundo?: Bg; tom?: string }> = ({ len, quadros, palavra, fundo = 'solido', tom }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const list = quadros.slice(0, 7); const n = Math.max(1, list.length);
   const gap = 900; const flyEnd = Math.max(20, len - (palavra ? 22 : 8));

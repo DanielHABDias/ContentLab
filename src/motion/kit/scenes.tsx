@@ -16,6 +16,7 @@ export type { Asset } from './stage';
 import { NARRATIVE_SCENES } from './narrative';
 import { SCENES_PROFUNDIDADE } from './profundidade3d';
 import { SCENES_MOTION_DESIGN } from './motion-design';
+import { PersonagemTitulo } from './personagem-titulo';
 import { SCENES_PERSONAGENS_PNG } from './personagens-png';
 import { SCENES_TRANSICOES } from './transicoes';
 
@@ -29,7 +30,7 @@ export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fun
   return (
     <AbsoluteFill style={{ transform: shake(f, palavras.map((_, k) => Math.round(k * step))) }}>
       <Background kind={fundo} tint={tom} />
-      <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', transform: `scale(${s})`, padding: 80 }}><Punch size={size} color={color(cores[i], fundo === 'branco' ? C.red : i === n - 1 && !(tom === 'amarelo' && fundo !== 'estrelas' && fundo !== 'escuro') ? C.yellow : C.white)} style={{ textAlign: 'center' }}>{word}</Punch></AbsoluteFill>
+      <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', transform: `scale(${s})`, padding: 80 }}><Punch size={size} color={color(cores[i], fundo === 'solido' && tom === 'branco' ? C.red : i === n - 1 && !(tom === 'amarelo' && fundo !== 'estrelas' && fundo !== 'solido') ? C.yellow : C.white)} style={{ textAlign: 'center' }}>{word}</Punch></AbsoluteFill>
     </AbsoluteFill>
   );
 };
@@ -47,7 +48,7 @@ export const Frase: React.FC<Base & { linhas: string[]; riscar?: string; destaqu
           <div key={i} style={{ fontFamily: ANTON, fontSize: fit(line, W - (V ? 200 : 360), V ? 150 : 130, 2), lineHeight: 1.05, maxWidth: W - (V ? 140 : 300), textTransform: 'uppercase', color: i % 2 ? C.yellow : C.white, background: C.ink, padding: '6px 28px', margin: '10px 0', boxShadow: `10px 10px 0 ${i % 2 ? C.red : C.blue}`, transform: `rotate(${i % 2 ? 2 : -2}deg) scale(${f - lineAt(i) < 1 ? 1.25 : 1})` }}>
             {riscar && line.includes(riscar) ? <>{line.split(riscar)[0]}<span style={{ position: 'relative' }}>{riscar}<span style={{ position: 'absolute', left: -10, right: -10, top: '52%', height: 12, background: C.red, transform: `scaleX(${slide(f, lineAt(i) + 18, 8)})`, transformOrigin: 'left' }} /></span>{line.split(riscar).slice(1).join(riscar)}</> : line}
           </div>
-        )) : <div style={{ transform: `scale(${interpolate(f - big, [0, 4, 8, len - big], [1.7, 0.95, 1, 1.08], clamp)})` }}><div style={{ display: 'inline-block', background: fundo && fundo !== 'estrelas' && fundo !== 'escuro' ? C.ink : 'transparent', padding: '14px 36px', boxShadow: fundo && fundo !== 'estrelas' && fundo !== 'escuro' ? `14px 14px 0 ${C.red}` : 'none' }}><Punch size={fit(destaque!, W - 220, V ? 220 : 240, V ? 3 : 2)} color={C.yellow} style={{ textAlign: 'center' }}>{destaque}</Punch></div></div>}
+        )) : <div style={{ transform: `scale(${interpolate(f - big, [0, 4, 8, len - big], [1.7, 0.95, 1, 1.08], clamp)})` }}><div style={{ display: 'inline-block', background: fundo && fundo !== 'estrelas' && (fundo !== 'solido' || tom === 'branco') ? C.ink : 'transparent', padding: '14px 36px', boxShadow: fundo && fundo !== 'estrelas' && (fundo !== 'solido' || tom === 'branco') ? `14px 14px 0 ${C.red}` : 'none' }}><Punch size={fit(destaque!, W - 220, V ? 220 : 240, V ? 3 : 2)} color={C.yellow} style={{ textAlign: 'center' }}>{destaque}</Punch></div></div>}
         {humor && has && f < big && f >= lineAt(linhas.length) + 6 && <div style={{ marginTop: 30, transform: `scale(${pop(f, lineAt(linhas.length) + 6)})`, position: 'relative', width: figW(300), height: 300 }}><Figura humor={humor} height={300} x={0} y={0} /></div>}
       </AbsoluteFill>
     </AbsoluteFill>
@@ -115,7 +116,7 @@ export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: s
  * em stop motion: troca seca de desenho e de lugar, sem quadros intermediários, com uma tremidinha.
  * Um balão com ícone ou texto mostra o que ele diz. No fim ele sai de uma vez e o fundo volta nítido.
  */
-export const Aparte: React.FC<Base & { midia?: string; inicio?: number; falas: Array<{ pose?: string; humor?: Mood; icone?: string; texto?: string }>; fundo?: Bg; tom?: string }> = ({ len, midia, inicio, falas, fundo = 'escuro', tom }) => {
+export const Aparte: React.FC<Base & { midia?: string; inicio?: number; falas: Array<{ pose?: string; humor?: Mood; icone?: string; texto?: string }>; fundo?: Bg; tom?: string }> = ({ len, midia, inicio, falas, fundo = 'solido', tom }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const asset = useAsset(midia);
   const n = Math.max(1, Math.min(5, falas.length));
@@ -394,4 +395,4 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
 };
 
 /** Catálogo das cenas (nome usado no roteiro em beats → componente). */
-export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, ...SCENES_PERSONAGENS_PNG, ...SCENES_TRANSICOES, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
+export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, personagemTitulo: PersonagemTitulo, ...SCENES_PERSONAGENS_PNG, ...SCENES_TRANSICOES, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
