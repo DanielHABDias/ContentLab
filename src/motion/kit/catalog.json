@@ -48,7 +48,12 @@
     "tapa",
     "tapa-eco",
     "whoosh-rapido",
-    "whoosh-lento"
+    "whoosh-lento",
+    "boom-legado",
+    "ding-legado",
+    "riser-legado",
+    "whoosh-longo-legado",
+    "whoosh-curto-legado"
   ],
   "fundos": [
     "estrelas",
