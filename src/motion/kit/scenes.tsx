@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, random, useCurrentFrame, useVideoConfig, Easing } from 'remotion';
-import { ANTON, C, Halftone, Panel, Punch, ROUND, SpeedBurst, Stars, TelaTV, ease, pop, shake, slide, tvFilter } from './fx';
+import { ANTON, C, Halftone, Panel, Punch, ROUND, SpeedBurst, Stars, TelaTV, anticipate, ease, pop, shake, slide, tvFilter } from './fx';
 import { Figura, Mood, PersonagemPose, figW, useHasPersonagem } from './Personagem';
 import { IconArt } from './icons';
 
@@ -97,7 +97,7 @@ export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: s
       <Panel x={box.x} y={box.y} w={box.w} h={box.h} rotate={full ? 0 : -1.2} bg={C.ink} style={tela ? { borderRadius: 30 } : full ? { border: 'none', boxShadow: 'none' } : undefined}>
         <Media asset={asset} len={len} fit={ajuste} motion={movimento} inicio={inicio} som={som} volume={volume} zoom={zoom} foco={focus} style={tela === 'forte' ? { filter: tvFilter('forte') } : undefined} />
         {tela && <TelaTV nivel={tela === 'forte' ? 'forte' : 'normal'} />}
-        {rotulo && <div style={{ position: 'absolute', left: 0, top: 0, background: C.yellow, borderRight: `7px solid ${C.ink}`, borderBottom: `7px solid ${C.ink}`, padding: '8px 22px', fontFamily: ANTON, fontSize: V ? 56 : 52, color: C.ink, transform: `translateX(${(1 - slide(f, 4, 8)) * -400}px)` }}>{rotulo}</div>}
+        {rotulo && <div style={{ position: 'absolute', left: 0, top: 0, background: C.yellow, borderRight: `7px solid ${C.ink}`, borderBottom: `7px solid ${C.ink}`, padding: '8px 22px', fontFamily: ANTON, fontSize: V ? 56 : 52, color: C.ink, transform: `translateX(${(1 - anticipate(f, 3, 12)) * -400}px)` }}>{rotulo}</div>}
       </Panel>
       {legenda && f >= 10 && <div style={{ position: 'absolute', left: V ? 50 : reage ? 140 : 260, right: V ? 50 : undefined, top: V ? box.y + box.h + 50 : undefined, bottom: V ? undefined : 70, textAlign: V ? 'center' : 'left', transform: `scale(${pop(f, 10)}) rotate(-1.5deg)`, transformOrigin: V ? 'center' : 'left' }}><span style={{ fontFamily: ANTON, fontSize: V ? 80 : 74, lineHeight: 1.3, color: '#fff', background: C.ink, padding: '4px 26px', boxShadow: `10px 10px 0 ${C.red}`, boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}>{legenda}</span></div>}
       {reage && <div style={{ position: 'absolute', right: V ? -40 : 20, top: (V ? H * 0.72 : H) - nh * 0.62 * peek, width: figW(nh), height: nh * 0.62, overflow: 'hidden' }}>

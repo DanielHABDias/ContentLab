@@ -1,6 +1,6 @@
 import React from 'react';
 import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion';
-import { ANTON, C, Punch, ease, pop } from './fx';
+import { ANTON, C, Punch, anticipate, ease, pop } from './fx';
 import { Background, Base, Bg, Media, clamp, fit, useAsset, useStage } from './stage';
 
 /**
@@ -34,7 +34,7 @@ export const Carrossel3D: React.FC<Base & { quadros: Quadro[]; destaque?: number
   // Gira rápido no começo e desacelera até o destaque ficar de frente (0°).
   const spin = interpolate(f, [0, stopAt], [-step * lead - 360, -step * lead], { ...clamp, easing: ease }) + Math.sin(f / 22) * 1.5;
   const w = V ? W * 0.62 : W * 0.3; const h = V ? w * 1.25 : w * 0.62; const radius = (w / 2) / Math.tan(Math.PI / Math.max(n, 3)) + w * 0.12;
-  const zoom = interpolate(f, [stopAt - 8, stopAt + 10], [0, 1], { ...clamp, easing: ease });
+  const zoom = anticipate(f, stopAt - 8, 18);
   return (
     <AbsoluteFill>
       <Background kind={fundo} tint={tom} />
@@ -89,7 +89,8 @@ export const CuboRevelacao: React.FC<Base & { faces: Quadro[]; fundo?: Bg; tom?:
   const list = faces.slice(0, 4); const n = Math.max(2, list.length);
   const hold = Math.max(14, Math.floor(len / n));
   const k = Math.min(n - 1, Math.floor(f / hold)); const local = f - k * hold;
-  const turn = interpolate(local, [0, 9], [0, 1], { ...clamp, easing: ease });
+  // O cubo recua um pouco, gira rápido, passa do ponto e assenta (antecipação + estouro).
+  const turn = anticipate(local, 0, 12);
   const angle = k === 0 ? 0 : -((k - 1) + turn) * 90;
   const size = V ? W * 0.74 : H * 0.7; const depth = size / 2;
   const intro = interpolate(f, [0, 8], [0.6, 1], { ...clamp, easing: ease });
