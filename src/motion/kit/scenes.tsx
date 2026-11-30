@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, random, useCurrentFrame, useVideoConfig, Easing } from 'remotion';
-import { ANTON, C, Halftone, Panel, Punch, ROUND, SpeedBurst, Stars, ease, pop, shake, slide } from './fx';
+import { ANTON, C, Halftone, Panel, Punch, ROUND, SpeedBurst, Stars, TelaTV, ease, pop, shake, slide, tvFilter } from './fx';
 import { Figura, Mood, PersonagemPose, figW, useHasPersonagem } from './Personagem';
 import { IconArt } from './icons';
 
@@ -14,6 +14,7 @@ import { Assets, Background, Camera, Media, isPortrait, useAsset, useStage, colo
 export { Assets, Background, Camera, Media, isPortrait, useStage } from './stage';
 export type { Asset } from './stage';
 import { NARRATIVE_SCENES } from './narrative';
+import { SCENES_PROFUNDIDADE } from './profundidade3d';
 
 /** Palavras gigantes em cortes secos, distribuídas pela duração do beat. */
 export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string }> = ({ len, palavras, cores = [], fundo = 'estrelas', tom }) => {
@@ -75,7 +76,7 @@ export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; sub
 };
 
 /** Evidência da obra: imagem/vídeo num painel HQ com Ken Burns, etiqueta, legenda e reação opcional do personagem (só a parte de cima, num canto). */
-export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: string; rotulo?: string; legenda?: string; humor?: Mood; movimento?: 'entrar' | 'sair' | 'panoramica' | 'fixo'; fundo?: Bg; tom?: string; tela?: boolean; cheia?: boolean; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string }> = ({ len, midia, rotulo, legenda, humor, ajuste = 'cover', movimento = 'entrar', fundo = 'halftone', tom, tela = false, cheia, inicio, som, volume, zoom, foco }) => {
+export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: string; rotulo?: string; legenda?: string; humor?: Mood; movimento?: 'entrar' | 'sair' | 'panoramica' | 'fixo'; fundo?: Bg; tom?: string; tela?: boolean | 'forte'; cheia?: boolean; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string }> = ({ len, midia, rotulo, legenda, humor, ajuste = 'cover', movimento = 'entrar', fundo = 'halftone', tom, tela = false, cheia, inicio, som, volume, zoom, foco }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const asset = useAsset(midia);
   const full = cheia ?? false;
@@ -93,8 +94,8 @@ export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: s
       <Background kind={fundo} tint={tom} />
       {tall && <AbsoluteFill style={{ opacity: 0.6 }}><Media asset={asset} len={len} motion={movimento === 'fixo' ? 'fixo' : 'panoramica'} style={{ filter: 'blur(26px) brightness(.5) saturate(1.2)' }} /></AbsoluteFill>}
       <Panel x={box.x} y={box.y} w={box.w} h={box.h} rotate={full ? 0 : -1.2} bg={C.ink} style={tela ? { borderRadius: 30 } : full ? { border: 'none', boxShadow: 'none' } : undefined}>
-        <Media asset={asset} len={len} fit={ajuste} motion={movimento} inicio={inicio} som={som} volume={volume} zoom={zoom} foco={focus} />
-        {tela && <AbsoluteFill style={{ background: 'repeating-linear-gradient(to bottom, rgba(0,0,0,.18) 0 2px, transparent 2px 5px)', boxShadow: 'inset 0 0 120px rgba(0,0,0,.8)' }} />}
+        <Media asset={asset} len={len} fit={ajuste} motion={movimento} inicio={inicio} som={som} volume={volume} zoom={zoom} foco={focus} style={tela === 'forte' ? { filter: tvFilter('forte') } : undefined} />
+        {tela && <TelaTV nivel={tela === 'forte' ? 'forte' : 'normal'} />}
         {rotulo && <div style={{ position: 'absolute', left: 0, top: 0, background: C.yellow, borderRight: `7px solid ${C.ink}`, borderBottom: `7px solid ${C.ink}`, padding: '8px 22px', fontFamily: ANTON, fontSize: V ? 56 : 52, color: C.ink, transform: `translateX(${(1 - slide(f, 4, 8)) * -400}px)` }}>{rotulo}</div>}
       </Panel>
       {legenda && f >= 10 && <div style={{ position: 'absolute', left: V ? 50 : reage ? 140 : 260, right: V ? 50 : undefined, top: V ? box.y + box.h + 50 : undefined, bottom: V ? undefined : 70, textAlign: V ? 'center' : 'left', transform: `scale(${pop(f, 10)}) rotate(-1.5deg)`, transformOrigin: V ? 'center' : 'left' }}><span style={{ fontFamily: ANTON, fontSize: V ? 80 : 74, lineHeight: 1.3, color: '#fff', background: C.ink, padding: '4px 26px', boxShadow: `10px 10px 0 ${C.red}`, boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}>{legenda}</span></div>}
@@ -390,4 +391,4 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
 };
 
 /** Catálogo das cenas (nome usado no roteiro em beats → componente). */
-export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
+export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };

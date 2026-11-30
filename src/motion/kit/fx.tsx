@@ -96,3 +96,32 @@ export const Flash: React.FC<{ at: number; length?: number; color?: string }> = 
 export const Panel: React.FC<{ x: number; y: number; w: number; h: number; rotate?: number; bg?: string; children?: React.ReactNode; style?: React.CSSProperties }> = ({ x, y, w, h, rotate = 0, bg = C.paper, children, style }) => (
   <div style={{ position: 'absolute', left: x, top: y, width: w, height: h, background: bg, border: `8px solid ${C.ink}`, boxShadow: `14px 14px 0 ${C.ink}`, transform: `rotate(${rotate}deg)`, overflow: 'hidden', ...style }}>{children}</div>
 );
+
+/** Mídia vista numa TV: `forte` (cenas de filme) escurece, dessatura e borra a imagem, e as camadas de {@link TelaTV} deixam as linhas, a máscara e o ruído bem visíveis. */
+export const tvFilter = (nivel: 'normal' | 'forte') => nivel === 'forte' ? 'contrast(1.22) saturate(.78) brightness(.9) blur(.7px)' : undefined;
+
+/**
+ * Efeito de TV de tubo por cima da mídia. `normal` = linhas leves e vinheta (padrão do kit).
+ * `forte` = linhas marcadas, máscara RGB, aberração cromática nas bordas, banda de varredura rolando,
+ * oscilação de brilho e ruído novo a cada quadro: serve para trechos de filme, série e gravações antigas.
+ */
+export const TelaTV: React.FC<{ nivel?: 'normal' | 'forte' }> = ({ nivel = 'normal' }) => {
+  const f = useCurrentFrame();
+  if (nivel === 'normal') return <AbsoluteFill style={{ background: 'repeating-linear-gradient(to bottom, rgba(0,0,0,.18) 0 2px, transparent 2px 5px)', boxShadow: 'inset 0 0 120px rgba(0,0,0,.8)' }} />;
+  const flicker = 0.05 + 0.05 * random(`tv-flicker-${f}`);
+  const band = ((f * 6) % 1400) - 200;
+  const seed = Math.floor(random(`tv-noise-${f}`) * 997);
+  return (
+    <AbsoluteFill style={{ pointerEvents: 'none' }}>
+      <AbsoluteFill style={{ background: 'repeating-linear-gradient(to bottom, rgba(0,0,0,.42) 0 2px, transparent 2px 4px)' }} />
+      <AbsoluteFill style={{ background: 'repeating-linear-gradient(to right, rgba(255,0,0,.09) 0 1px, rgba(0,255,0,.09) 1px 2px, rgba(0,80,255,.09) 2px 3px)', mixBlendMode: 'screen' }} />
+      <AbsoluteFill style={{ boxShadow: 'inset 12px 0 26px rgba(255,0,60,.28), inset -12px 0 26px rgba(0,200,255,.28), inset 0 0 190px rgba(0,0,0,.92)' }} />
+      <div style={{ position: 'absolute', left: 0, right: 0, top: band, height: 140, background: 'linear-gradient(to bottom, transparent, rgba(255,255,255,.1), transparent)' }} />
+      <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0, opacity: 0.2, mixBlendMode: 'overlay' }}>
+        <filter id={`tv-ruido-${seed}`}><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed={seed} /><feColorMatrix type="saturate" values="0" /></filter>
+        <rect width="100%" height="100%" filter={`url(#tv-ruido-${seed})`} />
+      </svg>
+      <AbsoluteFill style={{ background: `rgba(255,255,255,${flicker})`, mixBlendMode: 'soft-light' }} />
+    </AbsoluteFill>
+  );
+};

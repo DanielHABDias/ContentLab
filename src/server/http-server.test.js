@@ -66,8 +66,8 @@ test('documentação do kit: lista cenas com exemplo, fundos e sons e só serve 
   expect(docs.sfx.every(item => item.available && item.use)).toBe(true);
   expect(docs.backgrounds).toEqual(expect.arrayContaining(['estrelas', 'meio-tom', 'explosao', 'papel']));
   expect(docs.scenes.find(scene => scene.id === 'titulo').example.palavras.length).toBeGreaterThan(0);
-  expect(docs.scenes.find(scene => scene.id === 'aparte').example).toBeUndefined(); // precisa de personagem e mídia
-  expect(JSON.stringify(docs.scenes)).not.toMatch(/"media:/);
+  expect(docs.scenes.find(scene => scene.id === 'paineis3d').example).toBeUndefined(); // WebGL fica sem prévia
+  expect(JSON.stringify(docs.scenes)).not.toMatch(/"media:(?!demo)/); // só mídias de demonstração do kit
   expect(docs.poses).toBeUndefined();
   expect(docs.captions.join(' ')).toMatch(/Short.*o tempo todo/);
   const sound = await fetch(`${base}/api/v1/brand/file?kind=sfx&name=sino`);

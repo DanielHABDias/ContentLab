@@ -53,7 +53,24 @@
     "ding-sintetico",
     "riser-sintetico",
     "whoosh-longo-sintetico",
-    "whoosh-curto-sintetico"
+    "whoosh-curto-sintetico",
+    "impacto-grave-eco",
+    "queda-grave",
+    "erro-duplo",
+    "arranhao-disco",
+    "trombone-triste",
+    "buzina-tripla",
+    "boing-elastico",
+    "grilos",
+    "fanfarra-curta",
+    "bip-censura",
+    "clang-metal",
+    "registradora",
+    "stinger-suspense",
+    "swipe",
+    "moeda-8bit",
+    "game-over-8bit",
+    "laser-8bit"
   ],
   "fundos": [
     "estrelas",
@@ -129,7 +146,7 @@
         "humor": "reação do personagem no canto (só a parte de cima); usar pouco",
         "movimento": "entrar, sair, panoramica ou fixo (sem movimento de câmera ou zoom animado; vídeo continua tocando)",
         "fundo": "fundo (padrão halftone)",
-        "tela": "true para moldura de TV",
+        "tela": "true = moldura de TV com linhas leves (uso geral); \"forte\" = TV de tubo marcada (linhas, máscara RGB, aberração, banda rolando, ruído e imagem mais escura/dessaturada): use em trechos de filme, série e gravação antiga",
         "cheia": "true = a mídia ocupa a tela inteira (sem painel)",
         "inicio": "vídeo: segundo da fonte em que o trecho começa (evita abrir no logo do estúdio)",
         "som": "vídeo: true toca o áudio original (use junto de uma pausa na narração, campo pausas do plano)",
@@ -1971,6 +1988,81 @@
           }
         ]
       }
+    },
+    "carrossel3d": {
+      "uso": "Anel de quadros que orbita e para no destaque, que cresce à frente: comparar várias obras, versões ou fases sem cortar entre elas (2–6 quadros)",
+      "props": {
+        "quadros": "lista de { midia: media:<id>, titulo, rotulo }; sem mídia vira cartão de cor com o título",
+        "destaque": "índice (0…) do quadro que fica à frente no fim",
+        "legenda": "palavra de impacto que estala embaixo quando o carrossel para",
+        "fundo": "fundo (padrão meio-tom)"
+      },
+      "exemplo": {
+        "quadros": [
+          {
+            "titulo": "ORIGEM"
+          },
+          {
+            "titulo": "AUGE"
+          },
+          {
+            "titulo": "QUEDA"
+          },
+          {
+            "titulo": "VOLTA"
+          }
+        ],
+        "destaque": 2,
+        "legenda": "A QUEDA"
+      },
+      "som": "whoosh-longo-sintetico na entrada; impact quando o destaque para"
+    },
+    "tunelQuadros": {
+      "uso": "A câmera voa por uma fila de quadros no espaço e atravessa o último, onde a palavra de impacto estala: sensação de avanço, escalada ou descida (3–7 quadros)",
+      "props": {
+        "quadros": "lista de { midia: media:<id>, titulo, rotulo }",
+        "palavra": "palavra gigante que estala ao atravessar o último quadro",
+        "fundo": "fundo (padrão escuro)"
+      },
+      "exemplo": {
+        "quadros": [
+          {
+            "titulo": "NÍVEL 1"
+          },
+          {
+            "titulo": "NÍVEL 2"
+          },
+          {
+            "titulo": "NÍVEL 3"
+          },
+          {
+            "titulo": "O FUNDO"
+          }
+        ],
+        "palavra": "SEM VOLTA"
+      },
+      "som": "riser-sintetico durante o voo; impact na palavra"
+    },
+    "cuboRevelacao": {
+      "uso": "Cubo que gira 90° a cada face, com solavanco de stop motion: listas curtas e viradas ('por outro lado…') sem cortar a cena (2–4 faces)",
+      "props": {
+        "faces": "lista de { midia: media:<id>, titulo, rotulo }",
+        "fundo": "fundo (padrão halftone)"
+      },
+      "exemplo": {
+        "faces": [
+          {
+            "titulo": "O QUE ELE QUER"
+          },
+          {
+            "titulo": "O QUE ELE FEZ"
+          },
+          {
+            "titulo": "O QUE ELE PERDEU"
+          }
+        ]
+      },
+      "som": "tick ou swish a cada giro; sem trilha de impacto"
     }
   },
   "thumbnail": {

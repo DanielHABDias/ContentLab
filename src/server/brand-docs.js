@@ -28,6 +28,23 @@ const SFX_USE = {
   'riser-sintetico': 'Subida de tensão sintetizada (1,5 s); termina no corte. Outro timbre além do riser.',
   'whoosh-longo-sintetico': 'Passagem longa sintetizada (~1,2 s) para transição de câmera, outro timbre além do whoosh-lento.',
   'whoosh-curto-sintetico': 'Passagem curta sintetizada (~0,28 s) para corte seco, outro timbre além do whoosh.',
+  'impacto-grave-eco': 'Impacto de cinema com eco longo (~2,4 s) na revelação ou virada máxima. Sintetizado; no máximo 1 a cada 1–2 min.',
+  'queda-grave': 'Reação de desânimo, voz grave descendente (~1,25 s), em piada de decepção. Meme: no máximo 1 a cada 1–2 min.',
+  'erro-duplo': 'Dois bipes de erro de sistema (~0,62 s) para “errado”, “não é bem assim”. Outro timbre além do error.',
+  'arranhao-disco': 'Arranhão de disco que para (~1,1 s): interrupção, “pera aí”, mudança brusca de assunto.',
+  'trombone-triste': 'Wah-wah descendente (~2,45 s) para fracasso cômico. Meme: no máximo 1 a cada 1–2 min.',
+  'buzina-tripla': 'Buzina de ar em três toques (~1,85 s) para comemoração exagerada. Meme: no máximo 1 a cada 1–2 min.',
+  'boing-elastico': 'Mola de desenho (~0,95 s): pulo, quique, objeto ou personagem que salta.',
+  grilos: 'Silêncio constrangedor (~2,5 s, estéreo), depois de piada sem graça ou pergunta sem resposta.',
+  'fanfarra-curta': 'Tá-dá curto (~1,45 s) para revelação, conquista ou apresentação.',
+  'bip-censura': 'Bip de 1 kHz (0,8 s) cobrindo palavrão ou spoiler; corte o comprimento conforme a palavra.',
+  'clang-metal': 'Pancada metálica (~1,8 s): espada, armadura, objeto de metal ou golpe seco de efeito.',
+  registradora: 'Caixa registradora (~1,25 s) para dinheiro, bilheteria, orçamento ou lucro.',
+  'stinger-suspense': 'Golpe dramático dissonante (~2,5 s, estéreo) para revelação sombria ou reviravolta.',
+  swipe: 'Passagem de dedo na tela (~0,42 s, esquerda para direita): troca de card, lista ou tela.',
+  'moeda-8bit': 'Moeda de jogo retrô (~0,6 s): ponto ganho, acerto, item coletado.',
+  'game-over-8bit': 'Fim de jogo retrô (~1,65 s): derrota, plano que deu errado.',
+  'laser-8bit': 'Disparo de laser retrô (~0,32 s): tiro, raio, ataque de energia em tom de jogo.',
   'riser-reverso': 'Prato invertido que cresce até o corte; comece ~2,9 s antes da revelação.',
   glitch: 'Erro, “não é bem assim”.',
   error: 'Erro, “não é bem assim”.',
@@ -42,8 +59,8 @@ const SFX_ORIGIN = new Set(['clique', 'sino', 'explosao', 'tapa', 'tapa-eco', 'w
 /** Sons escolhidos pelo criador do canal (Pixabay gratuito e acervo próprio); ver licenses/THIRD_PARTY.md. */
 const SFX_CREATOR = new Set(['ding', 'riser', 'riser-reverso', 'error', 'type']);
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-/** Cenas que dependem de mídia do projeto, do personagem ou de WebGL ficam fora das prévias da documentação. */
-const NO_PREVIEW = new Set(['evidencia', 'aparte', 'personagem', 'paineis3d', 'personagemClose', 'pensamentoVivo', 'montagemEncaixe', 'enquadramentoAlternado', 'detalheContexto', 'faixasSequenciais', 'fotogramasMudanca', 'anotacaoCena', 'retornoImagem', 'palavraRecortada', 'personagemPrimeiroPlano', 'personagemReacao', 'personagemAlternado', 'legendaVirada', 'divisaoResolvida']);
+/** Ficam fora das prévias da documentação as cenas que só fazem sentido com vídeo real (pausa, faixas tocando) ou com WebGL. */
+const NO_PREVIEW = new Set(['paineis3d', 'faixasSequenciais', 'anotacaoCena', 'retornoImagem']);
 const FILES = { font: { anton: 'fonts/Anton-Regular.ttf' } };
 
 export const CAPTION_RULES = [
@@ -58,10 +75,13 @@ export const SOUND_RULES = [
   'O render final sai sem metadados.',
 ];
 
-/** Tira as referências `media:<id>` do exemplo (a prévia não tem mídia de projeto). */
-const withoutMedia = value => (Array.isArray(value) ? value.map(withoutMedia) : value && typeof value === 'object'
-  ? Object.fromEntries(Object.entries(value).filter(([, item]) => !(typeof item === 'string' && item.startsWith('media:'))).map(([key, item]) => [key, withoutMedia(item)]))
-  : value);
+/** Troca as referências `media:<id>` do exemplo por imagens de demonstração do kit (`demo0`…`demo2`; `demoRecorte` para o PNG recortado). */
+const withDemoMedia = (value, state = { n: 0 }, key = '') => {
+  if (Array.isArray(value)) return value.map(item => withDemoMedia(item, state, key));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, withDemoMedia(item, state, name)]));
+  if (typeof value === 'string' && value.startsWith('media:')) return key === 'recorte' ? 'media:demoRecorte' : `media:demo${state.n++ % 3}`;
+  return value;
+};
 
 export class BrandDocs {
   constructor({ root = KIT_ROOT, kit = MOTION_KIT } = {}) { this.root = root; this.kit = kit; }
@@ -70,7 +90,7 @@ export class BrandDocs {
     const sfx = await Promise.all((this.kit.sfx || []).map(async name => ({ name, use: SFX_USE[name] || '', origin: SFX_ORIGIN.has(name) ? 'CC0 (Freesound)' : SFX_CREATOR.has(name) ? 'Pixabay / acervo do criador' : 'Original (procedural)', available: await exists(path.join(this.root, 'sfx', `${name}.wav`)) })));
     return {
       schema: 'contentlab-brand-docs-v2',
-      scenes: Object.entries(this.kit.cenas || {}).map(([id, scene]) => ({ id, use: scene.uso, ...(NO_PREVIEW.has(id) || !scene.exemplo ? {} : { example: withoutMedia(scene.exemplo) }) })),
+      scenes: Object.entries(this.kit.cenas || {}).map(([id, scene]) => ({ id, use: scene.uso, ...(NO_PREVIEW.has(id) || !scene.exemplo ? {} : { example: withDemoMedia(scene.exemplo) }) })),
       moods: this.kit.humores || [],
       backgrounds: this.kit.fundos || [],
       colors: ['amarelo', 'vermelho', 'azul', 'branco', 'tinta'],

@@ -15,3 +15,15 @@ test('yellow kinetic type has a dark backing on a yellow background', () => {
   render(<Titulo len={90} palavras={['CHANCE?']} fundo="explosao" tom="amarelo"/>);
   expect(screen.getByText('CHANCE?').style.background).not.toBe('');
 });
+
+test('the strong TV filter adds visible scanlines, a rolling band and noise; the normal one stays light', async () => {
+  const { TelaTV, tvFilter } = await import('./fx');
+  const { container: strong } = render(<TelaTV nivel="forte"/>);
+  expect(strong.querySelector('svg feTurbulence')).not.toBeNull();
+  expect(strong.innerHTML).toContain('rgba(0, 0, 0, 0.42)');
+  const { container: light } = render(<TelaTV/>);
+  expect(light.querySelector('svg')).toBeNull();
+  expect(light.innerHTML).toContain('rgba(0, 0, 0, 0.18)');
+  expect(tvFilter('normal')).toBeUndefined();
+  expect(tvFilter('forte')).toContain('contrast');
+});
