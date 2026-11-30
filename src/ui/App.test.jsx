@@ -470,11 +470,11 @@ test('documentação toca os sons do kit, mostra cenas e fundos com cor e não t
   fireEvent.click(await screen.findByRole('button', { name: 'sino' }));
   expect(created[0].src).toBe('/api/v1/brand/file?kind=sfx&name=sino'); expect(play).toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'sino' })).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByRole('button', { name: 'titulo' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'titulo' })).toHaveAttribute('aria-current', 'true');
   expect(await screen.findByTestId('scene-player')).toHaveTextContent('titulo 16:9');
-  fireEvent.click(screen.getByLabelText(/short \(9:16\)/i)); expect(await screen.findByTestId('scene-player')).toHaveTextContent('titulo 9:16');
+  fireEvent.click(screen.getByRole('button', { name: '9:16 Short' })); expect(await screen.findByTestId('scene-player')).toHaveTextContent('titulo 9:16');
   fireEvent.click(screen.getByLabelText('Azul')); expect(screen.getAllByTestId('background-player').map(item => item.textContent)).toEqual(['estrelas', 'meio-tom azul']);
-  expect(screen.queryByRole('button', { name: 'aparte' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /aparte/ })).toBeInTheDocument(); // cena sem prévia continua na lista, marcada
   expect(screen.queryByRole('img')).not.toBeInTheDocument(); // sem galeria de poses
   expect(screen.getByText(/legenda o tempo todo/i)).toBeInTheDocument();
   vi.unstubAllGlobals();

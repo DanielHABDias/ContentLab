@@ -49,11 +49,11 @@
     "tapa-eco",
     "whoosh-rapido",
     "whoosh-lento",
-    "boom-legado",
-    "ding-legado",
-    "riser-legado",
-    "whoosh-longo-legado",
-    "whoosh-curto-legado"
+    "boom-sintetico",
+    "ding-sintetico",
+    "riser-sintetico",
+    "whoosh-longo-sintetico",
+    "whoosh-curto-sintetico"
   ],
   "fundos": [
     "estrelas",

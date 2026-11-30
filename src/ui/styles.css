@@ -692,3 +692,25 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
   .scene-player video{max-height:70vh}
 }
 @media (prefers-reduced-motion:reduce){.scene-node .spin{animation:none}}
+
+/* Cenas do kit: lista à esquerda, prévia e descrição só da cena escolhida à direita. */
+.scene-docs{display:grid;grid-template-columns:minmax(240px,290px) minmax(0,1fr);gap:18px;margin-top:14px;align-items:start}
+.scene-picker{display:grid;gap:8px;position:sticky;top:12px}
+.scene-search{width:100%;min-height:40px;padding:8px 12px;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:10px}
+.scene-picker-list{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:560px;overflow:auto;padding-right:4px}
+.scene-pick{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:9px 12px;text-align:left;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:10px;cursor:pointer;font:inherit}
+.scene-pick:hover{background:var(--panel-2)}
+.scene-pick:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.scene-pick.active{background:color-mix(in srgb,var(--lime) 12%,var(--panel-2));border-color:var(--lime);color:var(--lime);font-weight:700}
+.scene-pick small{color:var(--muted);font-weight:400;white-space:nowrap}
+.scene-stage{display:grid;gap:12px;min-width:0}
+.scene-stage-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.scene-stage-head h3{margin:0;color:var(--lime);font-size:20px}
+.segmented{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.segmented button{padding:7px 14px;color:var(--muted);background:transparent;border:0;border-right:1px solid var(--line);cursor:pointer;font:inherit}
+.segmented button:last-child{border-right:0}
+.segmented button[aria-pressed="true"]{color:#0b0b10;background:var(--lime);font-weight:700}
+.segmented button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.scene-stage .docs-player{margin-top:0}
+.scene-desc{margin:0;padding:12px 14px;color:var(--ink);background:var(--panel-2);border-left:3px solid var(--lime);border-radius:0 10px 10px 0;line-height:1.55}
+@media (max-width:760px){.scene-docs{grid-template-columns:1fr}.scene-picker{position:static}.scene-picker-list{max-height:200px}}

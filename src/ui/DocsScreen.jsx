@@ -21,7 +21,7 @@ function useKitFont() {
 export function DocsScreen({ onBack }) {
   const [docs, setDocs] = useState(null); const [error, setError] = useState(''); const [playing, setPlaying] = useState(null); const audio = useRef(null);
   const [animatedBackground, setAnimatedBackground] = useState(null);
-  const [scene, setScene] = useState(null); const [vertical, setVertical] = useState(false); const [tint, setTint] = useState('amarelo');
+  const [scene, setScene] = useState(null); const [query, setQuery] = useState(''); const [vertical, setVertical] = useState(false); const [tint, setTint] = useState('amarelo');
   useKitFont();
   useEffect(() => { localApi.brandDocs().then(value => { setDocs(value); setScene(value.scenes.find(item => item.example)?.id || null); }).catch(issue => setError(issue.message)); return () => audio.current?.pause(); }, []);
   const play = name => {
@@ -34,7 +34,8 @@ export function DocsScreen({ onBack }) {
   };
   const header = <header className="project-header"><div><span className="eyebrow">Kit de motion</span><h1>Documentação</h1>{docs && <p className="hint">O que todo projeto traz no modo composição: cenas, fundos, sons e regras.</p>}</div>{docs && <button className="button quiet" onClick={onBack}>Voltar</button>}</header>;
   if (!docs) return <main id="main" className="workspace docs">{header}{error ? <div className="notice error" role="alert"><X size={16}/>{error}</div> : <p className="empty-state" role="status">Carregando documentação…</p>}</main>;
-  const previews = docs.scenes.filter(item => item.example); const current = previews.find(item => item.id === scene);
+  const selected = docs.scenes.find(item => item.id === scene) || docs.scenes[0];
+  const needle = query.trim().toLowerCase(); const shown = needle ? docs.scenes.filter(item => item.id.toLowerCase().includes(needle)) : docs.scenes;
   const loading = <p className="empty-state" role="status">Carregando prévia…</p>;
   return <main id="main" className="workspace docs">
     {header}
@@ -42,13 +43,20 @@ export function DocsScreen({ onBack }) {
     <div aria-live="polite">{error && <div className="notice error" role="alert"><X size={16}/>{error}</div>}</div>
 
     <section className="workflow-card" aria-labelledby="docs-scenes"><div className="section-title"><h2 id="docs-scenes">Cenas do kit</h2><span>{docs.scenes.length} cenas</span></div>
-      <p className="hint">Escolha uma cena para ver o exemplo tocando. No vídeo, as cenas usam as mídias e o personagem do projeto.</p>
-      <div className="docs-player-controls">
-        <div className="tone-list" role="group" aria-label="Cena de exemplo">{previews.map(item => <button key={item.id} type="button" className={`mini-button ${item.id === scene ? 'active' : ''}`} aria-pressed={item.id === scene} onClick={() => setScene(item.id)} translate="no">{item.id}</button>)}</div>
-        <label className="check"><input type="checkbox" checked={vertical} onChange={event => setVertical(event.target.checked)}/> Short (9:16)</label>
+      <p className="hint">Escolha uma cena na lista para ver o exemplo tocando e o que ela faz. No vídeo, as cenas usam as mídias e o personagem do projeto.</p>
+      <div className="scene-docs">
+        <div className="scene-picker">
+          <input type="search" className="scene-search" aria-label="Buscar cena" placeholder="Buscar cena" value={query} onChange={event => setQuery(event.target.value)}/>
+          <ul className="scene-picker-list" aria-label="Cenas do kit">{shown.map(item => <li key={item.id}><button type="button" className={`scene-pick ${item.id === scene ? 'active' : ''}`} aria-current={item.id === scene ? 'true' : undefined} onClick={() => setScene(item.id)}><span translate="no">{item.id}</span>{!item.example && <small>sem prévia</small>}</button></li>)}
+            {!shown.length && <li className="hint">Nenhuma cena com esse nome.</li>}</ul>
+        </div>
+        {selected && <div className="scene-stage">
+          <div className="scene-stage-head"><h3 translate="no">{selected.id}</h3>
+            <div className="segmented" role="group" aria-label="Formato da prévia"><button type="button" aria-pressed={!vertical} onClick={() => setVertical(false)}>16:9</button><button type="button" aria-pressed={vertical} onClick={() => setVertical(true)}>9:16 Short</button></div></div>
+          {selected.example ? <div className="docs-player" aria-label={`Prévia da cena ${selected.id}`}><VisiblePreview vertical={vertical}><Suspense fallback={loading}><ScenePlayer key={`${selected.id}-${vertical}`} scene={selected.id} props={selected.example} vertical={vertical}/></Suspense></VisiblePreview></div> : <p className="empty-state">Esta cena não tem prévia ao vivo.</p>}
+          <p className="scene-desc">{selected.use}</p>
+        </div>}
       </div>
-      {current && <div className="docs-player" aria-label={`Prévia da cena ${current.id}`}><VisiblePreview vertical={vertical}><Suspense fallback={loading}><ScenePlayer key={`${current.id}-${vertical}`} scene={current.id} props={current.example} vertical={vertical}/></Suspense></VisiblePreview></div>}
-      <dl className="docs-list">{docs.scenes.map(item => <div key={item.id}><dt translate="no">{item.id}</dt><dd>{item.use}</dd></div>)}</dl>
       <h3>Humores</h3><p className="hint">Escolhem a pose do personagem do projeto pelo tom da fala.</p><p className="tone-list">{docs.moods.map(mood => <span key={mood} className="tone" translate="no">{mood}</span>)}</p>
       {docs.character && <><h3>Pacote de personagem</h3><p className="hint">{docs.character.pacote}</p></>}
     </section>
