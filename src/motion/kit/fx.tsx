@@ -69,27 +69,33 @@ export const Stars: React.FC<{ speed?: number }> = ({ speed = 1 }) => {
 };
 
 /**
- * Espiral pixelada e leve: faixas em espiral de duas cores em torno do centro, desenhadas em blocos grandes (pixel art)
- * num canvas de baixa resolução, com contraste suave para não competir com o texto. Gira e pulsa devagar.
+ * Raios ondulados (referência do criador): 16 raios que afinam até o centro, com bordas fluidas que ondulam enquanto o conjunto gira,
+ * e o centro mais claro (vinheta invertida). Desenhado num canvas com pixel pequeno, só para dar um leve ar de pixel art.
  */
-export const Espiral: React.FC<{ color?: string; bg?: string; arms?: number; twist?: number; speed?: number; pixel?: number }> = ({ color = C.ink, bg = C.yellow, arms = 8, twist = 0.0042, speed = 1.1, pixel = 16 }) => {
+export const Espiral: React.FC<{ color?: string; bg?: string; arms?: number; wave?: number; speed?: number; pixel?: number }> = ({ color = C.ink, bg = C.yellow, arms = 16, wave = 0.2, speed = 0.9, pixel = 4 }) => {
   const frame = useCurrentFrame(); const { width, height } = useVideoConfig();
   const ref = React.useRef<HTMLCanvasElement>(null);
   const cols = Math.ceil(width / pixel); const rows = Math.ceil(height / pixel);
   React.useLayoutEffect(() => {
     const ctx = ref.current?.getContext('2d'); if (!ctx) return;
-    ctx.clearRect(0, 0, cols, rows);
-    const rot = (frame * speed * Math.PI) / 180; const pulse = 1 + 0.03 * Math.sin(frame / 12);
-    ctx.fillStyle = color; ctx.globalAlpha = 0.28;
+    const rgb = ctx.createImageData(cols, rows); const data = rgb.data;
+    const hex = (value: string) => { const h = /^#[0-9a-f]{6}$/i.test(value) ? value.slice(1) : '0B0B10'; return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; };
+    const dark = hex(color); const rot = (frame * speed * Math.PI) / 180; const t = frame / 14; const reach = Math.hypot(width, height) / 2;
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-      const dx = (x + 0.5 - cols / 2) * pixel; const dy = (y + 0.5 - rows / 2) * pixel;
-      const r = Math.hypot(dx, dy) / pulse; if (r < pixel * 3) continue;
-      const phase = (((Math.atan2(dy, dx) - r * twist - rot) / ((Math.PI * 2) / arms)) % 1 + 1) % 1;
-      if (phase < 0.5) ctx.fillRect(x, y, 1, 1);
+      const dx = (x + 0.5 - cols / 2) * pixel; const dy = (y + 0.5 - rows / 2) * pixel; const r = Math.hypot(dx, dy); const k = r / reach;
+      // A fronteira de cada raio oscila com o raio e o tempo: o raio se curva como um fluido.
+      const bend = wave * Math.sin(k * 7 - t) * Math.min(1, k * 1.6) + 0.08 * Math.sin(k * 3.2 + t * 0.6);
+      const phase = (((Math.atan2(dy, dx) - rot + bend) / ((Math.PI * 2) / arms)) % 1 + 1) % 1;
+      const edge = Math.min(Math.abs(phase - 0.5), phase < 0.5 ? phase : 1 - phase);
+      const stripe = phase < 0.5 ? Math.min(1, edge * 14 * (0.3 + k)) : 0;
+      const light = Math.max(0, 1 - k * 1.5) * 0.55; // centro mais claro
+      const amount = stripe * 0.62 * (1 - light);
+      const i = (y * cols + x) * 4; data[i] = dark[0]; data[i + 1] = dark[1]; data[i + 2] = dark[2]; data[i + 3] = Math.round(255 * amount);
     }
-  }, [frame, cols, rows, color, arms, twist, speed, pixel, width, height]);
+    ctx.putImageData(rgb, 0, 0);
+  }, [frame, cols, rows, color, arms, wave, speed, width, height, pixel]);
   return (
-    <AbsoluteFill style={{ background: bg, overflow: 'hidden' }}>
+    <AbsoluteFill style={{ background: `radial-gradient(circle at center, rgba(255,255,255,.55), rgba(255,255,255,0) 55%), ${bg}`, overflow: 'hidden' }}>
       <canvas ref={ref} width={cols} height={rows} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', imageRendering: 'pixelated' }} />
     </AbsoluteFill>
   );
