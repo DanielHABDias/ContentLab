@@ -155,11 +155,12 @@ test('backup e restauração do registro', async () => {
   await service.createProject({ title: 'Guardado', type: 'long', aspectRatio: '16:9' });
   const backup = await service.backupRegistry();
   await service.forgetProject({ path: (await service.listProjects())[0].path });
-  expect(await service.listProjects()).toEqual([]);
+  // listProjects também descobre pastas em data/projects; o registro de Recentes é que fica vazio.
+  expect(await service.registry.list({ withSize: false })).toEqual([]);
   const [{ name }] = (await service.listRegistryBackups()).backups;
   expect(backup.path).toContain(name);
   await service.restoreRegistry({ name });
-  expect((await service.listProjects()).map(card => card.id)).toEqual(['guardado']);
+  expect((await service.registry.list({ withSize: false })).map(card => card.id)).toEqual(['guardado']);
   await expect(service.restoreRegistry({ name: '../../etc/passwd' })).rejects.toThrow(/inválido/);
 });
 
