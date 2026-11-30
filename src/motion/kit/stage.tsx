@@ -1,7 +1,7 @@
 import quadrinhos from '../../../assets/kit/backgrounds/quadrinhos.png';
 import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
-import { C, Halftone, SpeedBurst, Stars, ease } from './fx';
+import { C, Halftone, Espiral, Stars, ease } from './fx';
 import { PapelDobrasHQ, PapelDobrasReal, PapelDobrasSutil, PapelFacetado } from './papel';
 
 export const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
@@ -11,7 +11,7 @@ export const isPortrait = (asset?: Asset | null) => Boolean(asset && asset.kind 
 export const Assets = createContext<Record<string, Asset>>({});
 export const useAsset = (ref?: string): Asset | null => { const assets = useContext(Assets); if (!ref) return null; const id = ref.startsWith('media:') ? ref.slice(6) : ref; return assets[id] || null; };
 export type Base = { len: number };
-export type Bg = 'estrelas' | 'explosao' | 'meio-tom' | 'branco' | 'papel' | 'papel-dobras' | 'papel-hq' | 'papel-sutil' | 'halftone' | 'escuro' | 'quadrinhos';
+export type Bg = 'estrelas' | 'espiral' | 'meio-tom' | 'branco' | 'papel' | 'papel-dobras' | 'papel-hq' | 'papel-sutil' | 'halftone' | 'escuro' | 'quadrinhos';
 const COLORS: Record<string, string> = { branco: C.white, amarelo: C.yellow, vermelho: C.red, azul: C.blue, tinta: C.ink };
 export const color = (name?: string, fallback = C.white) => (name && (COLORS[name] || (/^#[0-9a-f]{6}$/i.test(name) ? name : null))) || fallback;
 
@@ -29,7 +29,7 @@ export const fit = (text: string, width: number, max: number, lines = 3) => {
 /** Fundo por nome. */
 export const Background: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'estrelas', tint }) => {
   if (kind === 'quadrinhos') return <AbsoluteFill><Img src={quadrinhos} style={{width:'100%',height:'100%',objectFit:'cover'}}/></AbsoluteFill>;
-  if (kind === 'explosao') return <SpeedBurst bg={color(tint, C.yellow)} />;
+  if (kind === 'espiral') return <Espiral bg={color(tint, C.yellow)} />;
   if (kind === 'meio-tom') return <Halftone bg={color(tint, C.blue)} dot="rgba(255,255,255,.12)" />;
   // Paper drawn in code, four modes (see papel.tsx); `papel` is the faceted one.
   if (kind === 'papel') return <PapelFacetado />;
@@ -46,7 +46,8 @@ export const Background: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'est
 export const Camera: React.FC<{ children: React.ReactNode; push?: number; from?: number; fixed?: boolean }> = ({ children, push = 0.00035, from = 1.18, fixed = false }) => {
   const f = useCurrentFrame();
   if (fixed) return <AbsoluteFill>{children}</AbsoluteFill>;
-  const s = interpolate(f, [0, 7], [from, 1], { ...clamp, easing: ease });
+  // Entrada com estouro: passa um pouco do enquadramento final (0,97) e assenta em 1.
+  const s = interpolate(f, [0, 5, 10], [from, 0.97, 1], { ...clamp, easing: ease });
   const b = interpolate(f, [0, 5], [10, 0], clamp);
   return <AbsoluteFill style={{ transform: `scale(${s * (1 + Math.min(f, 300) * push)}) rotate(${Math.sin(f / 40) * 0.4}deg)`, filter: b > 0.2 ? `blur(${b}px)` : undefined }}>{children}</AbsoluteFill>;
 };

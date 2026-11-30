@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, random, useCurrentFrame, useVideoConfig, Easing } from 'remotion';
-import { ANTON, C, Halftone, Panel, Punch, ROUND, SpeedBurst, Stars, TelaTV, anticipate, ease, pop, shake, slide, tvFilter } from './fx';
+import { ANTON, C, Halftone, Panel, Punch, ROUND, Espiral, Stars, TelaTV, anticipate, ease, pop, shake, slide, tvFilter } from './fx';
 import { Figura, Mood, PersonagemPose, figW, useHasPersonagem } from './Personagem';
 import { IconArt } from './icons';
 
@@ -16,6 +16,8 @@ export type { Asset } from './stage';
 import { NARRATIVE_SCENES } from './narrative';
 import { SCENES_PROFUNDIDADE } from './profundidade3d';
 import { SCENES_MOTION_DESIGN } from './motion-design';
+import { SCENES_PERSONAGENS_PNG } from './personagens-png';
+import { SCENES_TRANSICOES } from './transicoes';
 
 /** Palavras gigantes em cortes secos, distribuídas pela duração do beat. */
 export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string }> = ({ len, palavras, cores = [], fundo = 'estrelas', tom }) => {
@@ -53,7 +55,7 @@ export const Frase: React.FC<Base & { linhas: string[]; riscar?: string; destaqu
 };
 
 /** Personagem do projeto em destaque, de corpo inteiro, reagindo, com texto de impacto ao lado (no vertical, texto em cima). */
-export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; subtexto?: string; fundo?: Bg; tom?: string; lado?: 'direita' | 'esquerda'; poses?: Array<{ pose?: string; humor?: Mood }> }> = ({ len, humor = 'feliz', texto, subtexto, fundo = 'explosao', tom, lado = 'direita', poses }) => {
+export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; subtexto?: string; fundo?: Bg; tom?: string; lado?: 'direita' | 'esquerda'; poses?: Array<{ pose?: string; humor?: Mood }> }> = ({ len, humor = 'feliz', texto, subtexto, fundo = 'espiral', tom, lado = 'direita', poses }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const right = lado === 'direita';
   const nh = V ? 900 : 880;
@@ -70,7 +72,7 @@ export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; sub
         : <Figura humor={humor} height={nh} x={nx} y={ny} flip={V ? !right : false} tilt={Math.sin(f / 6) * 3} squash={interpolate(f, [0, 4, 9], [0.22, -0.07, 0], clamp)} />}
       {texto && <div style={{ position: 'absolute', ...textBox, transform: `scale(${pop(f, 6)}) rotate(${right ? -4 : 4}deg)` }}>
         <div style={{ display: 'inline-block', background: C.ink, padding: '10px 40px', boxShadow: `14px 14px 0 ${C.red}` }}><Punch size={fit(texto, V ? W - 200 : 900, V ? 150 : 190, V ? 3 : 2)} color={C.yellow} split={4}>{texto}</Punch></div>
-        {subtexto && f >= Math.min(20, len / 3) && <div style={{ marginTop: 30, transform: `scale(${pop(f, Math.min(20, len / 3))})` }}><Punch size={V ? 100 : 120} color={fundo === 'explosao' ? C.ink : C.white} split={4}>{subtexto}</Punch></div>}
+        {subtexto && f >= Math.min(20, len / 3) && <div style={{ marginTop: 30, transform: `scale(${pop(f, Math.min(20, len / 3))})` }}><Punch size={V ? 100 : 120} color={fundo === 'espiral' ? C.ink : C.white} split={4}>{subtexto}</Punch></div>}
       </div>}
     </Camera>
   );
@@ -169,7 +171,7 @@ export const Pagina: React.FC<Base & { paineis: Array<{ midia?: string; humor?: 
       <Halftone />
       {paineis.slice(0, 3).map((p, i) => { const r = rect(i); const nh = Math.min(r.h * 0.85, 460); return f >= i * gap && (
         <Panel key={i} x={r.x} y={r.y} w={r.w} h={r.h} rotate={[-2, 1.5, -1][i]} bg={color(p.tom, ['#d9cfbd', C.yellow, '#e8e2d6'][i])} style={{ opacity: interpolate(f, [i * gap, i * gap + 3], [0, 1], clamp), transform: `translate${V ? 'X' : 'Y'}(${(1 - slide(f, i * gap, 9)) * (V ? (i % 2 ? 300 : -300) : 80)}px) rotate(${[-2, 1.5, -1][i]}deg)` }}>
-          {p.midia ? <Media asset={assets[p.midia.replace(/^media:/, '')] || null} len={len} fit={assets[p.midia.replace(/^media:/, '')]?.kind === 'video' ? 'cover' : 'contain'} /> : <><SpeedBurst bg={color(p.tom, ['#d9cfbd', C.yellow, '#e8e2d6'][i])} color="rgba(11,11,16,.2)" rays={24} /><Figura humor={p.humor || 'bravo'} height={nh} x={(r.w - figW(nh)) / 2} y={r.h - nh * 0.95} squash={interpolate(f - i * gap, [0, 4, 10], [0.3, -0.1, 0], clamp)} /></>}
+          {p.midia ? <Media asset={assets[p.midia.replace(/^media:/, '')] || null} len={len} fit={assets[p.midia.replace(/^media:/, '')]?.kind === 'video' ? 'cover' : 'contain'} /> : <><Espiral bg={color(p.tom, ['#d9cfbd', C.yellow, '#e8e2d6'][i])} color="rgba(11,11,16,.2)" arms={10} /><Figura humor={p.humor || 'bravo'} height={nh} x={(r.w - figW(nh)) / 2} y={r.h - nh * 0.95} squash={interpolate(f - i * gap, [0, 4, 10], [0.3, -0.1, 0], clamp)} /></>}
           {p.onomatopeia && <div style={{ position: 'absolute', right: 20, top: 30, transform: `rotate(12deg) scale(${pop(f, i * gap + 6)})` }}><Punch size={V ? 96 : 110} color={C.red} split={3}>{p.onomatopeia}</Punch></div>}
           {p.rotulo && <div style={{ position: 'absolute', left: 0, bottom: 0, background: '#fff', borderRight: `6px solid ${C.ink}`, borderTop: `6px solid ${C.ink}`, padding: '8px 18px', fontFamily: ANTON, fontSize: V ? 46 : 40, color: C.ink, maxWidth: r.w - 40 }}>{p.rotulo}</div>}
         </Panel>
@@ -314,7 +316,7 @@ export const Comparacao: React.FC<Base & { esquerda: { titulo: string; midia?: s
     const inner = V ? '50px 60px 130px 60px' : '120px 90px 200px 90px';
     const nh = V ? H * 0.22 : 560;
     return f >= at && <div key={i} style={{ position: 'absolute', background: tone, ...box }}>
-      <div style={{ position: 'absolute', inset: inner, border: `8px solid ${C.ink}`, background: C.ink, overflow: 'hidden', transform: `rotate(${i ? 1.5 : -1.5}deg)` }}>{s.midia ? <Media asset={assets[s.midia.replace(/^media:/, '')] || null} len={len} fit={assets[s.midia.replace(/^media:/, '')]?.kind === 'video' ? 'cover' : 'contain'} motion={i ? 'sair' : 'entrar'} inicio={s.inicio} /> : <><SpeedBurst bg={tone} color="rgba(11,11,16,.25)" rays={20} /><Figura humor={s.humor || 'bravo'} height={nh} x={V ? (W - 120 - figW(nh)) / 2 : 230} y={V ? 10 : 60} /></>}</div>
+      <div style={{ position: 'absolute', inset: inner, border: `8px solid ${C.ink}`, background: C.ink, overflow: 'hidden', transform: `rotate(${i ? 1.5 : -1.5}deg)` }}>{s.midia ? <Media asset={assets[s.midia.replace(/^media:/, '')] || null} len={len} fit={assets[s.midia.replace(/^media:/, '')]?.kind === 'video' ? 'cover' : 'contain'} motion={i ? 'sair' : 'entrar'} inicio={s.inicio} /> : <><Espiral bg={tone} color="rgba(11,11,16,.25)" arms={10} /><Figura humor={s.humor || 'bravo'} height={nh} x={V ? (W - 120 - figW(nh)) / 2 : 230} y={V ? 10 : 60} /></>}</div>
       <div style={{ position: 'absolute', bottom: V ? 26 : 70, width: '100%', textAlign: 'center' }}><Punch size={V ? 80 : 90}>{s.titulo}</Punch></div>
     </div>;
   };
@@ -359,7 +361,7 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
     const thumbAt = 3; const videoAt = 12; const bubbleAt = Math.min(24, len * 0.3);
     return (
       <AbsoluteFill style={{ transform: shake(f, [thumbAt], 14) }}>
-        <SpeedBurst bg={color(tom, C.red)} color="rgba(11,11,16,.35)" />
+        <Espiral bg={color(tom, C.red)} color="rgba(11,11,16,.35)" />
         {titleRow(V ? { left: 0, right: 0, top: H * 0.06, justifyContent: 'center' } : { left: 90, top: 120 }, V ? 130 : 150)}
         <Panel x={T.x} y={T.y} w={tw} h={th} rotate={-1.5 + Math.sin(f / 30) * 0.5} bg={C.ink} style={{ transform: `rotate(${-1.5 + Math.sin(f / 30) * 0.5}deg) scale(${pop(f, thumbAt, 10) * (1 + Math.min(f, 300) * 0.0003)})` }}>
           <Img src={thumb.src} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -379,7 +381,7 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
   const button = botao ?? 'RESPONDE NOS COMENTÁRIOS ↓';
   return (
     <AbsoluteFill style={{ transform: shake(f, [0], 20) }}>
-      <SpeedBurst bg={color(tom, C.red)} color="rgba(11,11,16,.35)" />
+      <Espiral bg={color(tom, C.red)} color="rgba(11,11,16,.35)" />
       <Figura humor={humor} height={nh} x={L.fig.x} y={interpolate(f, [0, 10], [H + 50, L.fig.y], { ...clamp, easing: ease })} tilt={Math.sin(f / 10) * 3} />
       {titleRow(L.title, 190)}
       {f >= Math.min(40, len * 0.25) && <div style={{ position: 'absolute', ...L.bubble, transform: `scale(${pop(f, Math.min(40, len * 0.25)) * (1 + Math.sin(f / 8) * 0.015)}) rotate(${-1 + Math.sin(f / 13)}deg)`, transformOrigin: V ? 'center bottom' : 'left' }}>
@@ -392,4 +394,4 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
 };
 
 /** Catálogo das cenas (nome usado no roteiro em beats → componente). */
-export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
+export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, ...SCENES_PERSONAGENS_PNG, ...SCENES_TRANSICOES, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };

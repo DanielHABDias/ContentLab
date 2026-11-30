@@ -68,17 +68,24 @@ export const Stars: React.FC<{ speed?: number }> = ({ speed = 1 }) => {
   );
 };
 
-/** Explosão de linhas de velocidade (mangá) girando devagar atrás do assunto. */
-export const SpeedBurst: React.FC<{ color?: string; bg?: string; rays?: number }> = ({ color = C.ink, bg = C.yellow, rays = 36 }) => {
+/** Espiral hipnótica (HQ): faixas em espiral de duas cores girando em torno do centro, com leve pulsar. */
+export const Espiral: React.FC<{ color?: string; bg?: string; arms?: number; twist?: number; speed?: number }> = ({ color = C.ink, bg = C.yellow, arms = 12, twist = 0.0032, speed = 1.6 }) => {
   const frame = useCurrentFrame(); const { width, height } = useVideoConfig();
   // A square as wide as the frame's diagonal: rotating it never exposes a corner, in 16:9 or 9:16.
   const side = Math.ceil(Math.hypot(width, height)) + 4;
+  const R = 1500; const steps = 48; const band = Math.PI / arms;
+  const pulse = 1 + 0.035 * Math.sin(frame / 9);
+  // Each stripe is bounded by two Archimedean curves (angle grows linearly with radius).
+  const curve = (start: number, reverse = false) => {
+    const pts = Array.from({ length: steps + 1 }, (_, j) => { const r = (j / steps) * R; const a = start + r * twist; return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`; });
+    return reverse ? pts.reverse() : pts;
+  };
   return (
     <AbsoluteFill style={{ background: bg, overflow: 'hidden' }}>
-      <svg viewBox="-1000 -1000 2000 2000" width={side} height={side} style={{ position: 'absolute', left: '50%', top: '50%', transform: `translate(-50%, -50%) rotate(${frame * 0.4}deg)` }}>
-        {Array.from({ length: rays }, (_, i) => { const a = (i / rays) * Math.PI * 2; const w = 0.025 + random(`r${i}`) * 0.05; return <polygon key={i} fill={color} points={`0,0 ${Math.cos(a - w) * 1500},${Math.sin(a - w) * 1500} ${Math.cos(a + w) * 1500},${Math.sin(a + w) * 1500}`} />; })}
+      <svg viewBox="-1000 -1000 2000 2000" width={side} height={side} style={{ position: 'absolute', left: '50%', top: '50%', transform: `translate(-50%, -50%) rotate(${frame * speed}deg) scale(${pulse})` }}>
+        {Array.from({ length: arms }, (_, i) => { const a = (i / arms) * Math.PI * 2; return <polygon key={i} fill={color} points={[...curve(a), ...curve(a + band, true)].join(' ')} />; })}
       </svg>
-      <AbsoluteFill style={{ background: `radial-gradient(circle at center, ${bg} 0%, ${bg} 22%, transparent 45%)` }} />
+      <AbsoluteFill style={{ background: `radial-gradient(circle at center, ${bg} 0%, ${bg} ${8 * pulse}%, transparent ${20 * pulse}%)` }} />
     </AbsoluteFill>
   );
 };

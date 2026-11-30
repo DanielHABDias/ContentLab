@@ -1,6 +1,6 @@
 import React from 'react';
 import { AbsoluteFill, Img, interpolate, random, useCurrentFrame } from 'remotion';
-import { ANTON, C, Punch, ease, pop, shake } from './fx';
+import { ANTON, C, Punch, anticipate, ease, pop, shake } from './fx';
 import { Background, Base, Bg, Media, clamp, color, fit, useAsset, useStage } from './stage';
 
 /** Cenas de motion design de composição própria: o fundo, a câmera e a tipografia contam a ideia, sem painel de HQ. */
@@ -44,25 +44,27 @@ export const TituloMutante: React.FC<Base & { palavras: string[]; fundo?: Bg; to
 export const PaginaDeitada: React.FC<Base & { midia: string; rotulo?: string; palavra?: string; inicio?: number; fundo?: Bg; tom?: string }> = ({ len, midia, rotulo, palavra, inicio, fundo = 'escuro', tom }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const asset = useAsset(midia);
-  const fly = Math.max(24, len - (palavra ? 26 : 6));
-  const glide = interpolate(f, [0, fly], [0, 1], { ...clamp, easing: (t: number) => 0.25 * t + 0.75 * ease(t) });
-  const pw = V ? W * 0.9 : W * 0.56; const ph = asset?.w && asset?.h ? pw * (asset.h / asset.w) : pw * 1.4;
-  const tilt = interpolate(glide, [0, 1], [78, 62]);
-  const lift = interpolate(f, [fly - 6, len], [0, 1], { ...clamp, easing: ease });
-  const word = palavra ? pop(f, fly, 9) : 0;
+  const fly = Math.max(24, len - (palavra ? 28 : 6));
+  // A câmera só acompanha a página de cima para baixo, com uma inclinação leve (2.5D, sem voo 3D).
+  const pan = interpolate(f, [4, fly], [0, 1], { ...clamp, easing: (t: number) => 0.3 * t + 0.7 * ease(t) });
+  const pw = V ? W * 0.86 : W * 0.6; const ph = asset?.w && asset?.h ? pw * (asset.h / asset.w) : pw * 1.5;
+  const travel = Math.max(0, ph - H * 0.72);
+  const enter = anticipate(f, 0, 14);
+  const dim = interpolate(f, [fly - 4, fly + 8], [0, 1], { ...clamp, easing: ease });
+  const word = palavra ? pop(f, fly, 10) : 0;
   return (
     <AbsoluteFill>
       <Background kind={fundo} tint={tom} />
-      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 38%, rgba(255,255,255,.14), transparent 55%), linear-gradient(to bottom, rgba(0,0,0,.65), transparent 40%)' }} />
-      <AbsoluteFill style={{ perspective: 900, perspectiveOrigin: '50% 30%' }}>
-        <div style={{ position: 'absolute', left: W / 2 - pw / 2, top: H * 0.42, width: pw, height: ph, transformOrigin: '50% 0%', transformStyle: 'preserve-3d', transform: `translateY(${interpolate(glide, [0, 1], [H * 0.25, -ph * 0.55])}px) translateZ(${interpolate(glide, [0, 1], [-250, 60]) - lift * 1600}px) rotateX(${tilt}deg) rotateZ(${interpolate(glide, [0, 1], [-4, 3])}deg)` }}>
-          <div style={{ position: 'absolute', inset: 0, border: `${pw / 110}px solid ${C.ink}`, background: '#fff', opacity: 1 - lift * 0.7, boxShadow: `0 ${pw / 14}px ${pw / 7}px rgba(0,0,0,.75), 0 0 0 ${pw / 90}px rgba(255,255,255,.15)`, overflow: 'hidden' }}>
+      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 30%, rgba(255,255,255,.12), transparent 60%), linear-gradient(to bottom, rgba(0,0,0,.5), transparent 35%)' }} />
+      <AbsoluteFill style={{ perspective: 1800, perspectiveOrigin: '50% 20%', filter: `blur(${dim * 6}px) brightness(${1 - dim * 0.5})` }}>
+        <div style={{ position: 'absolute', left: W / 2 - pw / 2, top: H * 0.14, width: pw, height: ph, transformOrigin: '50% 0%', transform: `translateY(${(1 - enter) * 300 - pan * travel}px) rotateX(${14 - pan * 6}deg) rotateZ(${-1.6 + pan * 2.2}deg)` }}>
+          <div style={{ position: 'absolute', inset: 0, border: `${pw / 130}px solid ${C.ink}`, background: '#fff', boxShadow: `0 ${pw / 20}px ${pw / 9}px rgba(0,0,0,.7)`, overflow: 'hidden' }}>
             {asset ? <Media asset={asset} len={len} motion="fixo" inicio={inicio} /> : <div style={{ padding: pw * 0.06, fontFamily: ANTON, fontSize: pw / 14, color: C.ink, textTransform: 'uppercase' }}>{rotulo || 'PÁGINA'}</div>}
-            <AbsoluteFill style={{ background: 'linear-gradient(115deg, rgba(255,255,255,.28), transparent 35%, rgba(0,0,0,.25))' }} />
+            <AbsoluteFill style={{ background: 'linear-gradient(115deg, rgba(255,255,255,.22), transparent 35%, rgba(0,0,0,.18))' }} />
           </div>
         </div>
       </AbsoluteFill>
-      {rotulo && <div style={{ position: 'absolute', left: 0, top: V ? H * 0.08 : 60, background: C.yellow, borderRight: `7px solid ${C.ink}`, borderBottom: `7px solid ${C.ink}`, padding: '8px 24px', fontFamily: ANTON, fontSize: V ? 56 : 52, color: C.ink, transform: `translateX(${(1 - Math.min(1, f / 8)) * -420}px)` }}>{rotulo}</div>}
+      {rotulo && <div style={{ position: 'absolute', left: 0, top: V ? H * 0.06 : 50, background: C.yellow, borderRight: `7px solid ${C.ink}`, borderBottom: `7px solid ${C.ink}`, padding: '8px 24px', fontFamily: ANTON, fontSize: V ? 56 : 52, color: C.ink, transform: `translateX(${(1 - anticipate(f, 3, 12)) * -420}px)` }}>{rotulo}</div>}
       {palavra && f >= fly && <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', display: 'flex', transform: `scale(${word})` }}><Punch size={fit(palavra, W - 140, V ? 280 : 340, 2)} color={C.yellow} split={6}>{palavra}</Punch></AbsoluteFill>}
     </AbsoluteFill>
   );
@@ -100,23 +102,32 @@ export const PalavraProfunda: React.FC<Base & { palavra: string; midia?: string;
  * Grade crescente: um item aparece sozinho, troca de símbolo, e a grade se multiplica até virar padrão de fundo.
  * Passa de um detalhe para um sistema (referência dos Reels de identidade visual).
  */
-export const GradeCrescente: React.FC<Base & { icone?: string; trocas?: string[]; palavra?: string; fundo?: Bg; tom?: string }> = ({ len, trocas = ['★', '⚡', '●', '▲'], palavra, fundo = 'halftone', tom }) => {
+export const GradeCrescente: React.FC<Base & { trocas?: string[]; palavra?: string; fundo?: Bg; tom?: string }> = ({ len, trocas = ['★', '⚡', '●', '▲'], palavra, fundo = 'meio-tom', tom }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
-  const swapEnd = len * 0.38; const growEnd = len * 0.78;
-  const symbol = trocas[Math.min(trocas.length - 1, Math.floor((f / swapEnd) * trocas.length))] || '★';
-  const t = interpolate(f, [swapEnd, growEnd], [0, 1], { ...clamp, easing: ease });
-  const cols = Math.round(interpolate(t, [0, 1], [1, V ? 5 : 9])); const rows = Math.max(1, Math.round(cols * H / W));
-  const cell = Math.min(W / cols, H / rows) ;
-  const tints = [C.yellow, C.red, C.blue];
+  // O item único dura só ~0,4 s; a grade já começa a se multiplicar em ondas a partir do centro.
+  const growAt = Math.min(12, len * 0.12); const wordAt = len * 0.62;
+  const cols = V ? 5 : 8; const rows = Math.max(3, Math.round(cols * H / W));
+  const cell = Math.min(W / cols, H / rows);
+  const tints = [C.yellow, C.red, C.blue, '#fff'];
+  const mid = (cols - 1) / 2; const midR = (rows - 1) / 2;
+  const symbol = (i: number) => trocas[(i + Math.floor(f / 5)) % trocas.length] || '★';
   return (
     <AbsoluteFill>
       <Background kind={fundo} tint={tom} />
       <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', display: 'flex' }}>
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, ${cell}px)`, gridAutoRows: `${cell}px` }}>
-          {Array.from({ length: cols * rows }, (_, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: ANTON, fontSize: cell * 0.55, color: tints[(i + Math.floor(f / 6)) % 3], transform: `scale(${pop(f, swapEnd + (random(`g${i}`) * 0.3) * (growEnd - swapEnd), 8)}) rotate(${(random(`r${i}`) - 0.5) * 14}deg)`, opacity: cols === 1 ? 1 : 0.9, textShadow: `4px 4px 0 ${C.ink}` }}>{symbol}</div>)}
+          {Array.from({ length: cols * rows }, (_, i) => {
+            const c = i % cols; const r = Math.floor(i / cols); const dist = Math.hypot(c - mid, (r - midR) * (W / H));
+            const at = growAt + dist * 3.2;
+            const mine = i === Math.floor(rows / 2) * cols + Math.floor(cols / 2);
+            const s = mine ? Math.max(pop(f, 0, 9), 0) : pop(f, at, 10);
+            return <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', transform: `scale(${s})` }}>
+              <div style={{ width: cell * 0.78, height: cell * 0.78, borderRadius: '50%', background: tints[(c + r) % tints.length], border: `${cell / 18}px solid ${C.ink}`, boxShadow: `${cell / 18}px ${cell / 18}px 0 ${C.ink}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: ANTON, fontSize: cell * 0.42, color: C.ink }}>{symbol(i)}</div>
+            </div>;
+          })}
         </div>
       </AbsoluteFill>
-      {palavra && f >= growEnd && <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', display: 'flex', transform: `scale(${pop(f, growEnd, 8)})` }}><Punch size={fit(palavra, W - 140, V ? 240 : 300, 2)} color="#fff" split={6} style={{ padding: '6px 30px' }}>{palavra}</Punch></AbsoluteFill>}
+      {palavra && f >= wordAt && <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', display: 'flex', background: 'radial-gradient(ellipse at center, rgba(0,0,0,.55), transparent 70%)', transform: `scale(${pop(f, wordAt, 10)})` }}><Punch size={fit(palavra, W - 140, V ? 240 : 300, 2)} color="#fff" split={6}>{palavra}</Punch></AbsoluteFill>}
     </AbsoluteFill>
   );
 };

@@ -23,7 +23,7 @@ As cenas usam o mesmo palco, Anton, câmera, mídia, efeitos e composição do k
 
 ## Propriedades e limites
 
-`len` vem da duração do beat em frames. `titulo`, `fundo` (estrelas, escuro, meio-tom ou explosao) e `tom` são comuns. Cada item recebe `titulo`, `texto`, `midia`, `fonte` e `tom` opcionais, com `titulo` obrigatório. Props específicas e exemplos estão no catálogo; o exemplo de cada cena também aparece na Documentação. Respeitar os limites de itens informados: as cenas limitam a quantidade para manter legibilidade. Títulos até 40 caracteres; itens com 1–4 palavras e explicação curta. Para textos maiores, dividir o beat em vez de apertar a fonte.
+`len` vem da duração do beat em frames. `titulo`, `fundo` (estrelas, escuro, meio-tom ou espiral) e `tom` são comuns. Cada item recebe `titulo`, `texto`, `midia`, `fonte` e `tom` opcionais, com `titulo` obrigatório. Props específicas e exemplos estão no catálogo; o exemplo de cada cena também aparece na Documentação. Respeitar os limites de itens informados: as cenas limitam a quantidade para manter legibilidade. Títulos até 40 caracteres; itens com 1–4 palavras e explicação curta. Para textos maiores, dividir o beat em vez de apertar a fonte.
 
 `virada` é a fração do beat em `contradicao` (padrão 0,42), `bifurcacao` e `pecaAusente` (0,6). A abertura, progressão e conclusão são dirigidas por frame, sem relógio ou animação CSS. As áreas úteis se adaptam a 1920×1080 e 1080×1920; no Short o conteúdo fica entre 14% e 69% da altura. Imagens/vídeos vêm de `media:<id>`; a lupa exige imagem, as outras cenas aceitam mídia do projeto. Imagens de páginas de quadrinhos podem ser conteúdo de uma evidência. Os novos fundos não incluem papel.
 
@@ -85,7 +85,7 @@ Comparar com `comparacao` (Versus) e com as entradas dos componentes HQ: desloca
 - Dossiê conecta e carimba pistas; cronologia distribui caminhos a partir da bifurcação; camadas saem inteiras; contradição risca e substitui a afirmação; dominó transfere o impacto entre peças.
 - Constelação expande e pulsa conexões; profundidade alterna foco entre planos; lupa se desloca do ponto observado e amplia a mesma fonte; escolha aproxima a opção selecionada e recua a alternativa.
 - Limiar tem preparação e impacto no cruzamento; balança recebe cargas e oscila com amortecimento; eco alinha recorrências; peça ausente encaixa a nova prova; convergência conduz sinais paralelos até o encontro.
-- Verificar 16:9 e 9:16, abertura, etapas intermediárias, virada, leitura final e preparação do corte. Repetir com limites de itens e com `revelar: false`/escolha aberta. Não aplicar explosões ou tremor constante: impactos são locais e não escondem a mídia ou a fonte.
+- Verificar 16:9 e 9:16, abertura, etapas intermediárias, virada, leitura final e preparação do corte. Repetir com limites de itens e com `revelar: false`/escolha aberta. Não aplicar espirais ou tremor constante: impactos são locais e não escondem a mídia ou a fonte.
 
 ## Relações e passagem pela história
 

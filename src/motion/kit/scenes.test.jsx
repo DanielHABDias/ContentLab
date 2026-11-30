@@ -12,7 +12,7 @@ test('a formula without an optional stamp renders its terms and a legible inequa
 });
 
 test('kinetic type on a yellow background turns white instead of using a black box', () => {
-  render(<Titulo len={90} palavras={['CHANCE?']} fundo="explosao" tom="amarelo"/>);
+  render(<Titulo len={90} palavras={['CHANCE?']} fundo="espiral" tom="amarelo"/>);
   expect(screen.getByText('CHANCE?').style.background).toBe('');
   expect(screen.getByText('CHANCE?').style.color).toBe('rgb(255, 255, 255)');
 });

@@ -50,7 +50,7 @@ const SFX_USE = {
   error: 'Erro, “não é bem assim”.',
   clique: 'Caixinha de inscrição ou like sendo clicada.',
   sino: 'Sininho, notificação, “acertou”. Meme: no máximo 1 a cada 1–2 min.',
-  explosao: 'Revelação enorme ou fundo explosão. Meme: no máximo 1 a cada 1–2 min.',
+  explosao: 'Revelação enorme. Meme: no máximo 1 a cada 1–2 min.',
   tapa: 'Piada física, correção seca.',
   'tapa-eco': 'Tapa de meme, com eco. No máximo 1 a cada 1–2 min.',
 };

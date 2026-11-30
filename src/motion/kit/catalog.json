@@ -74,7 +74,7 @@
   ],
   "fundos": [
     "estrelas",
-    "explosao",
+    "espiral",
     "meio-tom",
     "branco",
     "papel",
@@ -108,7 +108,7 @@
         "riscar": "palavra a riscar",
         "destaque": "frase final gigante",
         "humor": "personagem pequeno reagindo (se houver)",
-        "fundo": "estrelas | explosao | meio-tom | branco | papel (amassado facetado) | papel-dobras | papel-hq | papel-sutil | halftone (pontilhado em tom de papel) | escuro (variar a cada uso)",
+        "fundo": "estrelas | espiral | meio-tom | branco | papel (amassado facetado) | papel-dobras | papel-hq | papel-sutil | halftone (pontilhado em tom de papel) | escuro (variar a cada uso)",
         "tom": "cor do fundo: amarelo, vermelho, azul..."
       },
       "exemplo": {
@@ -126,7 +126,7 @@
         "humor": "humor (escolhe a pose pelo tom)",
         "texto": "texto curto",
         "subtexto": "texto menor",
-        "fundo": "fundo (padrão explosao)",
+        "fundo": "fundo (padrão espiral)",
         "tom": "cor do fundo",
         "lado": "direita ou esquerda (onde fica o personagem)",
         "poses": "lista de { pose, humor }: o personagem troca de pose em stop motion ao longo do beat"
@@ -409,7 +409,7 @@
       "uso": "Cruzar pistas e distinguir suspeita, hipótese e prova; não substitui a galeria sequencial.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "pistas": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[] com status?, 1–4",
         "conclusao": "conclusão sustentada pelas pistas"
@@ -465,7 +465,7 @@
       "uso": "Cronologia com ponto de divergência e até três desdobramentos; para sequência linear use LinhaDoTempoHQ.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "origem": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }",
         "ramos": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[] com data?, 1–3"
@@ -514,7 +514,7 @@
       "uso": "Ocultações retiradas em sequência sobre uma revelação; camadas superiores saem primeiro.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "revelacao": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }",
         "camadas": "string[], 1–4; primeira = mais externa",
@@ -563,7 +563,7 @@
       "uso": "Uma afirmação é riscada quando a evidência entra; não é uma comparação simétrica.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "afirmacao": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }",
         "prova": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }",
@@ -608,7 +608,7 @@
       "uso": "Encadeamento causal de consequências em cascata, com tombamento progressivo.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "etapas": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[], 1–4",
         "conclusao": "efeito final"
@@ -661,7 +661,7 @@
       "uso": "Relações simultâneas ao redor da tese; não é o percurso entre nós de BrainstormHQ.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "tese": "string curta",
         "ideias": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[], 1–6",
@@ -725,7 +725,7 @@
       "uso": "Travelling lateral por planos sobrepostos em Z, com o conjunto visível; sem voo WebGL.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "planos": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[], 1–4; último = primeiro plano",
         "profundidade": "30–160, separação dos planos (padrão 85)"
@@ -777,7 +777,7 @@
       "uso": "Inspecionar detalhe da mesma fonte com lente ampliada, sem fabricar outra evidência.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "midia": "media:<id> da imagem",
         "foco": "{ x: 0–1, y: 0–1 }, coordenadas na imagem fonte; margens de contain são compensadas",
@@ -820,7 +820,7 @@
       "uso": "Comparar possibilidades mutuamente exclusivas e realçar a escolha; rotular hipótese.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "pergunta": "pergunta curta",
         "opcoes": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[], 1–2",
@@ -874,7 +874,7 @@
       "uso": "Identificar o cruzamento de um limite; valores precisam de fonte ou simulação.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "de": "number (padrão 0)",
         "valor": "number final",
@@ -920,7 +920,7 @@
       "uso": "Pesar ganho contra sacrifício; inclinação é julgamento editorial declarado.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "ganho": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }",
         "custo": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }",
@@ -971,7 +971,7 @@
       "uso": "Reconhecer recorrências através de sobreposição de fontes, sem confundir continuidades.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "ocorrencias": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[], 1–3; identificar obra/data na fonte",
         "motivo": "motivo que se repete"
@@ -1024,7 +1024,7 @@
       "uso": "Tornar a lacuna visível e revelar a peça só quando existir evidência.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "contexto": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[], 1–2",
         "ausente": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }",
@@ -1073,7 +1073,7 @@
       "uso": "Frentes independentes avançam em paralelo para o mesmo acontecimento.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao (padrão estrelas)",
+        "fundo": "estrelas | escuro | meio-tom | espiral (padrão estrelas)",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "frentes": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[], 1–3",
         "encontro": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }"
@@ -1126,7 +1126,7 @@
       "uso": "Mostrar como uma relação muda após um acontecimento, mantendo os dois personagens em quadro.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "pessoas": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[], 2 pessoas",
         "antes": "vínculo inicial",
@@ -1173,7 +1173,7 @@
       "uso": "Abrir uma lembrança sobre o momento presente e retornar a ele; identificar a fonte de cada cena.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "presente": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }",
         "lembranca": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }",
@@ -1213,7 +1213,7 @@
       "uso": "Alternar o foco entre duas responsabilidades simultâneas sem escolher vencedor.",
       "props": {
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "lados": "{ titulo, texto?, midia?: media:<id>, fonte?, tom? }[], 2 responsabilidades",
         "trocas": "frações 0–1 em que o foco alterna; padrão [0.28,0.55,0.78]"
@@ -1259,7 +1259,7 @@
       "uso": "Linha do tempo navegável para contar uma história em capítulos (5, 20, 40, quantos forem). A câmera corre de lado pela linha; cada beat é um movimento: de um capítulo a outro, entrando num deles (tela cheia, a mídia toca) ou saindo de um para voltar à linha. Para trás, rebobina: tela escurece, ícone de voltar no alto e linhas de fita. Reutilize a mesma lista de capítulos em beats diferentes ao longo do vídeo para voltar à linha depois de outras cenas.",
       "props": {
         "len": "frames do beat (fornecido pelo render)",
-        "fundo": "estrelas | escuro | meio-tom | halftone | papel | papel-dobras | papel-hq | papel-sutil | explosao",
+        "fundo": "estrelas | escuro | meio-tom | halftone | papel | papel-dobras | papel-hq | papel-sutil | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "titulo": "título curto opcional",
         "capitulos": "lista ordenada de { titulo, midia?: media:<id>, inicio?: segundos da fonte, rotulo?: texto do selo (padrão CAP. 01), fonte? }. Repita a mesma lista em todos os beats da mesma linha.",
@@ -1322,7 +1322,7 @@
       "uso": "Personagem do projeto muito grande, com recorte de pernas pela borda; balões de ícones/ideias e troca seca de pose. Requer character_import.",
       "props": {
         "len": "frames do beat (fornecido pelo render)",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "ideias": "1–6 objetos { texto?, icone?, pose?, humor? }; um balão por vez, divide duração igualmente. Pose deve ser do pacote do projeto.",
         "lado": "esquerda (padrão) | direita, no horizontal",
@@ -1374,7 +1374,7 @@
       "uso": "Personagem grande com até três balões surgindo ao redor, mantendo os anteriores; ideias simultâneas, opinião e humor. Requer character_import.",
       "props": {
         "len": "frames do beat (fornecido pelo render)",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "ideias": "1–3 objetos { texto?, icone? }",
         "poses": "nomes das poses do projeto; alternam a cada 0,8 s. Escolher pelo sentido da fala.",
@@ -1428,7 +1428,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cenas": "2–4 itens { midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }"
       },
@@ -1483,7 +1483,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cenas": "2–4 itens { midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
         "ordem": "até 8 índices de cenas; padrão 0,1,...; intervalos iguais. Ajustar foco e zoom de cada fonte para alinhar."
@@ -1539,7 +1539,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cena": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
         "detalhe": "{ x, y, w?, h? }: frações 0–1 da imagem fonte, sem corte; padrão centro. Usar imagem com dimensões conhecidas.",
@@ -1581,7 +1581,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cenas": "2–3 itens { midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }; a duração é dividida igualmente entre as fontes"
       },
@@ -1630,7 +1630,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cenas": "2–3 itens { midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }; usa primeiro frame de cada inicio, mesmo se for vídeo"
       },
@@ -1685,7 +1685,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cena": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
         "em": "fração do beat, padrão 0,32",
@@ -1732,7 +1732,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "atual": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
         "lembranca": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
@@ -1774,7 +1774,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cena": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
         "recorte": "media:<id> de PNG realmente transparente, fornecido pelo projeto",
@@ -1805,7 +1805,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cena": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
         "poses": "nomes do pacote importado, alternados a cada 0,8 s",
@@ -1837,7 +1837,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cena": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
         "poses": "dois nomes do pacote importado",
@@ -1878,7 +1878,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cena": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
         "poses": "nomes do pacote importado para troca seca a cada 0,8 s",
@@ -1920,7 +1920,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cena": "{ midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
         "prefixo": "início da frase, opcional",
@@ -1956,7 +1956,7 @@
       "props": {
         "len": "frames do beat (fornecido pelo render)",
         "titulo": "título curto opcional",
-        "fundo": "estrelas | escuro | meio-tom | explosao",
+        "fundo": "estrelas | escuro | meio-tom | espiral",
         "tom": "amarelo | vermelho | azul | #RRGGBB",
         "cenas": "dois itens { midia: media:<id>, titulo?, fonte?, inicio?: segundos, foco?: object-position, zoom?: número, deslocamento?: { x,y } como frações do quadro }",
         "escolhida": "índice 0 ou 1; padrão 1",
@@ -2082,7 +2082,7 @@
       "som": "impact a cada palavra, whoosh-curto-sintetico na cortina"
     },
     "paginaDeitada": {
-      "uso": "A mídia (página web, documento, captura) fica deitada no chão do ambiente em perspectiva; a câmera desliza por ela e termina diante de uma palavra gigante",
+      "uso": "A mídia (página web, documento, captura) aparece levemente inclinada e a câmera desce por ela; no fim a página escurece e a palavra escrita estala (sem 3D forte)",
       "props": {
         "midia": "media:<id> (obrigatório; página, print ou documento)",
         "rotulo": "etiqueta amarela",
@@ -2113,7 +2113,7 @@
       "som": "impact na entrada; sub se a palavra for o clímax"
     },
     "gradeCrescente": {
-      "uso": "Um símbolo aparece sozinho, troca algumas vezes e a grade se multiplica até virar padrão de fundo; passa de um detalhe para um sistema",
+      "uso": "Um círculo com símbolo aparece e em menos de meio segundo a grade de círculos se multiplica em onda a partir do centro até virar padrão; passa de um detalhe para um sistema",
       "props": {
         "trocas": "lista de símbolos/emoji que se sucedem no item único",
         "palavra": "palavra final sobre a grade",
@@ -2129,6 +2129,117 @@
         "palavra": "UM SISTEMA"
       },
       "som": "tick a cada troca; riser-sintetico na multiplicação"
+    },
+    "personagemDestaque": {
+      "uso": "Um PNG livre de personagem da obra (ex.: Capitão América) grande, com contraluz na cor da luz, brilho nas bordas, sombra no chão, respiração leve e entrada com antecipação; obra desfocada ao fundo em parallax 2.5D (3 camadas). Use no lugar do Nox quando o personagem da obra é o assunto",
+      "props": {
+        "personagem": "{ midia: media:<id> do PNG transparente (obrigatório), rotulo?: etiqueta curta, foco?: esquerda | centro | direita }",
+        "midia": "media:<id> da obra desfocada ao fundo (opcional)",
+        "inicio": "segundo inicial do vídeo de fundo",
+        "luz": "cor da luz de recorte: azul, vermelho, amarelo, branco ou #hex (padrão azul)",
+        "palavra": "palavra de impacto ao lado do personagem (opcional)",
+        "fundo": "fundo sem mídia (padrão escuro)",
+        "tom": "cor do fundo"
+      },
+      "exemplo": {
+        "personagem": {
+          "midia": "media:demoRecorte",
+          "rotulo": "O SOLDADO"
+        },
+        "midia": "media:demo0",
+        "luz": "azul",
+        "palavra": "LEAL"
+      },
+      "som": "whoosh-lento na entrada; impact se houver palavra"
+    },
+    "elencoProfundo": {
+      "uso": "2 a 4 PNGs de personagens em profundidade: quem fala vem à frente, iluminado; os outros recuam escurecidos e desfocados. A troca de foco tem antecipação. Diálogos, rivalidades e grupos",
+      "props": {
+        "personagens": "lista de 2–4 { midia: media:<id> do PNG, rotulo? }",
+        "falando": "índice (0…) de quem está em foco",
+        "ordem": "lista de índices que se alternam em partes iguais da duração (substitui falando)",
+        "midia": "media:<id> da obra desfocada ao fundo (opcional)",
+        "inicio": "segundo inicial do vídeo de fundo",
+        "luz": "cor da luz de quem fala (padrão amarelo)",
+        "fundo": "fundo sem mídia (padrão escuro)",
+        "tom": "cor do fundo"
+      },
+      "exemplo": {
+        "personagens": [
+          {
+            "midia": "media:demoRecorte",
+            "rotulo": "CAP"
+          },
+          {
+            "midia": "media:demoRecorte",
+            "rotulo": "TONY"
+          }
+        ],
+        "ordem": [
+          0,
+          1,
+          0
+        ],
+        "midia": "media:demo1"
+      },
+      "som": "swish a cada troca de foco"
+    },
+    "transicaoLiquida": {
+      "uso": "Transição orgânica: uma bolha líquida ondulante nasce num ponto e se espalha até cobrir a tela, com borda de cor e gotas; por dentro aparece a próxima mídia",
+      "props": {
+        "cena": "{ midia: media:<id>, inicio? } (mídia que sai)",
+        "proxima": "{ midia: media:<id>, inicio? } (mídia que entra)",
+        "cor": "cor da borda líquida (padrão amarelo)",
+        "origem": "centro | esquerda | direita | baixo",
+        "tom": "cor do meio-tom quando faltar mídia"
+      },
+      "exemplo": {
+        "cena": {
+          "midia": "media:demo0"
+        },
+        "proxima": {
+          "midia": "media:demo1"
+        },
+        "cor": "amarelo"
+      },
+      "som": "whoosh-longo-sintetico; boing-elastico em tom leve"
+    },
+    "transicaoOnda": {
+      "uso": "Transição orgânica: uma borda em onda senoidal varre a tela (sobe no vertical) com espuma e bolhas na crista, trazendo a próxima mídia",
+      "props": {
+        "cena": "{ midia: media:<id>, inicio? } (mídia que sai)",
+        "proxima": "{ midia: media:<id>, inicio? } (mídia que entra)",
+        "cor": "cor da água atrás da espuma (padrão azul)",
+        "tom": "cor do meio-tom quando faltar mídia"
+      },
+      "exemplo": {
+        "cena": {
+          "midia": "media:demo1"
+        },
+        "proxima": {
+          "midia": "media:demo2"
+        },
+        "cor": "azul"
+      },
+      "som": "whoosh-lento ou swish"
+    },
+    "transicaoFumaca": {
+      "uso": "Transição orgânica: nuvens de fumaça (turbulência SVG) entram rolando, encobrem a cena e se desfazem revelando a próxima mídia; mistério, passagem de tempo, virada sombria",
+      "props": {
+        "cena": "{ midia: media:<id>, inicio? } (mídia que sai)",
+        "proxima": "{ midia: media:<id>, inicio? } (mídia que entra)",
+        "cor": "cor da fumaça (padrão grafite arroxeado #3a3046)",
+        "tom": "cor do meio-tom quando faltar mídia"
+      },
+      "exemplo": {
+        "cena": {
+          "midia": "media:demo2"
+        },
+        "proxima": {
+          "midia": "media:demo0"
+        }
+      },
+      "som": "stinger-suspense ou riser-reverso"
     }
   },
   "thumbnail": {

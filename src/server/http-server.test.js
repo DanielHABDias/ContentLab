@@ -64,7 +64,7 @@ test('documentação do kit: lista cenas com exemplo, fundos e sons e só serve 
   const docs = await fetch(`${base}/api/v1/brand/docs`).then(response => response.json());
   expect(docs.sfx.map(item => item.name)).toEqual(expect.arrayContaining(['whoosh', 'sino', 'tapa-eco']));
   expect(docs.sfx.every(item => item.available && item.use)).toBe(true);
-  expect(docs.backgrounds).toEqual(expect.arrayContaining(['estrelas', 'meio-tom', 'explosao', 'papel']));
+  expect(docs.backgrounds).toEqual(expect.arrayContaining(['estrelas', 'meio-tom', 'espiral', 'papel']));
   expect(docs.scenes.find(scene => scene.id === 'titulo').example.palavras.length).toBeGreaterThan(0);
   expect(docs.scenes.find(scene => scene.id === 'paineis3d').example).toBeUndefined(); // WebGL fica sem prévia
   expect(JSON.stringify(docs.scenes)).not.toMatch(/"media:(?!demo)/); // só mídias de demonstração do kit

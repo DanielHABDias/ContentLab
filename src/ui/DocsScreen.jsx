@@ -7,7 +7,7 @@ const ScenePlayer = lazy(() => import('./KitPreview.jsx').then(module => ({ defa
 const BackgroundPlayer = lazy(() => import('./KitPreview.jsx').then(module => ({ default: module.BackgroundPlayer })));
 
 const COLOR_LABELS = { amarelo: 'Amarelo', vermelho: 'Vermelho', azul: 'Azul', branco: 'Branco', tinta: 'Tinta' };
-const TINTED = new Set(['explosao', 'meio-tom']);
+const TINTED = new Set(['espiral', 'meio-tom']);
 
 /** Carrega a Anton do kit uma vez, para as prévias usarem a mesma fonte do render. */
 function useKitFont() {
@@ -62,7 +62,7 @@ export function DocsScreen({ onBack }) {
     </section>
 
     <section className="workflow-card" aria-labelledby="docs-backgrounds"><div className="section-title"><h2 id="docs-backgrounds">Fundos</h2><span>{docs.backgrounds.length} fundos</span></div>
-      <fieldset className="docs-colors"><legend>Cor (muda explosão e meio-tom)</legend>
+      <fieldset className="docs-colors"><legend>Cor (muda espiral e meio-tom)</legend>
         {docs.colors.map(color => <label key={color} className="check"><input type="radio" name="kit-color" value={color} checked={tint === color} onChange={() => setTint(color)}/> {COLOR_LABELS[color] || color}</label>)}
         <label className="check">Outra <input type="color" aria-label="Outra cor" value={/^#[0-9a-f]{6}$/i.test(tint) ? tint : '#2676e8'} onChange={event => setTint(event.target.value)}/></label>
       </fieldset>
