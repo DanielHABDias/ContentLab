@@ -21,8 +21,18 @@ export const useAnton = () => {
 export const resolvePublic = (value: unknown): any => typeof value === 'string' ? (value.startsWith('public:') ? staticFile(value.slice(7)) : value) : Array.isArray(value) ? value.map(resolvePublic) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolvePublic(v)])) : value;
 
 export const ease = Easing.bezier(0.16, 1, 0.3, 1);
-export const pop = (frame: number, at: number, length = 8) => interpolate(frame - at, [0, length * 0.6, length], [0, 1.12, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.quad) });
-export const slide = (frame: number, at: number, length = 10) => interpolate(frame - at, [0, length], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: ease });
+/**
+ * Princípios de animação (Disney) do kit: toda entrada tem velocidade, passa do ponto e assenta.
+ * `pop`: escala de 0 a 1 com estouro (1,22), recuo (0,94) e acomodação, em vez de uma subida lisa.
+ */
+export const pop = (frame: number, at: number, length = 8) => interpolate(frame - at, [0, length * 0.5, length * 0.75, length * 0.9, length], [0, 1.22, 0.94, 1.03, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.quad) });
+/** `slide`: 0 a 1 com desaceleração e um leve estouro de ~6% antes de assentar (movimento que passa do ponto e volta). */
+export const slide = (frame: number, at: number, length = 10) => interpolate(frame - at, [0, length * 0.7, length], [0, 1.06, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+/**
+ * `anticipate`: movimento com antecipação. Recua ~12% para o lado contrário (pegar impulso), dispara com velocidade,
+ * passa ~8% do destino e volta. Use em saltos, entradas e viradas que precisam de impacto. Retorna 0 → 1 (com -0,12 e 1,08 no caminho).
+ */
+export const anticipate = (frame: number, at: number, length = 14) => interpolate(frame - at, [0, length * 0.22, length * 0.62, length * 0.82, length], [0, -0.12, 1.08, 0.98, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.cubic) });
 
 /** Texto de impacto com aberração cromática (vermelho/azul deslocados): conversa com o glitch do personagem do canal. */
 export const Punch: React.FC<{ children: React.ReactNode; size: number; color?: string; split?: number; style?: React.CSSProperties }> = ({ children, size, color = C.white, split = 6, style }) => (

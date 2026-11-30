@@ -28,3 +28,11 @@ test('the strong TV filter adds visible scanlines, a rolling band and noise; the
   expect(tvFilter('normal')).toBeUndefined();
   expect(tvFilter('forte')).toContain('contrast');
 });
+
+test('animation helpers anticipate, overshoot and settle', async () => {
+  const { pop, slide, anticipate } = await import('./fx');
+  expect(pop(0, 0, 10)).toBe(0); expect(pop(5, 0, 10)).toBeGreaterThan(1.1); expect(pop(7.5, 0, 10)).toBeLessThan(1); expect(pop(10, 0, 10)).toBe(1);
+  expect(Math.max(...Array.from({ length: 11 }, (_, i) => slide(i, 0, 10)))).toBeGreaterThan(1.02); expect(slide(10, 0, 10)).toBe(1);
+  expect(Math.min(...Array.from({ length: 15 }, (_, i) => anticipate(i, 0, 14)))).toBeLessThan(-0.05);
+  expect(Math.max(...Array.from({ length: 15 }, (_, i) => anticipate(i, 0, 14)))).toBeGreaterThan(1.03); expect(anticipate(14, 0, 14)).toBe(1);
+});
