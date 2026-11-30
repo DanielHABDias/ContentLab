@@ -2163,25 +2163,55 @@
       },
       "som": "whoosh-lento ou swish"
     },
-    "personagemTitulo": {
-      "uso": "Personagem em PNG livre (ex.: Capitão América) em 2.5D: fundo, título gigante ATRÁS dele, contraluz, sombra no chão, faíscas na frente e vinheta preta em volta; o personagem sobe com antecipação e o título se aproxima",
+    "apresentacaoPersonagem": {
+      "uso": "Apresentação de 1 a 3 personagens em PNG livre, em atos no mesmo plano (2.5D com parallax, ideal para introduções): em cada ato o herói salta com antecipação e assenta com peso (sombra no chão reage), o título NEON gigante acende ATRÁS dele, o herói desliza para o lado com overshoot e o título/subtítulo acompanham, a descrição acende em neon ao lado da cabeça, a câmera vai até ela com inércia e volta ao herói; na troca tudo gira 180° com luz varrendo, o fundo muda de cor (cortina circular ou fade) e o próximo ato revela outro personagem. Contraluz na cor do ato, faíscas na frente e vinheta de cinema",
       "props": {
-        "personagem": "media:<id> de PNG transparente (obrigatório)",
-        "titulo": "texto gigante atrás do personagem (obrigatório; pode ter quebra de linha)",
-        "subtitulo": "linha pequena no alto (opcional)",
-        "fundo": "fundo (padrão solido)",
-        "tom": "cor do fundo sólido ou de outros fundos (padrão azul)",
-        "luz": "cor do contraluz e das faíscas (padrão amarelo)",
-        "lado": "centro | esquerda | direita",
+        "atos": "lista de 1 a 3 atos (divide o tempo do beat): { personagem: media:<id> de PNG transparente (obrigatório), titulo (neon gigante atrás; pode ter quebra de linha), descricao? (texto neon curto ao lado da cabeça; a câmera vai até ele), subtitulo? (linha que anda com o herói), tom? (cor do fundo do ato; padrão azul → vermelho → roxo), luz? (cor do neon, contraluz e faíscas; padrão amarelo → ciano → verde), lado?: esquerda | direita (para onde o herói desliza; padrão alterna) }",
+        "personagem / titulo / descricao / subtitulo / tom / luz / lado": "compatibilidade: sem `atos`, estas props no topo viram um ato único",
+        "fundo": "fundo de todos os atos (padrão solido; o `tom` de cada ato muda a cor)",
+        "troca": "cortina (círculo que abre com aro neon, padrão) | fade",
+        "flash": "clarão curto na cor da luz em cada troca de ato (padrão false)",
         "vinheta": "força da vinheta escura nas bordas (0–1, padrão 0,88)",
         "sombraBaixo": "força da sombra que sobe de baixo (0–1, padrão 0,85)"
       },
       "exemplo": {
-        "personagem": "media:<recorte>",
-        "titulo": "HERÓI",
-        "subtitulo": "O PREÇO DA ESCOLHA"
+        "atos": [
+          {
+            "personagem": "media:<recorte>",
+            "titulo": "HERÓI",
+            "descricao": "O PREÇO\nDA ESCOLHA",
+            "subtitulo": "ATO I",
+            "tom": "azul",
+            "luz": "amarelo",
+            "lado": "esquerda"
+          },
+          {
+            "personagem": "media:<recorte>",
+            "titulo": "VILÃO",
+            "descricao": "A MESMA DOR,\nOUTRO CAMINHO",
+            "subtitulo": "ATO II",
+            "tom": "vermelho",
+            "luz": "#3FE0FF",
+            "lado": "direita"
+          },
+          {
+            "personagem": "media:<recorte>",
+            "titulo": "MENTOR",
+            "descricao": "QUEM ENSINA\nA ESCOLHER",
+            "subtitulo": "ATO III",
+            "tom": "roxo",
+            "luz": "verde",
+            "lado": "esquerda"
+          }
+        ],
+        "fundo": "solido",
+        "troca": "cortina",
+        "flash": true
       },
-      "som": "whoosh-longo-sintetico na subida do personagem; impact quando assenta"
+      "som": "whoosh-longo-sintetico no salto de cada herói; impact quando assenta; swish no deslize; whoosh-lento no giro de troca",
+      "previa": {
+        "segundos": 18
+      }
     }
   },
   "thumbnail": {

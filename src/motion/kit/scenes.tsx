@@ -16,7 +16,7 @@ export type { Asset } from './stage';
 import { NARRATIVE_SCENES } from './narrative';
 import { SCENES_PROFUNDIDADE } from './profundidade3d';
 import { SCENES_MOTION_DESIGN } from './motion-design';
-import { PersonagemTitulo } from './personagem-titulo';
+import { ApresentacaoPersonagem } from './apresentacao-personagem';
 import { SCENES_PERSONAGENS_PNG } from './personagens-png';
 import { SCENES_ELENCO_CINEMA } from './elenco-cinema';
 import { SCENES_TRANSICOES } from './transicoes';
@@ -396,4 +396,4 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
 };
 
 /** Catálogo das cenas (nome usado no roteiro em beats → componente). */
-export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, personagemTitulo: PersonagemTitulo, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
+export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, apresentacaoPersonagem: ApresentacaoPersonagem, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };

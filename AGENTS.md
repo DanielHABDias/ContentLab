@@ -71,3 +71,5 @@ O Content Lab é neutro: marca, regras editoriais e personagens vêm do projeto 
 - Não abrir `node_modules/`, `dist/`, `output/`, `release/`, `data/projects/` nem mídia em `assets/` por rotina.
 - Validar: teste estreito da área; antes de entregar `npm run check` (vitest + build), filtrando a saída (`npm run check 2>&1 | tail -30`).
 - Não tocar: `project.json` de projetos, `licenses/`, chaves de release (`scripts/release-keys.mjs`), `data/`.
+
+Catálogo de cenas, fundos e sons do kit para quem produz a partir do Diazverso: `skills/diazverso-motion/references/catalogo-kit.md` no plugin (gerado por `scripts/build_kit_reference.py`); no MCP, `motion_kit` e `kit_docs`.

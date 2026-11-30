@@ -44,7 +44,7 @@ const Quadrinhos: React.FC = () => {
   );
 };
 
-const BackgroundLayer: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'estrelas', tint }) => {
+export const BackgroundLayer: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'estrelas', tint }) => {
   if (kind === 'quadrinhos') return <Quadrinhos />;
   if (kind === 'espiral') return <Espiral bg={color(tint, C.yellow)} />;
   if (kind === 'meio-tom') return <Halftone bg={color(tint, C.blue)} dot="rgba(255,255,255,.12)" />;

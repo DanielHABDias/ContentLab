@@ -139,19 +139,26 @@ export const VinhetaCinema: React.FC<{ forca?: number; baixo?: number; sobe?: nu
 /** Hex de alfa (0–1) para sufixar uma cor #RRGGBB. */
 const alpha = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0');
 
+/** Intensidade de neon no quadro `f`: zumbido leve e, raramente, uma falha curta (determinística por `seed`). */
+export const neonFlicker = (f: number, seed = '') => {
+  const n = random(`neon-${seed}-${Math.floor(f / 2)}`);
+  return (n > 0.965 ? 0.45 : n > 0.93 ? 0.78 : 1) * (0.95 + 0.05 * Math.sin(f * 0.9 + seed.length));
+};
+
 /**
- * Texto brilhante em Anton (nada de contorno de desenho): gradiente metálico, reflexo que atravessa as letras,
- * leve extrusão escura e brilho (glow) na cor `luz`. `brilho` (0–1) controla a intensidade do glow.
+ * Texto NEON em Anton: letras de uma cor só (núcleo branco-quente ou a própria cor da luz) com halo em várias
+ * camadas de text-shadow na cor `luz` (saturada). Sem gradiente, sem varredura, sem extrusão e sem contorno.
+ * `brilho` (0–1,5) é a intensidade do halo; `nucleo` escolhe a cor das letras; `piscar` liga a cintilação de neon.
  */
-export const TextoBrilho: React.FC<{ children: React.ReactNode; size: number; luz?: string; brilho?: number; style?: React.CSSProperties }> = ({ children, size, luz = C.yellow, brilho = 1, style }) => {
+export const TextoBrilho: React.FC<{ children: React.ReactNode; size: number; luz?: string; brilho?: number; nucleo?: 'branco' | 'cor'; piscar?: boolean; style?: React.CSSProperties }> = ({ children, size, luz = C.yellow, brilho = 1, nucleo = 'branco', piscar = true, style }) => {
   const f = useCurrentFrame();
-  const sweep = ((f * 1.4) % 220) - 60;
   const light = /^#[0-9a-f]{6}$/i.test(luz) ? luz : C.yellow;
+  const k = Math.max(0, brilho) * (piscar ? neonFlicker(f, typeof children === 'string' ? children : '') : 1);
+  const r = (v: number) => `${(size * v).toFixed(1)}px`;
+  const halo = [`0 0 ${r(0.012)} rgba(255,255,255,${(0.9 * Math.min(1, k)).toFixed(2)})`, `0 0 ${r(0.03)} ${light}${alpha(k)}`, `0 0 ${r(0.07)} ${light}${alpha(0.9 * k)}`, `0 0 ${r(0.14)} ${light}${alpha(0.7 * k)}`, `0 0 ${r(0.26)} ${light}${alpha(0.45 * k)}`, `0 0 ${r(0.45)} ${light}${alpha(0.28 * k)}`];
   return (
-    <div style={{ fontFamily: ANTON, fontSize: size, lineHeight: 0.95, textTransform: 'uppercase', letterSpacing: size * 0.012, whiteSpace: 'pre-line', color: 'transparent',
-      backgroundImage: `linear-gradient(105deg, rgba(255,255,255,0) ${sweep - 10}%, rgba(255,255,255,.95) ${sweep}%, rgba(255,255,255,0) ${sweep + 10}%), linear-gradient(180deg, #FFFFFF 0%, #F3F0EA 40%, #A9A7B2 56%, #FFFFFF 78%, ${light} 100%)`,
-      WebkitBackgroundClip: 'text', backgroundClip: 'text',
-      filter: `drop-shadow(0 ${size * 0.016}px 0 #5A5966) drop-shadow(0 ${size * 0.03}px 0 #24232C) drop-shadow(0 0 ${size * 0.06}px ${light}${alpha(0.85 * brilho)}) drop-shadow(0 0 ${size * 0.18}px ${light}${alpha(0.45 * brilho)})`, ...style }}>{children}</div>
+    <div data-neon style={{ fontFamily: ANTON, fontSize: size, lineHeight: 0.95, textTransform: 'uppercase', letterSpacing: size * 0.012, whiteSpace: 'pre-line',
+      color: nucleo === 'cor' ? light : '#FFF7E8', opacity: 0.55 + 0.45 * Math.min(1, k), textShadow: halo.join(', '), ...style }}>{children}</div>
   );
 };
 

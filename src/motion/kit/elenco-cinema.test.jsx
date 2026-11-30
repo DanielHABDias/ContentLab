@@ -4,8 +4,8 @@ import { expect, test, vi } from 'vitest';
 vi.mock('remotion', async importOriginal => ({ ...(await importOriginal()), Img: props => <img {...props}/>, OffthreadVideo: ({ src }) => <video src={src}/>, useCurrentFrame: () => 70, useVideoConfig: () => ({ width: 1920, height: 1080, fps: 30, durationInFrames: 150 }) }));
 import { Assets } from './stage';
 import { ElencoCinema, prepararRoteiro } from './elenco-cinema';
-import { PersonagemTitulo } from './personagem-titulo';
-import { VinhetaCinema } from './fx';
+import { ApresentacaoPersonagem, prepararAtos } from './apresentacao-personagem';
+import { TextoBrilho, VinhetaCinema } from './fx';
 import { SCENES } from './scenes';
 import { MOTION_SCENES } from '../../core/contracts.js';
 import { BrandDocs } from '../../server/brand-docs.js';
@@ -55,14 +55,55 @@ test('duracao weights split the beat and out-of-range indexes are clamped', () =
   expect(passos[1].start).toBe(90);
 });
 
-test('personagemTitulo uses glowing text without a cartoon stroke, moves the subtitle with the hero and adds the bottom shadow', () => {
-  const { container } = withAssets(<PersonagemTitulo len={150} personagem="media:a" titulo="BATMAN" subtitulo="O PREÇO DA ESCOLHA"/>);
+test('apresentacaoPersonagem (legacy single act) uses neon text, moves the subtitle with the hero and adds the bottom shadow', () => {
+  const { container } = withAssets(<ApresentacaoPersonagem len={150} personagem="media:a" titulo="BATMAN" subtitulo="O PREÇO DA ESCOLHA"/>);
   expect(container.innerHTML).not.toContain('text-stroke');
   const group = container.querySelector('[data-grupo="heroi"]');
   expect(group.textContent).toBe('O PREÇO DA ESCOLHA');
   const hero = container.querySelector('img[src="a.png"]');
-  expect(parseFloat(group.style.left) + 1920 * 0.45).toBeCloseTo(parseFloat(hero.style.left) + parseFloat(hero.style.width) / 2, 0);
+  expect(parseFloat(group.style.left) + parseFloat(group.style.width) / 2).toBeCloseTo(parseFloat(hero.style.left) + parseFloat(hero.style.width) / 2, 0);
+  // The hero slid to the default side (esquerda) with the title behind it.
+  expect(parseFloat(hero.style.left) + parseFloat(hero.style.width) / 2).toBeLessThan(1920 / 2);
   expect(container.querySelector('[data-vinheta="baixo"]')).toBeTruthy();
+});
+
+test('TextoBrilho is neon: one flat color with stacked glow, no metallic gradient, sweep or stroke', () => {
+  const { container } = render(<TextoBrilho size={200} luz="#3FE0FF">NEON</TextoBrilho>);
+  const el = container.querySelector('[data-neon]');
+  expect(el.style.color).toBeTruthy();
+  expect(el.style.backgroundImage).toBe('');
+  expect(el.style.filter).toBe('');
+  expect(el.style.textShadow.split('px,').length).toBeGreaterThanOrEqual(5);
+  expect(container.innerHTML).not.toContain('text-stroke');
+  expect(render(<TextoBrilho size={100} luz="#3FE0FF" nucleo="cor" piscar={false}>X</TextoBrilho>).container.querySelector('[data-neon]').style.color).toBe('rgb(63, 224, 255)');
+});
+
+test('prepararAtos keeps up to 3 acts, alternates side/tone/light and accepts the legacy single act', () => {
+  const atos = prepararAtos({ atos: [{ personagem: 'media:a', titulo: 'A' }, { personagem: 'media:b', titulo: 'B' }, { personagem: 'media:c', titulo: 'C' }, { personagem: 'media:d', titulo: 'D' }] });
+  expect(atos).toHaveLength(3);
+  expect(atos.map(a => a.lado)).toEqual(['esquerda', 'direita', 'esquerda']);
+  expect(new Set(atos.map(a => a.tom)).size).toBe(3);
+  expect(prepararAtos({ personagem: 'media:a', titulo: 'X', lado: 'direita' })).toMatchObject([{ personagem: 'media:a', titulo: 'X', lado: 'direita' }]);
+});
+
+test('apresentacaoPersonagem splits the beat into acts: the second act shows its hero, its subtitle and the new background', () => {
+  // len 120 with two acts: act 2 starts at frame 60; frame 70 is inside it, past the curtain start.
+  const atos = [{ personagem: 'media:a', titulo: 'HERÓI', descricao: 'PRIMEIRO', tom: 'azul' }, { personagem: 'media:b', titulo: 'VILÃO', descricao: 'SEGUNDO', subtitulo: 'ATO II', tom: 'vermelho', luz: '#3FE0FF' }];
+  const { container } = withAssets(<ApresentacaoPersonagem len={120} atos={atos} flash/>);
+  expect(container.querySelector('img[src="b.png"]')).toBeTruthy();
+  expect(container.querySelector('img[src="a.png"]')).toBeNull();
+  expect(screen.getByText('VILÃO')).toBeInTheDocument();
+  expect(screen.queryByText('HERÓI')).toBeNull();
+  expect(container.querySelector('[data-troca="vermelho"]')).toBeTruthy();
+  expect(screen.getByText('ATO II')).toBeInTheDocument();
+});
+
+test('a long act lights the description beside the head, opposite the side the hero slid to', () => {
+  const { container } = withAssets(<ApresentacaoPersonagem len={150} atos={[{ personagem: 'media:a', titulo: 'HERÓI', descricao: 'O PREÇO', lado: 'direita' }]}/>);
+  const desc = container.querySelector('[data-descricao]');
+  expect(desc.textContent).toBe('O PREÇO');
+  const hero = container.querySelector('img[src="a.png"]');
+  expect(parseFloat(desc.style.left) + parseFloat(desc.style.width) / 2).toBeLessThan(parseFloat(hero.style.left) + parseFloat(hero.style.width) / 2);
 });
 
 test('VinhetaCinema takes optional intensities', () => {
@@ -77,4 +118,9 @@ test('docs expose the preview length and map each personagens PNG to the demo cu
   expect(scene.seconds).toBe(16);
   expect(scene.example.personagens.every(item => item.midia === 'media:demoRecorte')).toBe(true);
   expect(docs.scenes.find(item => item.id === 'titulo').seconds).toBeUndefined();
+  const apresentacao = docs.scenes.find(item => item.id === 'apresentacaoPersonagem');
+  expect(apresentacao.seconds).toBeGreaterThanOrEqual(16);
+  expect(apresentacao.example.atos).toHaveLength(3);
+  expect(apresentacao.example.atos.every(ato => ato.personagem === 'media:demoRecorte')).toBe(true);
+  expect(new Set(apresentacao.example.atos.map(ato => ato.tom)).size).toBe(3);
 });
