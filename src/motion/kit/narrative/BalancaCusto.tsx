@@ -14,7 +14,7 @@ export const BalancaCusto:React.FC<Common & {ganho:Item;custo:Item;pesoGanho?:nu
       <div style={{position:'absolute',left:-span,top:0,width:span*2,height:18,background:C.yellow,boxShadow:`5px 5px 0 ${C.red}`,transform:`scaleX(${enter})`}}/>
       {[p.ganho,p.custo].map((item,i)=><div key={i} style={{position:'absolute',left:i?span-160:-span-160,top:0,width:320,height:340,transform:`rotate(${-tilt+(i?1:-1)*sway}deg)`,transformOrigin:'160px 0'}}>
         <svg style={{position:'absolute',left:0,top:0,width:320,height:130,opacity:phase(b.f,p.len,i?.28:.08)}}><path d="M 160 0 L 20 115 L 300 115 Z" fill="none" stroke={C.yellow} strokeWidth={5}/></svg>
-        <Card item={{...item,tom:i?'vermelho':'azul'}} len={p.len} x={0} y={125} w={320} h={b.V?250:220} at={hit(p.len,i?.28:.08)} entrada="cima"/>
+        <Card item={{...item,tom:i?'vermelho':'azul'}} len={p.len} x={0} y={125} w={320} h={b.V?250:220} at={hit(p.len,i?.28:.08)} entrada="cima" style={{filter:`brightness(${1+((i?1:-1)*Math.sign(diff))*.14*settle})`}}/>
       </div>)}
     </div>
     <Impact at={at} x={cx} y={cy} size={230}/>

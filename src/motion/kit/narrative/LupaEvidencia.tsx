@@ -9,10 +9,10 @@ export const LupaEvidencia:React.FC<Common & {midia:string;foco?:{x:number;y:num
   const cx=start.x+(end.x-start.x)*t,cy=start.y+(end.y-start.y)*t-Math.sin(t*Math.PI)*85;
   const magnify=1+(z-1)*phase(b.f,p.len,.2,.34),entry=slide(b.f,0,b.fps*.32),label=phase(b.f,p.len,.48);
   return <Board {...p} impactos={[.48]}>
-    <div style={{position:'absolute',left:50,top:135,width:bw,height:bh,overflow:'hidden',border:`5px solid ${C.blue}`,clipPath:`inset(0 ${100-entry*100}% 0 0)`}}><Media asset={asset} len={p.len} fit="contain" style={{transform:'none'}}/></div>
+    <div style={{position:'absolute',left:50,top:135,width:bw,height:bh,overflow:'hidden',border:`5px solid ${C.blue}`,clipPath:`inset(0 ${100-entry*100}% 0 0)`}}><Media asset={asset} len={p.len} fit="contain" style={{transform:'none'}}/><div style={{position:'absolute',inset:0,pointerEvents:'none',opacity:t,background:`radial-gradient(circle ${d*.75}px at ${focus.x}px ${focus.y}px, transparent 40%, rgba(5,6,10,.5) 100%)`}}/></div>
     <Wire x1={start.x} y1={start.y} x2={cx} y2={cy} progress={t} tone={C.yellow}/>
     <div style={{position:'absolute',left:start.x-32,top:start.y-32,width:64,height:64,border:`4px solid ${C.yellow}`,opacity:t,transform:`rotate(${(1-t)*45}deg)`}}/>
-    <div style={{position:'absolute',left:cx-d/2,top:cy-d/2,width:d,height:d,borderRadius:'50%',border:`10px solid ${C.yellow}`,boxShadow:`10px 10px 0 ${C.ink},0 0 30px #f5c51855`,overflow:'hidden',transform:`scale(${t}) rotate(${(1-t)*-15}deg)`,background:C.ink}}>
+    <div style={{position:'absolute',left:cx-d/2,top:cy-d/2,width:d,height:d,borderRadius:'50%',border:`10px solid ${C.yellow}`,boxShadow:`10px 10px 0 ${C.ink},0 0 30px #f5c51855,0 30px 60px rgba(0,0,0,.6)`,overflow:'hidden',transform:`scale(${t}) rotate(${(1-t)*-15}deg)`,background:C.ink}}>
       <div style={{position:'absolute',width:focus.w*magnify,height:focus.h*magnify,left:d/2-x*focus.w*magnify,top:d/2-y*focus.h*magnify}}><Media asset={asset} len={p.len} fit="contain" style={{transform:'none'}}/></div>
     </div>
     <Impact at={hit(p.len,.48)} x={cx} y={cy} size={d+150}/>

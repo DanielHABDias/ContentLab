@@ -12,7 +12,7 @@ export const EcoVisual:React.FC<Common & {ocorrencias:Item[];motivo:string}> = p
       {items.map((item,i)=><Ghost key={i} item={item} len={p.len} opacity={b.f<hit(p.len,.55)?0:i===active?.72:.25} shift={(i-(items.length-1)/2)*(1-align)*110}/>)}
       <div style={{position:'absolute',inset:'12%',border:`3px dashed ${C.blue}`,opacity:align}}/>
       <Caption text={items[active]?.titulo} x={25} y={25} w={b.w*.7-50} size={32} tone={C.white}/>
-      <Caption text={p.motivo} x={25} y={b.h-450} w={b.w*.7-50} size={82} tone={C.yellow} style={{textAlign:'center',background:C.ink,padding:'12px 0',transform:`translateY(${(1-phase(b.f,p.len,.76))*40}px)`,opacity:phase(b.f,p.len,.76)}}/>
+      <Caption text={p.motivo} x={25} w={b.w*.7-50} size={82} tone={C.yellow} style={{top:'auto',bottom:25,textAlign:'center',background:C.ink,padding:'12px 0',boxShadow:`6px 6px 0 ${C.red}`,transform:`translateY(${(1-phase(b.f,p.len,.76))*40}px)`,opacity:phase(b.f,p.len,.76)}}/>
     </div>
     <Impact at={hit(p.len,.76)} x={b.w/2} y={b.h*.5} size={500}/>
   </Board>;

@@ -17,10 +17,16 @@ export const phase = (f: number, len: number, at: number, span = .12) => slide(f
 export const hit = atFrame;
 export const Caption: React.FC<{ text?: string; x?: number; y?: number; w?: number; size?: number; tone?: string; lines?:number; style?: React.CSSProperties }> = ({ text, x=0, y=0, w=500, size=58, tone=C.white, lines=2, style }) => text ? <div style={{ position:'absolute', left:x, top:y, width:w, color:tone, fontFamily:ANTON, fontSize:fit(text,w,size,lines), lineHeight:1.08, textTransform:'uppercase', overflowWrap:'anywhere', ...style }}>{text}</div> : null;
 
+/**
+ * Scene lighting over the background only (content stays untouched): a warm key from the upper left, a cool fill
+ * from the lower right and a vignette that pulls the eye to the centre of the board.
+ */
+export const SceneLight: React.FC<{ tom?: string }> = ({ tom }) => <AbsoluteFill style={{ pointerEvents:'none', background:`radial-gradient(ellipse 60% 55% at 24% 20%, rgba(255,238,205,.09), transparent 70%), radial-gradient(ellipse 55% 50% at 82% 88%, ${color(tom,C.blue)}1f, transparent 70%), radial-gradient(ellipse 78% 74% at 50% 48%, transparent 52%, rgba(3,4,8,.62) 100%)` }} />;
+
 /** Shared ink/Anton/camera grammar; actor-specific motion remains inside each scene. */
 export const Board: React.FC<Common & { children:React.ReactNode; impactos?:number[]; camera?:{x?:number;y?:number;zoom?:number} }> = ({ titulo, len, fundo='estrelas', tom, children, impactos=[], camera={} }) => {
   const b=useBoard(); const enter=slide(b.f,0,Math.min(b.fps*.3,len*.16)); const out=linear(b.f,len,.94,.06);
-  return <Camera from={1.12} push={.00016}><Background kind={fundo} tint={tom}/>
+  return <Camera from={1.12} push={.00016}><Background kind={fundo} tint={tom}/><SceneLight tom={tom}/>
     <AbsoluteFill style={{transform:shake(b.f,impactos.map(t=>hit(len,t)),9)}}>
       <div style={{position:'absolute',left:b.x,top:b.y,width:b.w,height:b.h,transform:`scale(${b.scale})`,transformOrigin:'top left'}}>
         <div style={{position:'absolute',inset:0,transform:`translate(${camera.x||0}px,${(camera.y||0)-out*12}px) scale(${(camera.zoom||1)+out*.025})`,transformOrigin:'50% 48%',opacity:1-out*.2}}>{children}</div>
@@ -37,8 +43,8 @@ export const Card: React.FC<{ item:Item; len:number; x:number;y:number;w:number;
   const entry=cardEntrance(b.f,at,b.fps,entrada,Math.max(170,Math.min(600,w*.85)));
   return <div data-motion-card={item.titulo} style={{position:'absolute',left:x,top:y,width:w,height:h,...style}}>
     <div style={{position:'absolute',inset:0,...entry}}>
-      <div style={{position:'absolute',inset:0,background:'#171d2b',border:`5px solid ${C.ink}`,outline:`2px solid ${accent}`,boxShadow:`9px 9px 0 ${C.red},-4px -3px 0 ${C.blue}`,transform:`rotate(${rotate}deg)`,overflow:'hidden'}}>
-        {asset ? <div style={{position:'absolute',inset:0,opacity:.9}}><Media asset={asset} len={len}/><AbsoluteFill style={{background:'linear-gradient(transparent 18%,#0b0b10 94%)'}}/></div> : <div style={{position:'absolute',inset:0,opacity:.16,backgroundImage:'radial-gradient(#fff 18%,transparent 22%)',backgroundSize:'17px 17px'}}/>}
+      <div style={{position:'absolute',inset:0,background:'#171d2b',border:`5px solid ${C.ink}`,outline:`2px solid ${accent}`,boxShadow:`9px 9px 0 ${C.red},-4px -3px 0 ${C.blue},0 24px 46px rgba(0,0,0,.55)`,transform:`rotate(${rotate}deg)`,overflow:'hidden'}}>
+        {asset ? <div style={{position:'absolute',inset:0,opacity:.9}}><Media asset={asset} len={len}/><AbsoluteFill style={{background:'linear-gradient(135deg,rgba(255,244,214,.12),transparent 38%),linear-gradient(transparent 18%,#0b0b10 94%)'}}/></div> : <div style={{position:'absolute',inset:0,opacity:.16,backgroundImage:'radial-gradient(#fff 18%,transparent 22%)',backgroundSize:'17px 17px'}}/>}
         <div style={{position:'absolute',left:22,right:22,bottom:18,display:'flex',flexDirection:'column',gap:Math.min(10,h*.035)}}>
           <Caption text={item.titulo} w={w-44} size={Math.min(76,h*(item.texto ? .22 : .36))} tone={accent} style={{position:'relative',width:'100%',textShadow:`3px 3px 0 ${C.ink},0 0 14px rgba(0,0,0,.85)`}}/>
           <Caption text={item.texto} w={w-44} size={Math.min(34,h*.12)} style={{position:'relative',width:'100%'}}/>

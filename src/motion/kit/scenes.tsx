@@ -15,6 +15,7 @@ export { Assets, Background, Camera, Media, isPortrait, useStage } from './stage
 export type { Asset } from './stage';
 import { NARRATIVE_SCENES } from './narrative';
 import { SCENES_PROFUNDIDADE } from './profundidade3d';
+import { SCENES_MOTION_DESIGN } from './motion-design';
 
 /** Palavras gigantes em cortes secos, distribuídas pela duração do beat. */
 export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string }> = ({ len, palavras, cores = [], fundo = 'estrelas', tom }) => {
@@ -391,4 +392,4 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
 };
 
 /** Catálogo das cenas (nome usado no roteiro em beats → componente). */
-export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
+export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };

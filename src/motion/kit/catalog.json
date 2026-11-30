@@ -2063,6 +2063,72 @@
         ]
       },
       "som": "tick ou swish a cada giro; sem trilha de impacto"
+    },
+    "tituloMutante": {
+      "uso": "Gancho e viradas: as palavras entram gigantes, ficam empilhadas e a cada palavra o fundo muda de cor ou de estilo com uma cortina circular (2–5 palavras)",
+      "props": {
+        "palavras": "string[] (obrigatório, até 5)",
+        "fundos": "lista de fundos, um por palavra (padrão: estrelas, explosao, meio-tom, halftone, escuro)",
+        "tons": "lista de cores do fundo por palavra (amarelo, vermelho, azul ou #RRGGBB)",
+        "cores": "cores das palavras"
+      },
+      "exemplo": {
+        "palavras": [
+          "ELE",
+          "NUNCA",
+          "DESISTIU"
+        ]
+      },
+      "som": "impact a cada palavra, whoosh-curto-sintetico na cortina"
+    },
+    "paginaDeitada": {
+      "uso": "A mídia (página web, documento, captura) fica deitada no chão do ambiente em perspectiva; a câmera desliza por ela e termina diante de uma palavra gigante",
+      "props": {
+        "midia": "media:<id> (obrigatório; página, print ou documento)",
+        "rotulo": "etiqueta amarela",
+        "palavra": "palavra gigante no fim do voo",
+        "inicio": "vídeo: segundo em que começa",
+        "fundo": "fundo (padrão escuro)"
+      },
+      "exemplo": {
+        "midia": "media:<id>",
+        "rotulo": "A PÁGINA",
+        "palavra": "OLHA ISSO"
+      },
+      "som": "whoosh-longo-sintetico no deslize; impact na palavra"
+    },
+    "palavraProfunda": {
+      "uso": "Obra escurecida ao fundo, palavra gigante com extrusão girando devagar no espaço e recorte PNG opcional à frente (variação da palavraRecortada com câmera orbitando)",
+      "props": {
+        "palavra": "palavra curta (obrigatório)",
+        "midia": "media:<id> da obra de fundo (opcional)",
+        "recorte": "media:<id> de PNG transparente (opcional)",
+        "cor": "cor da palavra (padrão amarelo)",
+        "fundo": "fundo (padrão escuro)"
+      },
+      "exemplo": {
+        "palavra": "ESCOLHA",
+        "midia": "media:<id>"
+      },
+      "som": "impact na entrada; sub se a palavra for o clímax"
+    },
+    "gradeCrescente": {
+      "uso": "Um símbolo aparece sozinho, troca algumas vezes e a grade se multiplica até virar padrão de fundo; passa de um detalhe para um sistema",
+      "props": {
+        "trocas": "lista de símbolos/emoji que se sucedem no item único",
+        "palavra": "palavra final sobre a grade",
+        "fundo": "fundo (padrão halftone)"
+      },
+      "exemplo": {
+        "trocas": [
+          "★",
+          "⚡",
+          "●",
+          "▲"
+        ],
+        "palavra": "UM SISTEMA"
+      },
+      "som": "tick a cada troca; riser-sintetico na multiplicação"
     }
   },
   "thumbnail": {
