@@ -800,16 +800,20 @@ export class ProductionOperations {
       await mkdir(folder, { recursive: true });
       const prior = await this.scenePreviewManifest(directory);
       const ids = new Set(requested.map(beat => beat.id));
-      const manifest = { revision: stored.revision, label, scenes: prior.revision === stored.revision ? prior.scenes.filter(row => !ids.has(row.id) && row.state === 'completed') : [] };
+      const sameRevision = prior.revision === stored.revision;
+      const manifest = { revision: stored.revision, label, scenes: sameRevision ? prior.scenes.filter(row => !ids.has(row.id) && row.state === 'completed') : [] };
+      // Clipe concluído da mesma revisão: se a nova tentativa falhar ou for cancelada, ele volta a valer.
+      const previous = new Map((sameRevision ? prior.scenes : []).filter(row => ids.has(row.id) && row.state === 'completed').map(row => [row.id, row]));
       const scenes = requested.map(beat => ({ id: beat.id, file: scenePreviewName(stored.revision, beat.id, runId) }));
       manifest.scenes.push(...scenes.map(scene => ({ id: scene.id, state: 'queued' })));
       const save = async () => { const tmp = path.join(folder, `.${runId}.tmp`); await writeFile(tmp, JSON.stringify(manifest)); await rename(tmp, path.join(folder, 'manifest.json')); };
       await save();
       const update = async (id, value) => {
         const index = manifest.scenes.findIndex(row => row.id === id);
-        manifest.scenes[index] = { id, ...value };
+        manifest.scenes[index] = value.state === 'failed' && previous.has(id) ? { ...previous.get(id), lastError: value.error } : { id, ...value };
         await save();
       };
+      const settleOpen = async error => { for (const scene of scenes) if (['queued', 'running'].includes(manifest.scenes.find(row => row.id === scene.id)?.state)) await update(scene.id, { state: 'failed', error }); };
       const job = this.app.mediaOps.jobs.start({ kind: 'motion.preview', label, projectPath: directory, run: ({ signal, progress }) => this.app.activities.track(directory, 'prévia por cena', async activitySignal => {
         const combined = AbortSignal.any([signal, activitySignal]);
         try {
@@ -822,10 +826,11 @@ export class ProductionOperations {
             await update(id, row);
             progress({ done: manifest.scenes.filter(item => ids.has(item.id) && ['completed','failed'].includes(item.state)).length, total: scenes.length, phase: `Cena ${id}` });
           } });
+          if (result.status === 'cancelled') await settleOpen('Prévia cancelada. Gere novamente.');
           if (result.status === 'partial') throw new Error('Uma ou mais cenas falharam. As demais continuam disponíveis.');
           return result;
         } catch (error) {
-          for (const scene of scenes) if (['queued','running'].includes(manifest.scenes.find(row => row.id === scene.id)?.state)) await update(scene.id, { state: 'failed', error: String(error.message || error).slice(0, 400) });
+          await settleOpen(String(error.message || error).slice(0, 400));
           throw error;
         }
       }, { cancellable: true }) });
