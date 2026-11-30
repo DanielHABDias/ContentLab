@@ -6,7 +6,7 @@ Ferramenta audiovisual local para organizar um vídeo da ideia ao pacote final. 
 
 ## Google Drive e planilha
 
-Conexão pessoal por JSON em **Configurações → Google Drive**: pasta com o nome do canal, planilha compatível com o Diazverso, Backgrounds, Thumbnails e Roteiros. Sincronização automática, numeração VD/SH e acervo pesquisável mesmo sem arquivos locais. [Configuração e limites](docs/GOOGLE-DRIVE.md).
+Conexão pessoal por JSON em **Configurações → Google Drive**: pasta com o nome do canal, planilha compatível com o Diazverso, Backgrounds, Thumbnails e Roteiros. Sincronização manual por projeto (automática opcional), numeração VD/SH e acervo pesquisável mesmo sem arquivos locais. [Configuração e limites](docs/GOOGLE-DRIVE.md).
 
 ## Requisitos e instalação
 

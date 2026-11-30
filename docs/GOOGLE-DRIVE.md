@@ -1,6 +1,6 @@
 # Conexão do canal com o Google
 
-Em **Configurações → Google Drive**, importe o **JSON de conexão do canal**. Ele identifica o canal, a pasta, o conector pessoal e, opcionalmente, uma planilha existente. A importação verifica a conexão, prepara a estrutura e sincroniza os projetos. Não há seletor de “estrutura Content Lab ou Diazverso”: todos os canais usam o mesmo contrato de planilha compatível com o plugin.
+Em **Configurações → Google Drive**, importe o **JSON de conexão do canal**. Ele identifica o canal, a pasta, o conector pessoal e, opcionalmente, uma planilha existente. A importação verifica a conexão e prepara a estrutura; novas conexões ficam manuais por padrão. Não há seletor de “estrutura Content Lab ou Diazverso”: todos os canais usam o mesmo contrato de planilha compatível com o plugin.
 
 ## Configuração pessoal, sem cliente OAuth em Testing
 
@@ -31,7 +31,7 @@ Outras bibliotecas podem ser criadas pela pessoa. Não há pasta por vídeo. Pas
 
 ## Sincronização e acervo
 
-- Ao salvar um projeto, o app agenda uma sincronização em segundo plano; a cada minuto verifica pendências enquanto estiver aberto. Falha de rede não invalida a edição local. O botão Sincronizar agora faz a conferência explícita.
+- Quando o modo automático legado estiver habilitado, ao salvar um projeto o app agenda a sincronização; a cada minuto verifica pendências. No modo manual, não há envio ao salvar. Falha de rede não invalida a edição local. O botão Sincronizar agora faz a conferência explícita.
 - A planilha recebe ID, tipo, tema/tese, títulos, status, links de roteiro e thumbnails. Status alterado manualmente deixa de ser controlado pelo app. Planejamento, aprovação e publicação nunca são inventados.
 - Roteiros são **Docs nativos formatados**, com briefing, embalagem, capítulos, fala, cenas/direção marcadas NÃO NARRAR e fontes. Escritas usam revisão exigida e índices UTF-16. Shorts têm só embalagem A.
 - Thumbnails selecionadas, existentes e com direitos confirmados são enviadas para sua pasta. Formatos PNG/JPEG/WebP, até 8 MB; o conteúdo é identificado por hash e nunca se apaga a versão anterior automaticamente. Itens pendentes são sinalizados, não enviados como aprovados.
@@ -67,3 +67,7 @@ A compatibilidade com OAuth desktop anterior permanece no núcleo para instalaç
 API local `/api/v1/google/{status,connector,configure,connect,disconnect,inspect,prepare,sync,archive}`. Status e connector usam GET; os demais POST. Host/Origin/CSRF continuam aplicados.
 
 Testes automatizados usam respostas Google simuladas e executam o código do Apps Script em um ambiente isolado para assinatura, replay, destinos e reservas. A validação real da conta exige instalar/autorizar o conector e importar o JSON; não se declara envio real antes dessa leitura de retorno.
+
+## Sincronização manual por produção
+
+Novas conexões pessoais preparam a estrutura, sem enviar os projetos automaticamente. A opção automática anterior continua disponível e instalações já configuradas não são migradas por atualização. Em um projeto local, **Sincronizar com o Drive** envia apenas aquele projeto; escolha A ou B na embalagem (Short só A). Novos vínculos manuais usam subpasta Produções/<ID>; vínculos existentes não são movidos. O fluxo atual suporta roteiro Docs e thumbnail escolhida; mídia pesada/render ainda não entra nesse envio. O diário da tentativa é salvo no estado local: fase, projeto, hashes/IDs e leitura de retorno; falha interrompe o lote. Se houver estado parcial, usar Reconciliar no mesmo escopo; o mecanismo idempotente verifica documentos, hashes e planilha antes de escrever. Não há rollback destrutivo automático: arquivos/células remotos preexistentes podem ter sido alterados por terceiros e precisam ser preservados. Revisar o diário e reconciliar discrepâncias antes de repetir. Nenhum envio real deve ser declarado sem teste isolado.

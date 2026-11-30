@@ -644,3 +644,5 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .face-stage-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
 .face-stage-progress progress { accent-color: var(--blue); width: min(400px, 100%); }
 @media (max-width: 760px) { .face-engine-setting { align-items: flex-start; flex-direction: column; } }
+
+.scene-preview-list{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}.scene-preview-list>li{padding:.75rem;border:1px solid var(--border,#4a4a50);border-radius:.5rem}.scene-preview-row{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}.scene-preview-row>div{flex:1;min-width:120px;display:grid;gap:.2rem}.scene-preview-state{font-family:monospace;font-size:1.4rem;font-weight:900}.scene-preview-state.failed{color:#e5484d;text-shadow:2px 2px 0 #6e1115;image-rendering:pixelated}.scene-preview-state.completed{color:#27966d}.scene-preview-row small{display:block}

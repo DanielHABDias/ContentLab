@@ -482,6 +482,7 @@ export class LocalApplicationService {
   productionMotionAuto(input) { return this.productionOps.motionPlanAuto(input); }
   productionMotionSet(input) { return this.productionOps.motionPlanSet(input); }
   productionMotionPreview(input) { return this.productionOps.motionPreview(input); }
+  productionScenePreview(input) { return this.productionOps.scenePreview(input); }
   productionOutputs(input) { return this.productionOps.outputs(input); }
   productionOutputFile(input) { return this.productionOps.outputFile(input); }
   productionRevealOutput(input) { return this.productionOps.revealOutput(input); }

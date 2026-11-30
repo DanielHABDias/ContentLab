@@ -1,0 +1,85 @@
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { readdir, mkdir, copyFile, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export function incrementalRanges(beats, fps, totalFrames) {
+  if (!Number.isInteger(totalFrames) || totalFrames < 1 || !Number.isFinite(fps) || fps <= 0) throw new Error('Timeline inválida');
+  const boundaries = new Set([0, totalFrames]);
+  for (const beat of beats) {
+    const start = Math.round(beat.at * fps);
+    const stop = start + Math.max(1, Math.round(beat.duration * fps));
+    for (const n of [start, stop]) if (n > 0 && n < totalFrames) boundaries.add(n);
+  }
+  const ordered = [...boundaries].sort((a,b)=>a-b);
+  return ordered.slice(0,-1).map((from,i)=>[from,ordered[i+1]-1]);
+}
+
+/** Muted video dependencies: scenes, nearby flash/overlays and global caption/time settings. */
+export function incrementalKey(props, frameRange, environment) {
+  const { beats, ...global } = props.plan;
+  const [from,to] = frameRange;
+  const fps = global.fps;
+  const local = beats.filter(beat => {
+    const start = Math.round(beat.at*fps);
+    const end = start + Math.max(1,Math.round(beat.duration*fps))-1;
+    return start <= to + 5 && Math.max(end,start+5) >= from;
+  });
+  return digest({ version: 1, environment, frameRange, global, assets:props.assets, words:props.words, personagem:props.personagem, local });
+}
+async function fileDigest(file) {
+  const hash=createHash('sha256');
+  for await (const bytes of createReadStream(file)) hash.update(bytes);
+  return hash.digest('hex');
+}
+/** Hash source and staged bytes, not mtimes. Conservatively invalidates all on shared asset changes. */
+export async function treeDigest(root) {
+  const entries=[];
+  async function walk(directory) {
+    const children=(await readdir(directory,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name));
+    for(const item of children) {
+      const file=path.join(directory,item.name);
+      if(item.isDirectory()) await walk(file);
+      else if(item.isFile()) entries.push([path.relative(root,file),await fileDigest(file)]);
+      else throw new Error('Entrada não regular no cache: '+item.name);
+    }
+  }
+  await walk(root);
+  return digest(entries);
+}
+export async function publishCached(source,target) {
+  await mkdir(path.dirname(target),{recursive:true});
+  const temp=target+'.'+randomUUID()+'.partial';
+  try { await copyFile(source,temp); await rename(temp,target); }
+  finally { await rm(temp,{force:true}); }
+}
+
+/** Pure orchestration seam. Only finalize when every range is valid. Other ranges still run after isolated failures. */
+export async function renderRanges(ranges, { signal, resolve, render, onProgress=()=>{}, workers=1 }) {
+  if(!Number.isSafeInteger(workers)||workers<1||workers>4)throw new Error('Quantidade de workers inválida');
+  const results=new Array(ranges.length);const failures=[];let next=0,done=0;
+  const worker=async()=>{
+    while(next<ranges.length&&!signal?.aborted){
+      const index=next++;const range=ranges[index];
+      try {
+        let file=await resolve(range);const cached=Boolean(file);
+        if(!file&&!signal?.aborted)file=await render(range);
+        if(!signal?.aborted)results[index]={range,file,cached};
+      }catch(error){
+        if(!signal?.aborted)failures.push({range,error:String(error.message||error)});
+      }
+      done++;onProgress(done,ranges.length);
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(workers,ranges.length)},worker));
+  if(signal?.aborted)throw Object.assign(new Error('Render cancelado'),{code:'CANCELLED'});
+  if(failures.length)throw Object.assign(new Error('Falharam '+failures.length+' intervalos; cache válido preservado'),{code:'MOTION_SEGMENTS_FAILED',details:failures});
+  return results;
+}
+
+export async function writeConcatList(file, paths) {
+  // paths are generated cache filenames; escape quotes for the ffconcat demuxer.
+  await writeFile(file,paths.map(value=>"file '"+value.replaceAll("'","'\\''")+"'").join('\n')+'\n');
+}

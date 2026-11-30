@@ -1,10 +1,10 @@
 /**
  * Planejador automático do modo composição (kit de motion do Content Lab).
  * Entrada: trechos do roteiro com janela de tempo, palavras com tempo (Whisper) e imagens/vídeos do assunto.
- * Saída: beats no ritmo das referências (troca a cada ~1,5–3 s), cada um com cena, props, SFX e clarão.
+ * Saída: proposta editável de beats conforme a função, sem exigir cortes, efeitos ou movimento a cada frase.
  * É ponto de partida: o agente revisa e ajusta pelo MCP (motion_plan_set).
  */
-const MAX_BEAT = 3.0;
+const MAX_BEAT = 3.0; // referência para texto sem evidência sustentada
 const STOP = new Set('a o as os um uma uns umas de do da dos das em no na nos nas por para com sem que e é ou se mas mais muito como ao aos à às seu sua seus suas ele ela eles elas isso esse essa este esta foi era são ser ter tem tinha já não nem só também quando onde porque então depois antes até sobre entre estava estavam está estão ficou fica vai vão eram foram sendo havia pode podem faz fez coisa quer querem parece cada quem todo toda todos todas sempre nunca aqui agora assim dele dela você voce nada tudo algo alguém ninguém mesmo outro outra apenas ainda precisa precisava veio começa justamente direito prática alguma algum alguns algumas lá aí cara mano tipo né tá pra pro pelo pela'.split(' '));
 const fold = text => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const sentences = text => String(text).replace(/\s+/g, ' ').trim().split(/(?<=[.!?…])\s+/).filter(Boolean);
@@ -65,7 +65,7 @@ const NEAR = {
   explicacao: ['explicacao', 'base', 'enfase', 'descoberta', 'bastidor'], abertura: ['abertura', 'aprovacao', 'explicacao', 'base'], base: ['base', 'explicacao'],
 };
 /** Uma pose nova a cada ~0,85 s de fala, de 1 a 5 por beat. */
-const posesIn = len => Math.max(1, Math.min(5, Math.round(len / 0.85)));
+const posesIn = len => Math.max(1, Math.min(4, Math.round(len / 1.5)));
 const NUMBER = /(\d+(?:[.,]\d+)?)\s*(%|mil|milhões|bilhões|anos)?/gi;
 /** Primeiro número que não é um ano (anos viram contexto, não contador). */
 const numberIn = text => [...String(text).matchAll(NUMBER)].find(match => !/^(1[0-9]{3}|20[0-9]{2})$/.test(match[1]) || match[2] === '%') || null;
@@ -131,7 +131,7 @@ export function planMotion({ windows, words = [], media = [], title = '', questi
   const timed = timeSentences(windows, words);
   // Diversidade dentro do contexto: poses especiais exigem um gatilho textual; não há cota de catálogo.
   const catalog = Object.fromEntries(Object.entries(poses || {}).map(([name, entry]) => [name, Array.isArray(entry) ? entry : entry?.tons || []]));
-  const hasChar = Object.keys(catalog).length > 0; const moodOf = text => (hasChar ? mood(text) : undefined);
+  const hasChar = Object.keys(catalog).length > 0;
   const used = new Map(Object.keys(catalog).map(name => [name, 0])); let lastPose = ''; let charSeen = false; let poseTurn = 0;
   const special = Object.fromEntries(Object.entries(poses || {}).filter(([, e]) => e?.especial).map(([name,e]) => [name,e.gatilhos || []]));
   let poseText = "";
@@ -152,38 +152,38 @@ export function planMotion({ windows, words = [], media = [], title = '', questi
   const pool = all.filter(item => !isCut(item)); const cutouts = all.filter(isCut);
   const cutFor = text => { const said = new Set(fold(text).split(/[^a-z0-9]+/).filter(word => word.length >= 3)); return cutouts.find(item => item.key.split(/[^a-z0-9]+/).some(word => word.length >= 3 && !['recorte', 'png'].includes(word) && said.has(word))); };
   // Fundos sempre variando: nunca o mesmo de um beat para o outro.
-  const BGS = [['papel'], ['halftone'], ['meio-tom', 'azul'], ['escuro'], ['explosao', 'amarelo'], ['meio-tom', 'vermelho'], ['estrelas'], ['explosao', 'vermelho'], ['branco']];
-  let bgTurn = 0; const nextBg = (allowed = BGS) => { const options = allowed.filter(([kind, tone]) => `${kind}${tone || ''}` !== lastBg); const [kind, tone] = options[bgTurn++ % options.length]; lastBg = `${kind}${tone || ''}`; return tone ? { fundo: kind, tom: tone } : { fundo: kind }; };
-  let lastBg = '';
+  const BGS = [['halftone'], ['meio-tom', 'azul'], ['escuro'], ['estrelas']];
+  let bgTurn = 0; const nextBg = (allowed = BGS) => { const [kind, tone] = allowed[Math.floor(bgTurn++ / 3) % allowed.length]; return tone ? { fundo: kind, tom: tone } : { fundo: kind }; };
   let next = 0; const recent = []; let lastMedia = null;
   const pick = text => {
     if (!pool.length) return null;
     const said = new Set(fold(text).split(/[^a-z0-9]+/).filter(word => word.length >= 3));
-    const named = pool.find(item => !recent.includes(item.id) && item.key.split(/[^a-z0-9]+/).some(word => word.length >= 3 && said.has(word)));
-    let chosen = named; for (let tries = 0; !chosen && tries < pool.length; tries += 1) { const candidate = pool[next++ % pool.length]; if (!recent.includes(candidate.id) || pool.length <= 2) chosen = candidate; }
+    const named = pool.find(item => item.key.split(/[^a-z0-9]+/).some(word => word.length >= 3 && said.has(word)));
+    let chosen = named || pool.find(item => item.id === lastMedia); for (let tries = 0; !chosen && tries < pool.length; tries += 1) { const candidate = pool[next++ % pool.length]; if (!recent.includes(candidate.id) || pool.length <= 2) chosen = candidate; }
     chosen ||= pool[next++ % pool.length]; recent.push(chosen.id); if (recent.length > Math.min(3, pool.length - 1)) recent.shift();
     lastMedia = chosen.id; return { ...chosen, cited: chosen === named };
   };
   const named = text => pool.some(item => item.key && fold(text).split(/[^a-z0-9]+/).some(word => word.length >= 3 && item.key.split(/[^a-z0-9]+/).includes(word)));
   const beats = []; let id = 0;
   // Som de corte em rodízio, para não repetir o mesmo whoosh em seguida.
-  let cuts = 0; const cut = () => ({ name: ['whoosh', 'swish', 'whoosh-rapido'][cuts++ % 3], at: 0, volume: 0.45 });
-  const push = (scene, at, duration, props, extra = {}) => { const last = beats.at(-1); const change = !last || last.scene !== scene; beats.push({ id: `b${String(++id).padStart(3, '0')}`, scene, at: round(at), duration: round(duration), props: JSON.parse(JSON.stringify(props)), sfx: extra.sfx ?? (change ? [cut()] : []), flash: extra.flash ?? ['titulo', 'personagem', 'cta', 'numero'].includes(scene) }); };
+  let cuts = 0; const cut = () => ({ name: ['whoosh', 'swish', 'whoosh-rapido'][cuts++ % 3], at: 0, volume: 0.3 });
+  const push = (scene, at, duration, props, extra = {}) => { beats.push({ id: `b${String(++id).padStart(3, '0')}`, scene, at: round(at), duration: round(duration), props: JSON.parse(JSON.stringify(props)), sfx: extra.sfx ?? [], flash: extra.flash ?? false }); };
   const recentScenes = () => beats.slice(-2).map(beat => beat.scene);
   const avoid = (scene, alternative) => (recentScenes().length === 2 && recentScenes().every(item => item === scene) ? alternative : scene);
 
   timed.forEach((item, index) => {
     const { text, start } = item; const total = item.end - start; const isLast = index === timed.length - 1;
-    const pieces = total > MAX_BEAT * 1.3 ? Math.min(4, Math.ceil(total / MAX_BEAT)) : 1; const piece = total / pieces;
+    const sustained = named(text) && item.role !== 'hook' && item.role !== 'payoff' && !numberIn(text) && !/\?$/.test(text);
+    const target = sustained ? 8 : MAX_BEAT; const pieces = Math.max(1, Math.ceil(total / (target * 1.3))); const piece = total / pieces;
     const numeric = numberIn(text); const question_ = /\?$/.test(text);
     for (let p = 0; p < pieces; p += 1) {
       const at = start + p * piece; const len = p === pieces - 1 ? item.end - at : piece;
       if (index === 0 && p === 0) {
-        push('titulo', at, len, { palavras: chunks(text, Math.max(2, Math.min(4, Math.round(len / 0.9)))) }, { sfx: [{ name: 'impact', at: 0, volume: 0.8 }, { name: 'sub', at: 0, volume: 0.5 }] });
+        push('titulo', at, len, { palavras: chunks(text, Math.max(2, Math.min(4, Math.round(len / 0.9)))) }, { sfx: [{ name: 'impact', at: 0, volume: 0.4 }] });
         continue;
       }
       if (isLast && p === pieces - 1 && item.role === 'payoff') {
-        push('cta', at, Math.max(len, 4), { pergunta: short(question_ ? text : question || text, 90) }, { sfx: [{ name: 'riser', at: -1.8, volume: 0.4 }, { name: 'impact', at: 0, volume: 0.9 }, { name: 'pop', at: 1.4, volume: 0.5 }] });
+        push('cta', at, Math.max(len, 4), { pergunta: short(question_ ? text : question || text, 90) }, { sfx: [{ name: 'riser', at: -1.8, volume: 0.4 }, { name: 'impact', at: 0, volume: 0.4 }, { name: 'pop', at: 1.4, volume: 0.5 }] });
         continue;
       }
       if (numeric && p === 0) {
@@ -199,29 +199,18 @@ export function planMotion({ windows, words = [], media = [], title = '', questi
         continue;
       }
       if (question_ && p === pieces - 1) { const scene = hasChar ? avoid('personagem', 'frase') : 'frase'; push(scene, at, len, scene === 'personagem' ? { humor: 'surpreso', texto: short(text, 26).toUpperCase(), fundo: 'explosao' } : { linhas: twoLines(short(text, 64)), ...(hasChar ? { humor: 'surpreso' } : {}), ...nextBg() }, { sfx: [{ name: 'pop', at: 0.1, volume: 0.6 }] }); if (scene === 'frase') beats.at(-1).legenda = false; continue; }
-      if (item.role === 'payoff' && p === 0) { push('frase', at, len, { linhas: twoLines(short(text, 70)), destaque: ending(text), ...nextBg() }, { sfx: [{ name: 'swish', at: 0, volume: 0.4 }, { name: 'impact', at: len * 0.55, volume: 0.7 }] }); beats.at(-1).legenda = false; continue; }
+      if (item.role === 'payoff' && p === 0) { push('frase', at, len, { linhas: twoLines(short(text, 70)), destaque: ending(text), ...nextBg() }, { sfx: [{ name: 'swish', at: 0, volume: 0.4 }, { name: 'impact', at: len * 0.55, volume: 0.4 }] }); beats.at(-1).legenda = false; continue; }
       // Frase de emoção (piada, erro, vitória, tristeza, discordância, surpresa, opinião): o personagem reage por cima da cena.
       if (hasChar && EMOTIVE.has(toneOf(text)) && lastMedia && !named(text) && !beats.slice(-2).some(beat => beat.scene === 'aparte')) { const run = poseRun(text, posesIn(len)); push('aparte', at, len, { midia: `media:${lastMedia}`, falas: run.map((pose, i) => ({ pose, humor: mood(text), ...(i === 0 ? { icone: iconFor(text) } : {}), ...(i === Math.floor(run.length / 2) && i > 0 && len >= 2.2 ? { texto: short(text, 22).toUpperCase() } : {}) })) }, { sfx: [cut(), { name: 'pop', at: 0.45, volume: 0.6 }], flash: false }); continue; }
-      const asset = pool.length && (named(text) || (p + index) % 3 !== 2) ? pick(text) : null;
+      const asset = pool.length ? pick(text) : null;
       if (asset) {
-        const scene = avoid('evidencia', hasChar ? 'personagem' : 'frase');
-        if (scene === 'evidencia') {
-          const two = pool.length >= 2 && len >= 2.4 && (index + p) % 4 === 1;
-          const tag = item_ => (item_.cited ? label(item_.name) : undefined);
-          if (two) { const other = pick(`${text} outra`); push('pagina', at, len, { paineis: [{ midia: `media:${asset.id}`, rotulo: tag(asset) }, { midia: `media:${other.id}`, rotulo: tag(other) }] }, { sfx: [{ name: 'camera', at: 0, volume: 0.5 }, { name: 'camera', at: len * 0.4, volume: 0.5 }] }); }
-          else {
-            // Metade das evidências é só a cena, em tela cheia, sem moldura; a outra metade ganha painel e fundo variado.
-            const plain = (index + p) % 2 === 0;
-            push('evidencia', at, len, { midia: `media:${asset.id}`, rotulo: tag(asset), humor: !plain && (index + p) % 6 === 3 ? moodOf(text) : undefined, movimento: ['entrar', 'sair', 'panoramica'][(index + p) % 3], ...(plain ? { cheia: true } : nextBg([['halftone'], ['papel'], ['meio-tom', 'azul'], ['escuro'], ['meio-tom', 'vermelho'], ['branco']])) }, { flash: false });
-          }
-          continue;
-        }
+        push('evidencia', at, len, { midia: `media:${asset.id}`, rotulo: asset.cited ? label(asset.name) : undefined, movimento: 'fixo', cheia: true }, { flash: false });
+        continue;
       }
       // Sem mídia para esta frase: o personagem comenta por cima da última cena (aparte) ou a frase vira texto pensado;
       // o personagem de corpo inteiro fica para poucos momentos.
-      const turn = (index + p) % 3;
-      if (hasChar && (turn === 1 || OPINION.test(text)) && lastMedia && recentScenes().at(-1) !== 'aparte') { const run = poseRun(text, posesIn(len)); const say = Math.floor(run.length / 2); push('aparte', at, len, { midia: `media:${lastMedia}`, falas: run.map((pose, i) => ({ pose, humor: i ? (mood(text) === 'feliz' ? 'piscada' : 'determinado') : mood(text), ...(i === 0 ? { icone: iconFor(text) } : {}), ...(i === say && i > 0 && len >= 2.2 ? { texto: short(text, 22).toUpperCase() } : {}) })) }, { sfx: [cut(), { name: 'pop', at: 0.45, volume: 0.6 }], flash: false }); continue; }
-      const scene = avoid(hasChar && turn === 2 && !beats.slice(-6).some(beat => beat.scene === 'personagem') ? 'personagem' : 'frase', 'frase');
+      if (hasChar && OPINION.test(text) && lastMedia && recentScenes().at(-1) !== 'aparte') { const run = poseRun(text, posesIn(len)); const say = Math.floor(run.length / 2); push('aparte', at, len, { midia: `media:${lastMedia}`, falas: run.map((pose, i) => ({ pose, humor: i ? (mood(text) === 'feliz' ? 'piscada' : 'determinado') : mood(text), ...(i === 0 ? { icone: iconFor(text) } : {}), ...(i === say && i > 0 && len >= 2.2 ? { texto: short(text, 22).toUpperCase() } : {}) })) }, { sfx: [cut(), { name: 'pop', at: 0.45, volume: 0.6 }], flash: false }); continue; }
+      const scene = hasChar && EMOTIVE.has(toneOf(text)) ? 'personagem' : 'frase';
       if (scene === 'personagem') push('personagem', at, len, { humor: mood(text), texto: short(text, 26).toUpperCase(), ...nextBg([['explosao', 'amarelo'], ['meio-tom', 'azul'], ['explosao', 'vermelho'], ['estrelas'], ['meio-tom', 'vermelho']]), lado: (index + p) % 2 ? 'direita' : 'esquerda', poses: poseRun(text, posesIn(len)).map(pose => ({ pose, humor: mood(text) })) }, { sfx: [{ name: 'pop', at: 0.05, volume: 0.55 }] });
       else { push('frase', at, len, { linhas: twoLines(short(text, 64)), ...nextBg() }); beats.at(-1).legenda = false; }
     }

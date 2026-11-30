@@ -75,7 +75,7 @@ export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; sub
 };
 
 /** Evidência da obra: imagem/vídeo num painel HQ com Ken Burns, etiqueta, legenda e reação opcional do personagem (só a parte de cima, num canto). */
-export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: string; rotulo?: string; legenda?: string; humor?: Mood; movimento?: 'entrar' | 'sair' | 'panoramica'; fundo?: Bg; tom?: string; tela?: boolean; cheia?: boolean; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string }> = ({ len, midia, rotulo, legenda, humor, ajuste = 'cover', movimento = 'entrar', fundo = 'halftone', tom, tela = false, cheia, inicio, som, volume, zoom, foco }) => {
+export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: string; rotulo?: string; legenda?: string; humor?: Mood; movimento?: 'entrar' | 'sair' | 'panoramica' | 'fixo'; fundo?: Bg; tom?: string; tela?: boolean; cheia?: boolean; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string }> = ({ len, midia, rotulo, legenda, humor, ajuste = 'cover', movimento = 'entrar', fundo = 'halftone', tom, tela = false, cheia, inicio, som, volume, zoom, foco }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const asset = useAsset(midia);
   const full = cheia ?? false;
@@ -89,9 +89,9 @@ export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: s
   const peek = reage ? interpolate(f, [2, 10], [0, 1], { ...clamp, easing: ease }) : 0;
   const nh = V ? 760 : 620;
   return (
-    <Camera from={1.1}>
+    <Camera from={1.1} fixed={movimento === 'fixo'}>
       <Background kind={fundo} tint={tom} />
-      {tall && <AbsoluteFill style={{ opacity: 0.6 }}><Media asset={asset} len={len} motion="panoramica" style={{ filter: 'blur(26px) brightness(.5) saturate(1.2)' }} /></AbsoluteFill>}
+      {tall && <AbsoluteFill style={{ opacity: 0.6 }}><Media asset={asset} len={len} motion={movimento === 'fixo' ? 'fixo' : 'panoramica'} style={{ filter: 'blur(26px) brightness(.5) saturate(1.2)' }} /></AbsoluteFill>}
       <Panel x={box.x} y={box.y} w={box.w} h={box.h} rotate={full ? 0 : -1.2} bg={C.ink} style={tela ? { borderRadius: 30 } : full ? { border: 'none', boxShadow: 'none' } : undefined}>
         <Media asset={asset} len={len} fit={ajuste} motion={movimento} inicio={inicio} som={som} volume={volume} zoom={zoom} foco={focus} />
         {tela && <AbsoluteFill style={{ background: 'repeating-linear-gradient(to bottom, rgba(0,0,0,.18) 0 2px, transparent 2px 5px)', boxShadow: 'inset 0 0 120px rgba(0,0,0,.8)' }} />}

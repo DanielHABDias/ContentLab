@@ -83,9 +83,10 @@ export function MotionPanel({ details }) {
       <p className="scene-mix">{scenes.map(([scene, count]) => <span key={scene} className="chip">{SCENES[scene] || scene} · {count}</span>)}</p>
     </section>
     <section className={`workflow-card motion-previews ${details.project.aspectRatio === '9:16' ? 'portrait-previews' : ''}`} aria-labelledby="previews-title">
-      <div className="section-title"><div><h2 id="previews-title">Prévias</h2><span>{previews.length ? `${previews.length} quadros conferidos pela IA antes do render` : 'Os quadros de prévia aparecem aqui quando a IA gerar.'}</span></div>{previews.length > 0 && <FolderButton projectPath={projectPath} folder="previas" label="Abrir pasta das prévias"/>}</div>
+      <div className="section-title"><div><h2 id="previews-title">Prévias</h2><span>{previews.length ? `${previews.length} quadros gerados antes do render` : 'Os quadros de prévia aparecem aqui quando a IA gerar.'}</span></div>{previews.length > 0 && <FolderButton projectPath={projectPath} folder="previas" label="Abrir pasta das prévias"/>}</div>
       {previews.length > 0 && <ul className="preview-grid">{previews.map(item => <li key={item.name}><a href={outputUrl(projectPath, item.name, item.modifiedAt)} target="_blank" rel="noreferrer"><img loading="lazy" src={outputUrl(projectPath, item.name, item.modifiedAt)} alt={`Prévia em ${clock(item.second)}`}/></a><small>{clock(item.second)}</small></li>)}</ul>}
     </section>
+    <ScenePreviews key={projectPath + ':' + details.project.revision} details={details} manifest={outputs?.scenePreviews}/>
     <FinalResult details={details} outputs={outputs}/>
     <section className="workflow-card" aria-labelledby="beats-title">
       <details className="beat-list"><summary><h2 id="beats-title">Roteiro em beats ({beats.length})</h2></summary>
@@ -93,4 +94,34 @@ export function MotionPanel({ details }) {
       </details>
     </section>
   </>;
+}
+
+function ScenePreviews({ details, manifest }) {
+  const beats = details.project.motion?.beats || [];
+  const revision = details.project.revision;
+  const current = manifest?.revision === revision ? manifest : null;
+  const [expanded, setExpanded] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const start = async beatIds => {
+    setSubmitting(true); setError('');
+    try { await localApi.productionScenePreview({ path: details.path, baseRevision: revision, ...(beatIds ? {beatIds} : {}) }); }
+    catch (issue) { setError(issue.message); }
+    finally { setSubmitting(false); }
+  };
+  if (!beats.length) return null;
+  const rows = new Map((current?.scenes || []).map(row => [row.id,row]));
+  const labels = { pending:'Não gerada',queued:'Na fila',running:'Renderizando',completed:'Concluída',failed:'Falhou' };
+  return <section className="workflow-card scene-previews" aria-labelledby="scene-previews-title">
+    <div className="section-title"><div><h2 id="scene-previews-title">Prévias por cena</h2><span>Clipes de revisão da composição atual, não substituem o render final.</span></div><button className="button primary" disabled={submitting || current?.active} onClick={()=>start()}>Gerar prévias</button></div>
+    {error && <p role="alert" className="notice error">{error}</p>}
+    <ol className="scene-preview-list">{beats.map((beat,index)=>{
+      const row=rows.get(beat.id)||{state:'pending'};
+      const isOpen=expanded===beat.id;
+      return <li key={beat.id}><div className="scene-preview-row"><span className={`scene-preview-state ${row.state}`} aria-hidden="true">{row.state==='failed'?'✖':row.state==='completed'?'✓':row.state==='running'?'…':'○'}</span><div><strong>{index+1}. {SCENES[beat.scene]||beat.scene}</strong><small>{clock(beat.at)} · {labels[row.state]||row.state}</small>{row.error&&<small className="notice error">{row.error}</small>}</div>
+      {row.state==='completed'&&row.file&&<button className="mini-button" aria-expanded={isOpen} onClick={()=>setExpanded(isOpen?null:beat.id)}>{isOpen?'Fechar':'Assistir'}</button>}
+      <button className="mini-button" disabled={submitting||current?.active} onClick={()=>start([beat.id])}>{row.state==='failed'?'Tentar novamente':'Gerar cena'}</button></div>
+      {isOpen&&row.state==='completed'&&row.file&&<video key={row.file} className="final-video" controls preload="metadata" aria-label={`Prévia da cena ${index+1}`} src={outputUrl(details.path,row.file)}/>}</li>;
+    })}</ol>
+  </section>;
 }

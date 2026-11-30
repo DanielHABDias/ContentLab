@@ -38,7 +38,7 @@ export class GoogleSync {
     constructor(app, { auth = null, api = null } = {}) { this.app = app; this.directory = path.join(app.dataDirectory, 'google'); this.file = path.join(this.directory, 'sync.json'); this.auth = auth || new GoogleAuth(this.directory); this.api = api || new GoogleApi(this.auth); this.chain = Promise.resolve(); this.running = false; }
     async exclusive(task) { const run = async () => { await mkdir(this.directory, { recursive: true, mode: 0o700 }); return withProjectLock(this.directory, 'sincronização Google', task); }; const p = this.chain.then(run, run); this.chain = p.catch(() => { }); return p; }
     config() { return readPrivate(this.file, { installation: randomUUID(), profile: 'contentlab', automatic: false, projects: {} }); }
-    async status() { const cfg = await this.config(); const a = await this.auth.status(); const credentials = await readPrivate(this.auth.file, {}); return { ...a, profile: cfg.profile, channelName: cfg.channelName || a.channelName || '', automatic: cfg.automatic, rootId: cfg.rootId || '', spreadsheetId: cfg.spreadsheetId || '', prepared: Boolean(cfg.prepared), pickedIds: credentials.pickedIds || [], running: this.running, lastSync: cfg.lastSync || null, warnings:cfg.warnings||[], error: a.error || cfg.error || null, projects: Object.values(cfg.projects).map(({ id, docId, revision, syncedAt }) => ({ id, docId, revision, syncedAt })) }; }
+    async status() { const cfg = await this.config(); const a = await this.auth.status(); const credentials = await readPrivate(this.auth.file, {}); return { ...a, profile: cfg.profile, channelName: cfg.channelName || a.channelName || '', automatic: cfg.automatic, rootId: cfg.rootId || '', spreadsheetId: cfg.spreadsheetId || '', prepared: Boolean(cfg.prepared), pickedIds: credentials.pickedIds || [], running: this.running, attempt: cfg.attempt?.state==='running'&&!this.running?{...cfg.attempt,state:'partial',error:'Tentativa interrompida; reconcilie antes de repetir.'}:cfg.attempt||null, lastSync: cfg.lastSync || null, warnings:cfg.warnings||[], error: a.error || cfg.error || null, projects: Object.values(cfg.projects).map(({ id, docId, revision, syncedAt }) => ({ id, docId, revision, syncedAt })) }; }
     async configure({ credentials, profile, automatic, resetStructure = false } = {}) {
         let bootstrap=false;
         await this.exclusive(async () => {
@@ -50,7 +50,7 @@ export class GoogleSync {
                 const authFile=await readPrivate(this.auth.file,{}), conn=authFile.connection;
                 if(conn){
                     if(cfg.rootId&&cfg.rootId!==conn.rootId){await writePrivate(path.join(this.directory,`sync-archive-${Date.now()}.json`),cfg);cfg={projects:{}};}
-                    cfg={...cfg,installation:conn.installation,profile:'contentlab',channelName:conn.channel.name,rootId:conn.rootId,spreadsheetId:conn.spreadsheetId||cfg.spreadsheetId||'',automatic:true};
+                    cfg={...cfg,installation:conn.installation,profile:'contentlab',channelName:conn.channel.name,rootId:conn.rootId,spreadsheetId:conn.spreadsheetId||cfg.spreadsheetId||'',automatic:false};
                     bootstrap=true;
                 } else cfg.automatic=false;
             }
@@ -58,7 +58,7 @@ export class GoogleSync {
             if(automatic!==undefined){if(typeof automatic!=='boolean')throw new Error('Opção automática inválida.');cfg.automatic=automatic;}
             await writePrivate(this.file,cfg);
         });
-        if(bootstrap){await this.prepare();await this.sync();}
+        if(bootstrap){await this.prepare(); if((await this.config()).automatic) await this.sync();}
         return this.status();
     }
     connect(input = {}) { return this.exclusive(() => this.auth.authorize({ picker: input.picker === true })); }
@@ -155,21 +155,31 @@ export class GoogleSync {
             if (check.values.Config.find(r => r[0] === k)?.[1] !== v)
                 throw new Error('Vínculos Google não conferem após a escrita.');
     }
-    sync({ path: directory } = {}) { return this.exclusive(async () => { this.running = true; const cfg = await this.config(); try {
+    sync({ path: directory, reconcile = false } = {}) { return this.exclusive(async () => { this.running = true; const cfg = await this.config(); try {
         if ((await this.auth.status()).authorizing) throw new Error('Conclua a autorização Google antes de sincronizar.');
         if (!cfg.prepared)
             throw new Error('Prepare a estrutura primeiro.');
-        const projects = directory ? [{ path: directory }] : await this.app.registry.list({ withSize: false, discover: true });
+        const target = directory ? path.resolve(directory) : null;
+        const interrupted = cfg.attempt && ['running','partial'].includes(cfg.attempt.state);
+        if (interrupted && (!reconcile || cfg.attempt.path !== target)) throw new Error('Sincronização anterior incompleta. Reconcilie o mesmo escopo antes de iniciar outra.');
+        const projects = directory ? [{ path: target }] : await this.app.registry.list({ withSize: false, discover: true });
         cfg.warnings=[];
         const results = [], failures = [];
+        const journal = interrupted ? [...(cfg.attempt.journal || [])] : [];
+        cfg.attempt = { id: randomUUID(), path: target, state: 'running', done: 0, total: projects.length, phase: 'Conferindo projetos', journal, startedAt: new Date().toISOString() };
+        await writePrivate(this.file,cfg);
+        const record = async (entry) => { cfg.attempt.journal.push({ ...entry, at: new Date().toISOString() }); cfg.attempt.phase = entry.phase; await writePrivate(this.file,cfg); };
         for (const entry of projects) {
-            if (['missing', 'invalid'].includes(entry.status))
-                continue;
-            try { results.push(await this.syncProject(cfg, await readProjectDirectory(entry.path))); }
-            catch (error) { failures.push(`${entry.title || path.basename(entry.path)}: ${error.message}`); }
+            if (['missing', 'invalid'].includes(entry.status)) { cfg.attempt.done++; continue; }
+            try {
+                await record({ phase:'Conferindo projeto', projectPath: entry.path });
+                results.push(await this.syncProject(cfg, await readProjectDirectory(entry.path), { record, manual: Boolean(directory) }));
+                cfg.attempt.done++;
+            } catch (error) { failures.push(`${entry.title || path.basename(entry.path)}: ${error.message}`); break; }
             await writePrivate(this.file, cfg);
         }
         if (failures.length) throw new Error(`${results.length} projeto(s) conferido(s); ${failures.length} pendência(s): ${failures.join(' · ')}`);
+        cfg.attempt.state = 'completed'; cfg.attempt.phase = 'Conferido'; cfg.attempt.finishedAt = new Date().toISOString();
         cfg.lastSync = new Date().toISOString();
         cfg.error = null;
         await writePrivate(this.file, cfg);
@@ -177,18 +187,24 @@ export class GoogleSync {
     }
     catch (e) {
         cfg.error = e.message;
+        if (cfg.attempt?.state === 'running') { cfg.attempt.state = 'partial'; cfg.attempt.error = e.message; cfg.attempt.finishedAt = new Date().toISOString(); }
         await writePrivate(this.file, cfg);
         throw e;
     }
     finally {
         this.running = false;
     } }); }
-    async syncProject(cfg, project) {
+    async syncProject(cfg, project, { record = async () => {}, manual = false } = {}) {
         const key = hash(project.id);
         const prior = cfg.projects[key];
-        if (prior?.revision === project.revision)
+        if (prior?.revision === project.revision && (!manual || prior.manualRevision === project.revision))
             return { id: prior.id, unchanged: true };
-        if (!prior?.id && !/\b(?:VD|SH)_\d{4,}\b/.test(project.title) && this.api.reserveId) { const reserved = await this.api.reserveId(cfg.spreadsheetId,project.type==='short'?'SH':'VD',key); if(reserved){cfg.projects[key]={id:reserved};await writePrivate(this.file,cfg);} }
+        const pack = project.creative?.packaging || {};
+        const variants = [['A',pack.thumbnailA||pack.thumbnailMediaId],...(project.type==='short'?[]:[['B',pack.thumbnailB]])];
+        const chosen = project.type==='short'?'A':pack.selectedThumbnail || 'A';
+        if(manual && variants.some(([,mediaId])=>mediaId) && !variants.find(([label,mediaId])=>label===chosen&&mediaId))throw new Error('Escolha uma thumbnail disponível antes de sincronizar.');
+        if(manual)for(const [,mediaId] of variants.filter(([label])=>label===chosen)){if(mediaId){const item=project.media?.find(m=>m.id===mediaId);if(!item||item.kind!=='image'||!['owned','licensed','authorized'].includes(item.rights))throw new Error('Thumbnail escolhida aguarda arquivo e direitos confirmados.');}}
+        if (!prior?.id && !/\b(?:VD|SH)_\d{4,}\b/.test(project.title) && this.api.reserveId) { await record({ phase:'Reservando ID', projectId: project.id }); const reserved = await this.api.reserveId(cfg.spreadsheetId,project.type==='short'?'SH':'VD',key); if(reserved){cfg.projects[key]={id:reserved};await writePrivate(this.file,cfg);} }
         const snap = await this.snapshot(cfg.spreadsheetId);
         if (schemaIssues(snap.meta, snap.values).length)
             throw new Error('As abas mudaram. Valide a estrutura novamente.');
@@ -228,22 +244,30 @@ export class GoogleSync {
             if(!agrees)throw new Error(`${id} já existe na planilha com outro conteúdo. Confira o vínculo; não foi sobrescrito.`);
             const url=safeGoogleLink(row[9]);
             if(row[9]&&!url)throw new Error(`${id}: vínculo de roteiro inválido na planilha.`);
-            if(url){const docId=googleId(url), expectedFolder=cfg.folders[`Roteiros/${project.type==='short'?'Shorts':'Longos'}`], f=await this.api.file(docId);if(f.mimeType!==MIME.doc||f.trashed||!f.parents?.includes(expectedFolder))throw new Error(`${id}: confira a identidade e pasta do roteiro existente.`);const remote=await this.api.docs(docId);cfg.projects[key]={id,docId,docHash:hash(docText(remote)),docRevision:remote.revisionId};await writePrivate(this.file,cfg);}
+            if(url){const docId=googleId(url), expectedFolder=cfg.projects[key]?.folderId || cfg.folders[`Roteiros/${project.type==='short'?'Shorts':'Longos'}`], f=await this.api.file(docId);if(f.mimeType!==MIME.doc||f.trashed||!f.parents?.includes(expectedFolder))throw new Error(`${id}: confira a identidade e pasta do roteiro existente.`);const remote=await this.api.docs(docId);cfg.projects[key]={...cfg.projects[key],id,docId,docHash:hash(docText(remote)),docRevision:remote.revisionId};await writePrivate(this.file,cfg);}
         }
         const existing = rows[index] || [];
         if (prior?.managed)
             for (const [c, v] of Object.entries(prior.managed).filter(([c]) => c !== '3'))
                 if (String(existing[Number(c)] ?? '') !== v)
                     throw new Error(`${id}: célula editada no Google. Reconcilie antes de sincronizar.`);
-        const folder = cfg.folders[`Roteiros/${project.type === 'short' ? 'Shorts' : 'Longos'}`];
         let checkpoint = cfg.projects[key];
+        if (manual && !checkpoint?.docId && !checkpoint?.folderId) {
+            await record({ phase:'Preparando pasta da produção', id });
+            const group = await this.ensure('Produções', MIME.folder, cfg.rootId, `${cfg.installation}:producoes`);
+            const target = await this.ensure(id, MIME.folder, group.id, `${cfg.installation}:${key}:folder`);
+            checkpoint = cfg.projects[key] = { ...checkpoint, id, folderId: target.id };
+            await record({ phase:'Pasta conferida', id, folderId:target.id });
+        }
+        const folder = checkpoint?.folderId || cfg.folders[`Roteiros/${project.type === 'short' ? 'Shorts' : 'Longos'}`];
         if (!checkpoint?.docId) {
             const documentKey = `${cfg.installation}:${key}:script`;
             const files = await this.api.list(`appProperties has { key='contentlabKey' and value='${quote(documentKey)}' }`);
             if (files.length > 1)
                 throw new Error('Documentos duplicados.');
+            await record({ phase:'Localizando ou criando roteiro', id, key:documentKey });
             const f = files[0] || await this.api.create(`${id} — ${project.title}`, MIME.doc, folder, documentKey);
-            checkpoint = cfg.projects[key] = { id, docId: f.id };
+            checkpoint = cfg.projects[key] = { ...checkpoint, id, docId: f.id };
             await writePrivate(this.file, cfg);
         }
         const docId = checkpoint.docId;
@@ -278,18 +302,20 @@ export class GoogleSync {
         if (current !== text + '\n') {
             checkpoint.pendingDocHash = hash(text + '\n');
             await writePrivate(this.file, cfg);
+            await record({ phase:'Gravando roteiro', id, docId, expectedRevision:doc.revisionId });
             await this.api.docs(docId, ':batchUpdate', { method: 'POST', body: { writeControl: { requiredRevisionId: doc.revisionId }, requests } });
             verified = await this.api.docs(docId);
             if (docText(verified) !== text + '\n') throw new Error('Texto do roteiro divergiu na leitura de retorno.');
         }
+        await record({ phase:'Roteiro conferido', id, docId, revision:verified.revisionId });
         checkpoint.docHash = hash(docText(verified));
         checkpoint.docRevision = verified.revisionId;
         delete checkpoint.pendingDocHash;
         await writePrivate(this.file, cfg);
-        const pack = project.creative?.packaging || {};
         const managed = { 0: id, 1: project.type === 'short' ? 'SHORT' : 'LONGO', 2: project.creative?.brief?.thesis || project.title, 5: pack.titleA || '', 6: project.type === 'short' ? '' : pack.titleB || '', 9: `https://docs.google.com/document/d/${docId}/edit` };
         if (project.type === 'short') managed[8] = '';
-        for(const [variant,mediaId] of [['A',pack.thumbnailA||pack.thumbnailMediaId],...(project.type==='short'?[]:[['B',pack.thumbnailB]])]) {
+        if (manual && prior?.managed) for (const col of [7,8]) if (prior.managed[col] !== undefined && !(project.type==='short' && col===8)) managed[col]=prior.managed[col];
+        for(const [variant,mediaId] of (manual ? variants.filter(([label])=>label===chosen) : variants)) {
             if(!mediaId)continue;
             const media=project.media?.find(m=>m.id===mediaId);
             if(!media||media.kind!=='image'||!['owned','licensed','authorized'].includes(media.rights)){cfg.warnings||=[];cfg.warnings.push(`${id}: thumbnail ${variant} aguarda arquivo e direitos confirmados.`);continue;}
@@ -297,10 +323,12 @@ export class GoogleSync {
             if((await stat(file)).size>8*1024*1024)throw new Error(`${id}: thumbnail acima de 8 MB.`);const bytes=await readFile(file);const digest=createHash('sha256').update(bytes).digest('hex');
             const mime=bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'image/png':bytes[0]===255&&bytes[1]===216?'image/jpeg':bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'?'image/webp':null;
             if(!mime)throw new Error(`${id}: formato da thumbnail ${variant} inválido.`);
-            const parent=cfg.folders[`Thumbnails/${project.type==='short'?'Shorts':'Longos'}`],keyName=`${cfg.installation}:${key.slice(0,24)}:${variant}:${digest.slice(0,16)}`;
+            const parent=checkpoint.folderId || cfg.folders[`Thumbnails/${project.type==='short'?'Shorts':'Longos'}`],keyName=`${cfg.installation}:${key.slice(0,24)}:${variant}:${digest.slice(0,16)}`;
             const files=await this.api.list(`appProperties has { key='contentlabKey' and value='${quote(keyName)}' }`);if(files.length>1)throw new Error('Thumbnails duplicadas no Drive.');
+            await record({phase:'Enviando thumbnail '+variant,id,variant,key:keyName,parent,sha256:digest,bytes:bytes.length});
             const uploaded=files[0]||await this.api.uploadImage(`${id} — Thumbnail ${variant}`,file,mime,parent,keyName);
             const verified=await this.api.file(uploaded.id);if(verified.mimeType!==mime||!verified.parents?.includes(parent)||verified.trashed)throw new Error('Thumbnail enviada para um destino incompatível.');
+            await record({phase:'Thumbnail conferida '+variant,id,variant,fileId:uploaded.id,parent,sha256:digest});
             managed[variant==='A'?7:8]=`https://drive.google.com/file/d/${uploaded.id}/view`;
         }
         const stage = project.stages?.find(s => s.state === 'active' || s.state === 'changes_requested')?.id;
@@ -325,12 +353,14 @@ export class GoogleSync {
         const fresh = await this.snapshot(cfg.spreadsheetId);
         if (JSON.stringify(fresh.values) !== JSON.stringify(snap.values))
             throw new Error('A planilha mudou durante a sincronização. Releia e tente novamente.');
+        await record({ phase:'Gravando planilha', id, spreadsheetId:cfg.spreadsheetId });
         if(this.api.atomicSheetUpdate)await this.api.atomicSheetUpdate(cfg.spreadsheetId,snap.values,updates);else await this.api.sheets(cfg.spreadsheetId, ':batchUpdate', { method: 'POST', body: { requests: updates } });
         const check = await this.snapshot(cfg.spreadsheetId);
         const confirmed = check.values['Produções'].filter(r => r[0] === id);
         if (confirmed.length !== 1 || Object.entries(managed).some(([c, v]) => String(confirmed[0][Number(c)] ?? '') !== v))
             throw new Error('Linha da produção divergiu na leitura de retorno.');
-        cfg.projects[key] = { ...checkpoint, managed, revision: project.revision, syncedAt: new Date().toISOString() };
+        await record({ phase:'Planilha conferida', id, spreadsheetId:cfg.spreadsheetId });
+        cfg.projects[key] = { ...checkpoint, managed, revision: project.revision, ...(manual?{manualRevision:project.revision}:{}), syncedAt: new Date().toISOString() };
         return { id, docId, revision: project.revision };
     }
     async archive({query='',type='',status=''}={}) {
@@ -353,7 +383,7 @@ export class GoogleSync {
     }
     async reserveTitle(title,type,operationId) {
         const cfg=await this.config();
-        if(!cfg.prepared||/\b(?:VD|SH)_\d{4,}\b/.test(title))return title;
+        if(!cfg.prepared||!cfg.automatic||/\b(?:VD|SH)_\d{4,}\b/.test(title))return title;
         return this.exclusive(async()=>{const prefix=type==='short'?'SH':'VD';const id=await this.api.reserveId?.(cfg.spreadsheetId,prefix,hash(operationId));return id?`${id} — ${title}`:title;});
     }
     schedule(){clearTimeout(this.scheduled);this.scheduled=setTimeout(()=>this.tick(),2000);this.scheduled.unref();}
@@ -363,7 +393,7 @@ export class GoogleSync {
         return; this.ticking = true; try {
         const cfg = await this.config();
         const auth = await this.auth.status();
-        if (cfg.automatic && cfg.prepared && auth.connected && !auth.authorizing)
+        if (cfg.automatic && cfg.prepared && auth.connected && !auth.authorizing && !['running','partial'].includes(cfg.attempt?.state))
             await this.sync();
     }
     catch { /* erro visível no status, trabalho local preservado */ }
