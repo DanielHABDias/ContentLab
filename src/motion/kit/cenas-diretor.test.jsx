@@ -12,7 +12,7 @@ import { planosConfronto } from './confronto';
 
 afterEach(() => { cleanup(); Object.assign(clock, { frame: 0, width: 1920, height: 1080 }); });
 
-const novas = ['confronto'];
+const novas = ['confronto', 'vozNarrador', 'ranking', 'capitulo'];
 test('new director scenes are in the contract, the catalog (with preview) and the scene map', () => {
   novas.forEach(name => { expect(MOTION_SCENES).toContain(name); expect(catalog.cenas[name].previa.segundos).toBeGreaterThan(0); expect(catalog.cenas[name].exemplo).toBeTruthy(); expect(SCENES[name]).toBeTypeOf('function'); });
 });
@@ -127,4 +127,21 @@ test('moldura only on raw full-screen work media; it shows the channel watermark
   expect(intensidadeTV('forte')).toBe(1); expect(intensidadeTV(true)).toBeLessThan(0.5);
   expect(tvFilter('forte', 1080)).toBe(tvFilter('forte', 1080));
   expect(tvFilter(false)).toBeUndefined();
+});
+
+test('ranking counts down from the last place to number one; capitulo shows the number, the title and the chapter trail', async () => {
+  const { passosRanking } = await import('./ranking');
+  const passos = passosRanking(3, 300, 'TOP 3');
+  expect(passos.map(p => p.foco)).toEqual([-1, 2, 1, 0]);
+  expect(passos[3].end - passos[3].start).toBeGreaterThan(passos[1].end - passos[1].start);
+  const itens = [{ nome: 'PRIMEIRO' }, { nome: 'SEGUNDO' }, { nome: 'TERCEIRO' }];
+  clock.frame = passos[1].start + 20;
+  const r = render(<SCENES.ranking len={300} itens={itens} titulo="TOP 3"/>).container;
+  expect(r.querySelectorAll('[data-ranking-item]').length).toBe(3);
+  expect(r.textContent).toContain('TERCEIRO');
+  cleanup(); clock.frame = 60;
+  const c = render(<SCENES.capitulo len={150} numero={2} titulo="A QUEDA" total={5}/>).container;
+  expect(c.querySelector('[data-capitulo-numero]').textContent).toBe('02');
+  expect(c.textContent).toContain('CAPÍTULO 2');
+  expect(c.querySelector('[data-capitulo-trilha]').children.length).toBe(5);
 });

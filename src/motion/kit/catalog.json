@@ -2974,6 +2974,81 @@
         }
       },
       "som": "nenhum: a própria narração é o som; no máximo um whoosh-lento na entrada"
+    },
+    "ranking": {
+      "uso": "Ranking em contagem regressiva (top 3 a top 10): os itens ficam numa fila de painéis de HQ em 2.5D e a câmera viaja do último colocado até o primeiro. Abre num plano geral com o título em neon; em cada posição o painel em foco cresce à frente, o número acende gigante atrás dele, nome e valor estouram embaixo e os outros recuam no escuro. O nº 1 chega com antecipação, clarão, raios de luz e tremor. Para listas ('os 5 vilões mais fortes', 'as 3 maiores bilheterias'); para apresentar personagens sem ordem, use elencoCinema",
+      "props": {
+        "itens": "lista de 2–10 { nome, midia?: media:<id> (cena da obra ou PNG recortado), valor?: texto curto (nota, bilheteria), cor?: cor da luz }, NA ORDEM DO RANKING: o primeiro da lista é o nº 1 (mostrado por último)",
+        "titulo": "título do plano de abertura (ex.: TOP 5 VILÕES)",
+        "luz": "cor padrão da luz (o nº 1 é amarelo)",
+        "fundo": "fundo (padrão gradiente)",
+        "tom": "cor do fundo (padrão roxo escuro)"
+      },
+      "exemplo": {
+        "titulo": "TOP 3 VILÕES",
+        "itens": [
+          {
+            "nome": "O MAIS TEMIDO",
+            "midia": "media:<id-a>",
+            "valor": "NOTA 10"
+          },
+          {
+            "nome": "O ESTRATEGISTA",
+            "midia": "media:<id-b>",
+            "valor": "NOTA 9"
+          },
+          {
+            "nome": "O CAÓTICO",
+            "midia": "media:<id-c>",
+            "valor": "NOTA 8"
+          }
+        ]
+      },
+      "previa": {
+        "segundos": 10
+      },
+      "som": "whoosh-rapido em cada troca de posição; riser-reverso antes do nº 1 e impact + sub na chegada dele"
+    },
+    "capitulo": {
+      "uso": "Abertura de capítulo (virada de capítulo do roteiro): número do capítulo gigante em contorno com meio-tom ao fundo, CAPÍTULO N em neon, título caindo letra a letra, subtítulo opcional, trilha de capítulos embaixo (anteriores acesos, o atual carregando) e, com `midia`, uma tira de filme com a cena da obra atrás do título. Faixas de cinema; no fim a câmera mergulha no número e entrega ao próximo beat. Não usar para o gancho (use titulo)",
+      "props": {
+        "numero": "número do capítulo (obrigatório)",
+        "titulo": "título do capítulo (obrigatório, curto)",
+        "subtitulo": "linha menor (opcional)",
+        "total": "total de capítulos (mostra a trilha quando > 1)",
+        "midia": "media:<id> da cena da obra para a tira de filme (opcional)",
+        "inicio": "segundo inicial do vídeo",
+        "cor": "cor da luz (padrão amarelo)",
+        "mergulho": "false para não mergulhar no fim",
+        "fundo": "fundo (padrão gradiente)",
+        "tom": "cor do fundo"
+      },
+      "exemplo": {
+        "numero": 2,
+        "titulo": "A QUEDA",
+        "subtitulo": "QUANDO TUDO MUDOU",
+        "total": 5,
+        "midia": "media:<id-a>"
+      },
+      "previa": {
+        "segundos": 5
+      },
+      "variantes": {
+        "semMidia": {
+          "uso": "só tipografia e a trilha de capítulos, em vermelho",
+          "exemplo": {
+            "numero": 4,
+            "titulo": "O PREÇO",
+            "total": 6,
+            "cor": "vermelho",
+            "tom": "#1a0306"
+          },
+          "previa": {
+            "segundos": 5
+          }
+        }
+      },
+      "som": "riser curto no começo, impact quando o título assenta (~0,6 s), whoosh-lento no mergulho final"
     }
   },
   "thumbnail": {
