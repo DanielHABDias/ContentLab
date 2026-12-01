@@ -13,6 +13,7 @@ import { Assets, Background, SCENES } from '../motion/kit/scenes';
 import { Film } from '../motion/kit/fx';
 import { PersonagemCtx } from '../motion/kit/Personagem';
 import { TelaFinal } from '../motion/kit/telafinal';
+import { Extras } from '../motion/kit/overlays';
 
 /** Prévias ao vivo do kit no navegador (@remotion/player): as mesmas cenas e fundos do render. */
 const FPS = 30;
@@ -21,13 +22,15 @@ const DEMO_CHARACTER = { poses: { parado: { src: demoFigure, w: 620, h: 1000 } }
 
 const SceneLazy3D = React.lazy(() => import('../motion/kit/three').then(module => ({ default: module.SCENES_3D.paineis3d })));
 
-function SceneDemo({ scene, props, len }) {
+function SceneDemo({ scene, props: raw, len }) {
+  // Prévias de extras (caixinhas, onda sonora): o exemplo traz `extras`, desenhados por cima da cena como no render.
+  const { extras, ...props } = raw || {};
   // A cena WebGL (three.js) é pesada: só carrega quando for a escolhida, para as outras prévias abrirem rápido.
   const Scene = scene === 'telafinal' ? TelaFinal : SCENES[scene] || SceneLazy3D;
   const demoAssets = { demo0: { src: quadro1, kind: 'image', w: 1600, h: 900 }, demo1: { src: quadro2, kind: 'image', w: 1600, h: 900 }, demo2: { src: quadro3, kind: 'image', w: 1600, h: 900 }, demoRecorte: { src: demoFigure, kind: 'image', w: 620, h: 1000 }, ...(NARRATIVE_SCENES[scene] ? { demo0: { src: shield, kind: 'image', w: 1000, h: 1000 }, demo1: { src: lamp, kind: 'image', w: 1000, h: 1000 }, demo2: { src: scale, kind: 'image', w: 1000, h: 1000 } } : {}) };
   const demo = (value, index = 0, nested = false) => Array.isArray(value) ? value.map((item, i) => demo(item, i, true)) : value && typeof value === 'object' ? { ...Object.fromEntries(Object.entries(value).map(([key, item]) => [key, demo(item, index, true)])), ...(nested && 'titulo' in value ? { midia: `media:demo${index % 3}` } : {}) } : value;
   const input = NARRATIVE_SCENES[scene] ? { ...demo(props), ...(scene === 'lupaEvidencia' ? { midia: 'media:demo0' } : {}) } : props;
-  const view = <Assets.Provider value={demoAssets}><AbsoluteFill style={{ background: '#000' }}><React.Suspense fallback={null}>{Scene ? <Scene len={len} {...input}/> : null}</React.Suspense><Film/></AbsoluteFill></Assets.Provider>;
+  const view = <Assets.Provider value={demoAssets}><AbsoluteFill style={{ background: '#000' }}><React.Suspense fallback={null}>{Scene ? <Scene len={len} {...input}/> : null}</React.Suspense>{extras?.length ? <Extras extras={extras} fps={FPS} beatLen={len}/> : null}<Film/></AbsoluteFill></Assets.Provider>;
   return <PersonagemCtx.Provider value={DEMO_CHARACTER}>{view}</PersonagemCtx.Provider>;
 }
 

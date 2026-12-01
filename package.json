@@ -35,6 +35,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@react-three/fiber": "^9.3.0",
     "@remotion/bundler": "4.0.543",
+    "@remotion/media-utils": "4.0.543",
     "@remotion/player": "4.0.543",
     "@remotion/renderer": "4.0.543",
     "@remotion/three": "^4.0.543",

@@ -2853,6 +2853,65 @@
         "segundos": 9
       },
       "som": "whoosh-rapido em cada troca de plano (chicote); sub baixo na abertura; nenhum som sobre as palavras"
+    },
+    "vozNarrador": {
+      "uso": "A voz em destaque: o personagem do projeto (ou um PNG `midia`) à frente, com contraluz, e atrás dele uma onda sonora QUADRADA gigante que reage à narração de verdade (no render lê o áudio da narração montada; sem áudio, pulsa nas palavras da transcrição; na prévia, um envelope sintético). 2.5D: a onda distante anda menos que o personagem; a câmera empurra devagar e respira com o volume. Use em trechos de fala sem imagem forte da obra, abertura com a voz do narrador, opinião e chamadas diretas ao público",
+      "props": {
+        "estilo": "espelhada (padrão: barras que crescem para cima e para baixo do meio) | barras (sobem da base) | blocos (equalizador de quadrados, acesos na cor) | degraus (linha em escada em neon)",
+        "cor": "cor da onda e da luz (padrão amarelo)",
+        "texto": "texto neon opcional em cima (curto)",
+        "midia": "media:<id> de um PNG para usar no lugar do personagem do projeto (opcional)",
+        "humor": "humor da pose do personagem (padrão determinado)",
+        "pose": "pose exata do pacote (opcional)",
+        "barras": "quantidade de barras (6–64; padrão 36 no 16:9 e 18 no 9:16)",
+        "fundo": "fundo (padrão gradiente)",
+        "tom": "cor do fundo (padrão roxo escuro)"
+      },
+      "exemplo": {
+        "estilo": "espelhada",
+        "cor": "amarelo",
+        "texto": "OUVE ISSO"
+      },
+      "previa": {
+        "segundos": 6
+      },
+      "variantes": {
+        "blocos": {
+          "uso": "equalizador de blocos quadrados (pixel), acesos na cor e quentes no topo",
+          "exemplo": {
+            "estilo": "blocos",
+            "cor": "#3FE0FF",
+            "fundo": "grade-neon",
+            "tom": "#3FE0FF"
+          },
+          "previa": {
+            "segundos": 6
+          }
+        },
+        "degraus": {
+          "uso": "onda em escada (degraus retos) em neon, fina e elegante",
+          "exemplo": {
+            "estilo": "degraus",
+            "cor": "vermelho",
+            "texto": "A VOZ"
+          },
+          "previa": {
+            "segundos": 6
+          }
+        },
+        "barras": {
+          "uso": "barras retas que sobem da base atrás do personagem",
+          "exemplo": {
+            "estilo": "barras",
+            "cor": "amarelo",
+            "fundo": "quadrinhos"
+          },
+          "previa": {
+            "segundos": 6
+          }
+        }
+      },
+      "som": "nenhum: a própria narração é o som; no máximo um whoosh-lento na entrada"
     }
   },
   "thumbnail": {
@@ -2917,16 +2976,118 @@
     ]
   },
   "extras": {
-    "uso": "por cima de qualquer cena, no campo extras do beat (tempos relativos ao beat). Campo do beat `faixas`: cinema (letterbox preto que entra em 0,25 s) ou ornamento (faixas finas decoradas, trechos de filme)",
+    "uso": "por cima de qualquer cena, no campo extras do beat (tempos relativos ao beat). Campo do beat `faixas`: cinema (letterbox preto que entra em 0,25 s) ou ornamento (faixas finas decoradas, trechos de filme). Os extras com `variantes` têm prévia na Documentação (como `caixinha:inscricao`), por cima de uma cena da obra",
     "caixinha": {
       "props": {
-        "preset": "inscricao | like | sininho | opiniao | spoiler | fonte | comenta | livre",
-        "texto": "texto próprio (livre, fonte)",
-        "canto": "superior-esquerdo | superior-direito | inferior-esquerdo | inferior-direito",
+        "preset": "inscricao (vermelha, texto branco, botão do YouTube) | inscricaoClara (branca, texto preto, botão do YouTube) | instagram (cores do Instagram, logo e @diasverso) | like | sininho | comenta | produto (produto recomendado na descrição) | curso (curso recomendado na descrição) | opiniao | spoiler | fonte | livre (texto do criador, raro)",
+        "texto": "troca o texto principal (livre, fonte, ou outro @ no instagram)",
+        "canto": "superior-esquerdo | superior-direito | inferior-esquerdo | inferior-direito (padrão: inferior-esquerdo no 16:9, superior-direito no 9:16)",
         "at": "segundos dentro do beat",
-        "duracao": "segundos"
+        "duracao": "segundos (padrão 3,5)"
       },
-      "regra": "lembretes que não precisam ser falados: inscrição perto de 20% do vídeo, like perto de 55%, opinião nas frases opinativas, spoiler antes de revelar final"
+      "regra": "CTA pequeno de meio de vídeo, num canto, sem parar o vídeo: entra com antecipação, faz o gesto (clique vira INSCRITO/SEGUINDO, sino balança, like estoura) e sai. Ao longo do vídeo: inscrição perto de 20%, like perto de 55%, sininho ou instagram depois de 60%, produto/curso quando o assunto toca no que está na descrição, comenta perto do fim. Não repetir a mesma em seguida (no mínimo ~60–90 s entre caixinhas), nunca sobre o rosto, a legenda ou uma fala importante; som: pop na entrada e clique no gesto",
+      "variantes": {
+        "inscricao": {
+          "exemplo": {
+            "tipo": "caixinha",
+            "preset": "inscricao",
+            "at": 0.3,
+            "duracao": 3.6
+          },
+          "previa": {
+            "segundos": 4.5
+          }
+        },
+        "inscricaoClara": {
+          "exemplo": {
+            "tipo": "caixinha",
+            "preset": "inscricaoClara",
+            "at": 0.3,
+            "duracao": 3.6
+          },
+          "previa": {
+            "segundos": 4.5
+          }
+        },
+        "instagram": {
+          "exemplo": {
+            "tipo": "caixinha",
+            "preset": "instagram",
+            "at": 0.3,
+            "duracao": 3.6
+          },
+          "previa": {
+            "segundos": 4.5
+          }
+        },
+        "like": {
+          "exemplo": {
+            "tipo": "caixinha",
+            "preset": "like",
+            "at": 0.3,
+            "duracao": 3.6
+          },
+          "previa": {
+            "segundos": 4.5
+          }
+        },
+        "sininho": {
+          "exemplo": {
+            "tipo": "caixinha",
+            "preset": "sininho",
+            "at": 0.3,
+            "duracao": 3.6
+          },
+          "previa": {
+            "segundos": 4.5
+          }
+        },
+        "comenta": {
+          "exemplo": {
+            "tipo": "caixinha",
+            "preset": "comenta",
+            "at": 0.3,
+            "duracao": 3.6
+          },
+          "previa": {
+            "segundos": 4.5
+          }
+        },
+        "produto": {
+          "exemplo": {
+            "tipo": "caixinha",
+            "preset": "produto",
+            "at": 0.3,
+            "duracao": 3.6
+          },
+          "previa": {
+            "segundos": 4.5
+          }
+        },
+        "curso": {
+          "exemplo": {
+            "tipo": "caixinha",
+            "preset": "curso",
+            "at": 0.3,
+            "duracao": 3.6
+          },
+          "previa": {
+            "segundos": 4.5
+          }
+        },
+        "livre": {
+          "exemplo": {
+            "tipo": "caixinha",
+            "preset": "livre",
+            "at": 0.3,
+            "duracao": 3.6,
+            "texto": "LINK DO EPISÓDIO NA DESCRIÇÃO"
+          },
+          "previa": {
+            "segundos": 4.5
+          }
+        }
+      }
     },
     "recorte": {
       "props": {
@@ -2953,6 +3114,52 @@
         "cor": "#RRGGBB (padrão branco)"
       },
       "regra": "palavra-chave da narração no espaço vazio ao lado da cabeça do personagem da obra, sincronizada com a fala; sem caixa e sem contorno, sombra suave; grotesca pesada (Inter Black). Não usar junto da legenda no mesmo trecho"
+    },
+    "ondaSonora": {
+      "props": {
+        "posicao": "canto-inferior-esquerdo (padrão) | canto-inferior-direito | base | topo",
+        "estilo": "barras (padrão) | espelhada | blocos | degraus",
+        "cor": "cor (padrão amarelo)",
+        "tamanho": "0,5–2 (escala)",
+        "barras": "quantidade (padrão 12 no canto, 32 na base)",
+        "at": "segundos dentro do beat",
+        "duracao": "segundos (padrão: o beat inteiro)"
+      },
+      "regra": "onda quadrada discreta que reage à narração por cima de qualquer cena (lê o áudio da narração montada no render). Use em trechos só de voz, cenas paradas de texto ou para marcar quem está falando; não use junto da legenda na base",
+      "variantes": {
+        "canto": {
+          "exemplo": {
+            "tipo": "ondaSonora",
+            "posicao": "canto-inferior-esquerdo",
+            "estilo": "barras"
+          },
+          "previa": {
+            "segundos": 5
+          }
+        },
+        "base": {
+          "exemplo": {
+            "tipo": "ondaSonora",
+            "posicao": "base",
+            "estilo": "espelhada",
+            "cor": "#3FE0FF"
+          },
+          "previa": {
+            "segundos": 5
+          }
+        },
+        "blocos": {
+          "exemplo": {
+            "tipo": "ondaSonora",
+            "posicao": "canto-inferior-direito",
+            "estilo": "blocos",
+            "cor": "vermelho"
+          },
+          "previa": {
+            "segundos": 5
+          }
+        }
+      }
     }
   }
 }

@@ -10,6 +10,7 @@ import { Asset, Assets, SCENES } from './scenes';
 import { BackgroundSlot } from './stage';
 import { TelaFinal } from './telafinal';
 import { narrationSegments, narrationToVideo, pauseWindows } from './pausas.js';
+import { InicioBeat, NarracaoCtx } from './onda-sonora';
 
 /**
  * Composição única do roteiro em beats (contrato `contentlab-motion-v1`).
@@ -105,6 +106,7 @@ export const MotionVideo: React.FC<MotionProps> = (raw) => {
   return (
     <Assets.Provider value={assets}>
       <PersonagemCtx.Provider value={personagem}>
+      <NarracaoCtx.Provider value={{ src: narration || null, words: spoken, pausas }}>
       <AbsoluteFill style={{ background: '#000' }}>
         {beats.map(beat => {
           const Scene = ALL_SCENES[beat.scene];
@@ -113,7 +115,7 @@ export const MotionVideo: React.FC<MotionProps> = (raw) => {
           const fluidIn = index > 0 && (beat.transicao ?? 'fluida') === 'fluida';
           // O beat que sai fica montado alguns quadros por baixo do próximo, que entra com fusão: o fundo e as formas se transformam sem corte seco.
           const tail = next && Math.abs(frames(next.at) - (frames(beat.at) + len)) <= 1 && (next.transicao ?? 'fluida') === 'fluida' ? FLUID_TAIL : 0;
-          return Scene ? <Sequence key={beat.id} from={frames(beat.at)} durationInFrames={len + tail} style={{ isolation: 'isolate', zIndex: 0 }}><Fluida len={len} tail={tail} fluidIn={fluidIn}><Scene len={len} {...(beat.props || {})} />{beat.extras?.length ? <Extras extras={beat.extras} fps={fps} beatLen={len} /> : null}{beat.faixas ? <FaixasBeat tipo={beat.faixas} /> : null}</Fluida></Sequence> : null;
+          return Scene ? <Sequence key={beat.id} from={frames(beat.at)} durationInFrames={len + tail} style={{ isolation: 'isolate', zIndex: 0 }}><InicioBeat.Provider value={frames(beat.at)}><Fluida len={len} tail={tail} fluidIn={fluidIn}><Scene len={len} {...(beat.props || {})} />{beat.extras?.length ? <Extras extras={beat.extras} fps={fps} beatLen={len} /> : null}{beat.faixas ? <FaixasBeat tipo={beat.faixas} /> : null}</Fluida></InicioBeat.Provider></Sequence> : null;
         })}
         {beats.filter(b => b.flash !== false && b.transicao === 'corte' && b.at > 0).map(b => <Flash key={`f${b.id}`} at={frames(b.at)} length={5} />)}
         <Film />
@@ -130,6 +132,7 @@ export const MotionVideo: React.FC<MotionProps> = (raw) => {
           <Sequence key={`${beat.id}-${i}`} from={frames(beat.at + (cue.at || 0))} durationInFrames={frames(3)}><Audio src={staticFile(`sfx/${cue.name}.wav`)} volume={cue.volume ?? 0.5} /></Sequence>
         )))}
       </AbsoluteFill>
+      </NarracaoCtx.Provider>
       </PersonagemCtx.Provider>
     </Assets.Provider>
   );

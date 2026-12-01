@@ -24,6 +24,7 @@ import { SCENES_TRANSICOES } from './transicoes';
 import { SCENES_CAPAS } from './capas';
 import { SCENES_CINEMA } from './cinema-cenas';
 import { SCENES_CONFRONTO } from './confronto';
+import { SCENES_ONDA } from './onda-sonora';
 import { EntradaTitulo, TituloCorte } from './titulo';
 import { Numero } from './numero';
 
@@ -430,4 +431,4 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
 };
 
 /** Catálogo das cenas (nome usado no roteiro em beats → componente). */
-export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, apresentacaoPersonagem: ApresentacaoPersonagem, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, ...SCENES_CAPAS, ...SCENES_CINEMA, ...SCENES_CONFRONTO, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
+export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, apresentacaoPersonagem: ApresentacaoPersonagem, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, ...SCENES_CAPAS, ...SCENES_CINEMA, ...SCENES_CONFRONTO, ...SCENES_ONDA, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };

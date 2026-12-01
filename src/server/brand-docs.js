@@ -84,6 +84,12 @@ const withDemoMedia = (value, state = { n: 0 }, key = '', parent = '') => {
   return value;
 };
 
+/** Extras com `variantes` (caixinhas, onda sonora) aparecem como `extra:variante`, por cima de uma cena da obra em tela cheia. */
+const EXTRA_HOST = { scene: 'evidencia', example: { midia: 'media:demo0', cheia: true, movimento: 'entrar' } };
+const extraPreviews = kit => Object.entries(kit.extras || {}).flatMap(([tipo, extra]) => Object.entries(extra?.variantes || {}).map(([name, variant]) => ({
+  id: `${tipo}:${name}`, scene: EXTRA_HOST.scene, use: extra.regra || '', example: { ...withDemoMedia(EXTRA_HOST.example), extras: [{ tipo, ...variant.exemplo }] }, ...(variant.previa?.segundos > 0 ? { seconds: Number(variant.previa.segundos) } : {}),
+})));
+
 export class BrandDocs {
   constructor({ root = KIT_ROOT, kit = MOTION_KIT } = {}) { this.root = root; this.kit = kit; }
 
@@ -92,7 +98,7 @@ export class BrandDocs {
     return {
       schema: 'contentlab-brand-docs-v2',
       // Cada cena entra uma vez; as variantes (`variantes` no catálogo: outro modo da mesma cena) entram como `cena:variante`.
-      scenes: Object.entries(this.kit.cenas || {}).flatMap(([id, scene]) => [[id, scene, id], ...Object.entries(scene.variantes || {}).map(([name, variant]) => [`${id}:${name}`, variant, id])]).map(([id, scene, component]) => ({ id, ...(component !== id ? { scene: component } : {}), use: scene.uso, ...(NO_PREVIEW.has(component) || !scene.exemplo ? {} : { example: withDemoMedia(scene.exemplo) }), ...(scene.previa?.segundos > 0 ? { seconds: Number(scene.previa.segundos) } : {}) })),
+      scenes: [...Object.entries(this.kit.cenas || {}).flatMap(([id, scene]) => [[id, scene, id], ...Object.entries(scene.variantes || {}).map(([name, variant]) => [`${id}:${name}`, variant, id])]).map(([id, scene, component]) => ({ id, ...(component !== id ? { scene: component } : {}), use: scene.uso, ...(NO_PREVIEW.has(component) || !scene.exemplo ? {} : { example: withDemoMedia(scene.exemplo) }), ...(scene.previa?.segundos > 0 ? { seconds: Number(scene.previa.segundos) } : {}) })), ...extraPreviews(this.kit)],
       moods: this.kit.humores || [],
       backgrounds: this.kit.fundos || [],
       colors: ['amarelo', 'vermelho', 'azul', 'branco', 'tinta'],
