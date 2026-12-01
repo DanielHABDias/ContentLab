@@ -1,17 +1,17 @@
 import React from 'react';
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
-import { ANTON, C, Punch, pop, slide, shake, anticipate } from '../fx';
-import { Background, Camera, Media, useAsset, color, fit } from '../stage';
+import { ANTON, C, Punch, TextoBrilho, ease, pop, slide, shake, anticipate } from '../fx';
+import { Background, Media, useAsset, color, fit } from '../stage';
 import { LuzCinema } from '../fx';
 import { atFrame, clamp01, linear } from './choreography';
 
 export { C, Punch, pop, slide, shake, anticipate, Media, useAsset, color, linear, clamp01 };
 export type Item = { titulo: string; texto?: string; midia?: string; fonte?: string; tom?: string };
-export type Common = { len: number; titulo?: string; fundo?: 'estrelas' | 'solido' | 'meio-tom' | 'espiral'; tom?: string; virada?: number };
+export type Common = { len: number; titulo?: string; fundo?: 'estrelas' | 'solido' | 'meio-tom' | 'espiral' | 'quadrinhos' | 'gradiente' | 'grade-neon'; tom?: string; virada?: number };
 export function useBoard() {
   const f = useCurrentFrame(); const { width, height, fps } = useVideoConfig(); const V = height > width;
   const w = V ? 900 : 1600, h = V ? 1050 : 780;
-  const scale = Math.min((width*.86)/w, (height*(V ? .55 : .76))/h);
+  const scale = Math.min((width*.9)/w, (height*(V ? .58 : .8))/h);
   return { f, fps, V, w, h, scale, x: (width-w*scale)/2, y: V ? height*.14 : (height-h*scale)/2 };
 }
 export const phase = (f: number, len: number, at: number, span = .12) => slide(f, atFrame(len,at), Math.max(1,Math.round(len*span)));
@@ -50,30 +50,44 @@ export const Caption: React.FC<{ text?: string; x?: number; y?: number; w?: numb
  */
 export const SceneLight: React.FC<{ tom?: string }> = ({ tom }) => <AbsoluteFill style={{ pointerEvents:'none', background:`radial-gradient(ellipse 60% 55% at 24% 20%, rgba(255,238,205,.09), transparent 70%), radial-gradient(ellipse 55% 50% at 82% 88%, ${color(tom,C.blue)}1f, transparent 70%), radial-gradient(ellipse 78% 74% at 50% 48%, transparent 52%, rgba(3,4,8,.62) 100%)` }} />;
 
-/** Shared ink/Anton/camera grammar; actor-specific motion remains inside each scene. */
-export const Board: React.FC<Common & { children:React.ReactNode; impactos?:number[]; camera?:{x?:number;y?:number;zoom?:number} }> = ({ titulo, len, fundo='estrelas', tom, children, impactos=[], camera={} }) => {
+/**
+ * Mesa das cenas narrativas, com linguagem de cinema: câmera virtual que entra de perto (antecipação e estouro), faz um dolly
+ * contínuo para dentro com leve inclinação holandesa e dá um soco de zoom em cada impacto; fundo de quadrinhos desfocado
+ * (profundidade de campo) atrás, título em neon de uma cor, partículas à frente e a luz de cinema com halftone.
+ */
+export const Board: React.FC<Common & { children:React.ReactNode; impactos?:number[]; camera?:{x?:number;y?:number;zoom?:number} }> = ({ titulo, len, fundo='quadrinhos', tom, children, impactos=[], camera={} }) => {
   const b=useBoard(); const L=Math.max(4,Math.min(b.fps*.45,len*.2)); const enter=clamp01(slide(b.f,0,L)); const kick=anticipate(b.f,0,L); const out=linear(b.f,len,.94,.06);
   const back=drift(b.f,b.fps,-.45), mid=drift(b.f,b.fps,.22);
-  return <Camera from={1.12} push={.00016}><AbsoluteFill style={{transform:`translate(${back.x}px,${back.y}px) scale(1.06)`}}><Background kind={fundo} tint={tom}/></AbsoluteFill><SceneLight tom={tom}/>
-    <AbsoluteFill style={{transform:`translate(${mid.x}px,${mid.y}px) ${shake(b.f,impactos.map(t=>hit(len,t)),9)}`}}>
+  const hits=impactos.map(t=>hit(len,t));
+  const soco=hits.reduce((s,h)=>s+interpolate(b.f-h,[0,3,10,20],[0,.045,-.006,0],{extrapolateLeft:'clamp',extrapolateRight:'clamp'}),0);
+  const intro=interpolate(b.f,[0,L*.6,L*1.3],[1.16,.985,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp',easing:ease});
+  const dolly=1+interpolate(b.f,[0,len],[0,.07],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  const blur=interpolate(b.f,[0,5],[8,0],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  const luz=color(tom,C.yellow);
+  return <AbsoluteFill style={{overflow:'hidden',background:C.ink}}>
+    <AbsoluteFill style={{transform:`translate(${back.x}px,${back.y}px) scale(${(1.08*(1+(dolly-1)*.4)).toFixed(4)})`,filter:'blur(2px)'}}><Background kind={fundo} tint={tom}/></AbsoluteFill><SceneLight tom={tom}/>
+    <AbsoluteFill style={{transform:`scale(${(intro*dolly*(1+soco)).toFixed(4)}) rotate(${(Math.sin(b.f/b.fps*.35)*.7).toFixed(3)}deg)`,transformOrigin:'50% 46%',filter:blur>.3?`blur(${blur.toFixed(1)}px)`:undefined}}>
+    <AbsoluteFill style={{transform:`translate(${mid.x}px,${mid.y}px) ${shake(b.f,hits,9)}`}}>
       <div style={{position:'absolute',left:b.x,top:b.y,width:b.w,height:b.h,transform:`scale(${b.scale})`,transformOrigin:'top left'}}>
         <div style={{position:'absolute',inset:0,transform:`translate(${camera.x||0}px,${(camera.y||0)-out*12}px) scale(${(camera.zoom||1)+out*.025})`,transformOrigin:'50% 48%',opacity:1-out*.2}}>{children}</div>
-        {titulo && <div style={{position:'absolute',left:0,top:-10,width:10,height:67,background:color(tom,C.yellow),boxShadow:`4px 4px 0 ${C.ink}`,transform:`scaleY(${pop(b.f,0,L)})`,transformOrigin:'top'}}/>}
-        <div data-motion-heading style={{position:'absolute',left:30,top:0,width:b.w-60,height:110,clipPath:`inset(0 ${100-enter*100}% 0 0)`,transform:`translateX(${(1-kick)*-70}px) skewX(${(1-kick)*-8}deg)`}}><Caption text={titulo} w={b.w-60} size={68} lines={1} style={{whiteSpace:'nowrap',textShadow:`4px 4px 0 ${C.ink},0 10px 18px rgba(0,0,0,.45)`}}/></div>
+        <div data-motion-heading style={{position:'absolute',left:0,top:-14,width:b.w,height:120,clipPath:`inset(-40px ${100-enter*100}% -40px -40px)`,transform:`translateX(${(1-kick)*-70}px) skewX(${(1-kick)*-8}deg)`}}>{titulo && <TextoBrilho size={fit(titulo,b.w-40,84,1)} luz={luz} brilho={.85} style={{whiteSpace:'nowrap'}}>{titulo}</TextoBrilho>}</div>
       </div>
     </AbsoluteFill>
+    </AbsoluteFill>
     <Foreground tom={tom}/>
-    <LuzCinema de="esquerda" forca={.7} vinheta={.45} baixo={.4} flashes={impactos.map(t=>hit(len,t))}/>
-  </Camera>;
+    <LuzCinema de="esquerda" luz={luz===C.yellow?'#FFE9C2':luz} forca={.75} vinheta={.6} baixo={.55} flashes={hits}/>
+  </AbsoluteFill>;
 };
 
 /** Spatial and entrance transforms live on separate elements, so neither can cancel the other. */
 export const Card: React.FC<{ item:Item; len:number; x:number;y:number;w:number;h:number;at?:number;rotate?:number;entrada?:'esquerda'|'direita'|'baixo'|'cima'|'profundidade';style?:React.CSSProperties }> = ({ item,len,x,y,w,h,at=0,rotate=0,entrada='baixo',style }) => {
   const b=useBoard(); const asset=useAsset(item.midia); const accent=color(item.tom,C.yellow);
   const entry=cardEntry(b.f,at,b.fps,entrada,Math.max(170,Math.min(600,w*.85)));
+  // 2.5D: o card gira levemente para o centro da mesa (perspectiva), como objetos no espaço vistos pela câmera.
+  const tilt=((x+w/2)/b.w-.5)*-14;
   return <div data-motion-card={item.titulo} style={{position:'absolute',left:x,top:y,width:w,height:h,...style}}>
     <div style={{position:'absolute',inset:0,...entry}}>
-      <div style={{position:'absolute',inset:0,background:'#171d2b',border:`5px solid ${C.ink}`,outline:`2px solid ${accent}`,boxShadow:`9px 9px 0 ${C.red},-4px -3px 0 ${C.blue},0 24px 46px rgba(0,0,0,.55)`,transform:`rotate(${rotate}deg)`,overflow:'hidden'}}>
+      <div style={{position:'absolute',inset:0,background:'#171d2b',border:`5px solid ${C.ink}`,outline:`2px solid ${accent}`,boxShadow:`9px 9px 0 ${C.red},-4px -3px 0 ${C.blue},0 24px 46px rgba(0,0,0,.55)`,transform:`perspective(1400px) rotateY(${tilt.toFixed(2)}deg) rotate(${rotate}deg)`,overflow:'hidden'}}>
         {asset ? <div style={{position:'absolute',inset:0,opacity:.9}}><Media asset={asset} len={len}/><AbsoluteFill style={{background:'linear-gradient(135deg,rgba(255,244,214,.12),transparent 38%),linear-gradient(transparent 18%,#0b0b10 94%)'}}/></div> : <div style={{position:'absolute',inset:0,opacity:.16,backgroundImage:'radial-gradient(#fff 18%,transparent 22%)',backgroundSize:'17px 17px'}}/>}
         <div style={{position:'absolute',left:22,right:22,bottom:18,display:'flex',flexDirection:'column',gap:Math.min(10,h*.035)}}>
           <Caption text={item.titulo} w={w-44} size={Math.min(76,h*(item.texto ? .22 : .36))} tone={accent} style={{position:'relative',width:'100%',textShadow:`3px 3px 0 ${C.ink},0 0 14px rgba(0,0,0,.85)`}}/>

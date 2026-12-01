@@ -2698,34 +2698,83 @@
       "som": "camera na entrada do primeiro painel e no destaque; impact leve no pouso das onomatopeias; whoosh-lento começando no mergulho (~66% do beat)"
     },
     "hudGame": {
-      "uso": "HUD de jogo de luta para virada de capítulo, confronto ou tensão: duas barras de vida segmentadas (com retrato opcional) que perdem vida em golpes (a barra branca de dano segue atrás; com pouca vida fica vermelha e pisca), texto neon gigante no centro (ROUND, FIGHT, KO) e transição em degraus de pixel na abertura e no fechamento, sobre a grade-neon",
+      "uso": "Confronto de jogo de luta: dois lutadores (PNG recortado de personagem, pessoa ou empresa), um de cada lado, frente a frente, com o HUD de jogo de luta em cima (retrato, nome, barra de vida e relógio). Roteiro fixo: degraus de pixel abrem, os dois entram e um VS gigante bate no centro; ROUND e FIGHT! estouram; em cada golpe quem ataca recua, avança e acerta, a câmera dá um soco no contato, a tela treme, sai um estouro de HQ com a onomatopeia e a barra de quem apanha cai (a branca de dano vem atrás). Se uma vida zera, K.O. em neon e o perdedor fica cinza. Use para rivalidades (Goku x Vegeta, Marvel x DC, duas empresas), 'quem venceria', virada de capítulo com disputa. Não é barra de vida solta: sempre dois lados",
       "props": {
-        "esquerda": "{ nome, vida? (0–1 final; padrão 0,5), midia? (retrato), cor? } (obrigatório)",
-        "direita": "{ nome, vida?, midia?, cor? } (obrigatório)",
-        "texto": "texto neon central (padrão FIGHT)",
-        "rotulo": "linha menor sob o texto (ex.: ROUND 2)",
-        "golpes": "frações do beat em que cai cada golpe (padrão 0,3, 0,5 e 0,7)",
+        "esquerda": "lutador da esquerda (obrigatório): { nome, midia: media:<id> do PNG recortado (corpo), retrato?: media:<id> do rosto (padrão: o próprio PNG), cor?: cor da luz e da barra (padrão azul), vida?: vida final 0–1 (padrão 0,6; 0 = nocaute) }",
+        "direita": "lutador da direita (obrigatório): mesmos campos (cor padrão vermelho, vida padrão 0,25) e virar? (padrão true: espelha o PNG para encarar o rival)",
+        "golpes": "lista de { at: fração do beat (0,3–0,95), de: 'esquerda'|'direita' (quem ataca), texto?: onomatopeia no estouro (POW, KRAK), dano?: fração da barra }; sem dano, a vida cai em partes iguais até a vida final. Também aceita números (golpes alternados). Padrão: 3 golpes em 0,5, 0,64 e 0,78",
+        "rodada": "texto do anúncio (padrão ROUND 1)",
+        "texto": "grito de início (padrão FIGHT!)",
+        "final": "texto depois do último golpe (padrão K.O. quando uma vida zera; sem nocaute, só aparece se definido, ex.: EMPATE)",
+        "tempo": "número inicial do relógio (padrão 99)",
         "fundo": "fundo (padrão grade-neon)",
         "tom": "cor do fundo"
       },
       "exemplo": {
         "esquerda": {
           "nome": "HERÓI",
-          "vida": 0.55,
-          "midia": "media:<id-a>"
+          "midia": "media:<recorte-heroi>",
+          "cor": "azul",
+          "vida": 0.45
         },
         "direita": {
           "nome": "VILÃO",
-          "vida": 0.2,
-          "midia": "media:<id-b>"
+          "midia": "media:<recorte-vilao>",
+          "cor": "vermelho",
+          "vida": 0
         },
-        "texto": "FIGHT",
-        "rotulo": "ROUND 1"
+        "golpes": [
+          {
+            "at": 0.5,
+            "de": "esquerda",
+            "texto": "POW"
+          },
+          {
+            "at": 0.64,
+            "de": "direita",
+            "texto": "KRAK"
+          },
+          {
+            "at": 0.78,
+            "de": "esquerda",
+            "texto": "BAM"
+          }
+        ],
+        "rodada": "ROUND 1"
       },
       "previa": {
-        "segundos": 5
+        "segundos": 7
       },
-      "som": "laser-8bit ou riser antes do texto; impact em cada golpe (~30%, 50% e 70% do beat); game-over-8bit se a vida de um lado zerar"
+      "variantes": {
+        "empresas": {
+          "uso": "duas marcas ou empresas como lutadores, sem nocaute: as vidas param no meio e o texto final decide (ex.: EMPATE, CONTINUA)",
+          "exemplo": {
+            "esquerda": {
+              "nome": "MARVEL",
+              "midia": "media:<recorte-a>",
+              "cor": "vermelho",
+              "vida": 0.4
+            },
+            "direita": {
+              "nome": "DC",
+              "midia": "media:<recorte-b>",
+              "cor": "azul",
+              "vida": 0.35
+            },
+            "golpes": [
+              0.5,
+              0.66
+            ],
+            "rodada": "BILHETERIA",
+            "texto": "FIGHT!",
+            "final": "EMPATE?"
+          },
+          "previa": {
+            "segundos": 6
+          }
+        }
+      },
+      "som": "riser no começo e impact no VS (~8% do beat); laser-8bit no FIGHT! (~33%); impact + tapa em cada golpe; game-over-8bit no K.O."
     },
     "inserto": {
       "uso": "Inserto: um cartão (flashback, vídeo vertical, print, recorte de jornal) flutuando sobre uma cópia desfocada e escurecida da própria mídia; o cartão entra com antecipação, projeta sombra, balança em 2.5D e a câmera empurra devagar. O estilo flashback usa sépia, grão e faixas de cinema; vertical mostra vídeo de celular em pé",
@@ -2760,6 +2809,50 @@
           }
         }
       }
+    },
+    "confronto": {
+      "uso": "Confronto de cinema (campo e contracampo) entre dois personagens em PNG: abre no plano dos dois com a luz dividida (uma cor de cada lado) e faixas de cinema; cada fala vira um plano sobre o ombro (quem fala nítido em plano médio; quem ouve é um ombro escuro e desfocado na borda), com troca em chicote (whip pan) e as palavras acendendo uma a uma em neon junto da cabeça; fecha no plano dos dois. Para debates, discussões famosas da obra (parafraseadas, nunca falas inventadas como canônicas), dilemas entre dois lados (Batman x Coringa, Goku x Vegeta)",
+      "props": {
+        "a": "personagem da esquerda: { midia: media:<id> do PNG recortado, nome?: rótulo sob a fala, cor?: cor da luz (padrão azul) }",
+        "b": "personagem da direita: mesmos campos (cor padrão vermelho) e virar? (padrão true: espelha para encarar o outro)",
+        "falas": "lista (1–8) de { de: 'a'|'b', texto: frase curta (até ~8 palavras), duracao?: peso relativo (padrão 1) }; cada uma é um plano sobre o ombro",
+        "titulo": "texto do plano de abertura com os dois (opcional, ex.: O DEBATE)",
+        "fechamento": "texto do plano final com os dois (opcional)",
+        "midia": "media:<id> da obra desfocada ao fundo (opcional)",
+        "inicio": "segundo inicial do vídeo de fundo",
+        "fundo": "fundo (padrão gradiente)",
+        "tom": "cor do fundo"
+      },
+      "exemplo": {
+        "a": {
+          "midia": "media:<recorte-a>",
+          "nome": "O HERÓI",
+          "cor": "azul"
+        },
+        "b": {
+          "midia": "media:<recorte-b>",
+          "nome": "O VILÃO",
+          "cor": "vermelho"
+        },
+        "titulo": "DOIS LADOS",
+        "falas": [
+          {
+            "de": "b",
+            "texto": "VOCÊ PRECISA DE MIM"
+          },
+          {
+            "de": "a",
+            "texto": "EU PRECISO É DE LIMITES"
+          }
+        ],
+        "fechamento": "QUEM TEM RAZÃO?",
+        "fundo": "gradiente",
+        "tom": "#3a0a12"
+      },
+      "previa": {
+        "segundos": 9
+      },
+      "som": "whoosh-rapido em cada troca de plano (chicote); sub baixo na abertura; nenhum som sobre as palavras"
     }
   },
   "thumbnail": {

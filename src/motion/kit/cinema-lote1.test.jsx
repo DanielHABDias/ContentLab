@@ -6,6 +6,7 @@ const clock = vi.hoisted(() => ({ frame: 0, width: 1920, height: 1080 }));
 vi.mock('remotion', async original => ({ ...await original(), Img: props => <img {...props}/>, OffthreadVideo: ({ src, style }) => <video src={src} style={style}/>, delayRender: () => 1, continueRender: () => {}, useCurrentFrame: () => clock.frame, useVideoConfig: () => ({ width: clock.width, height: clock.height, fps: 30, durationInFrames: 300 }) }));
 import { Assets } from './stage';
 import { SCENES } from './scenes';
+import * as HUD from './cinema-cenas';
 import { ENTRADAS_TITULO } from './titulo';
 import { LuzCinema } from './fx';
 import catalog from './catalog.json';
@@ -127,19 +128,35 @@ test('mesaQuadrinhos drops comic panels one by one and dives into the chosen one
   expect(fim.querySelector('div[style*="scale("]').style.transform).toMatch(/scale\((\d+\.\d+)\)/);
 });
 
-test('hudGame has two life bars that drop in hits, a neon centre text and the pixel transition at the edges', () => {
+test('hudGame is a two-sided fight: fighters face each other, VS opens, each hit drops the defender bar and a zeroed life ends in K.O.', () => {
   ['hudGame', 'inserto'].forEach(name => { expect(MOTION_SCENES).toContain(name); expect(catalog.cenas[name].previa.segundos).toBeGreaterThan(0); expect(SCENES[name]).toBeTypeOf('function'); });
-  const hud = { esquerda: { nome: 'HERÓI', vida: 0.4 }, direita: { nome: 'VILÃO', vida: 0.1 } };
+  const hud = { esquerda: { nome: 'HERÓI', vida: 0.4 }, direita: { nome: 'VILÃO', vida: 0 }, golpes: [{ at: 0.5, de: 'esquerda', texto: 'POW' }, { at: 0.7, de: 'esquerda' }] };
   clock.frame = 1;
-  const abre = render(<SCENES.hudGame len={150} {...hud} texto="KO"/>).container;
+  const abre = render(<SCENES.hudGame len={150} {...hud}/>).container;
   expect(abre.querySelector('[data-pixel-degraus]')).toBeTruthy();
-  cleanup(); clock.frame = 90;
-  const meio = render(<SCENES.hudGame len={150} {...hud} texto="KO"/>).container;
-  expect(meio.querySelector('[data-pixel-degraus]')).toBeNull();
-  expect(meio.querySelectorAll('[data-hud-barra]').length).toBe(2);
-  expect(meio.textContent).toContain('KO');
-  const fills = [...meio.querySelectorAll('[data-vida]')].map(e => parseFloat(e.getAttribute('data-vida')));
-  expect(fills[0]).toBeGreaterThan(fills[1]);
+  cleanup(); clock.frame = 20;
+  const vs = render(<SCENES.hudGame len={150} {...hud}/>).container;
+  expect(vs.textContent).toContain('VS');
+  expect(vs.querySelectorAll('[data-lutador]').length).toBe(2);
+  expect(vs.querySelector('[data-lutador="1"]').style.transform).toContain('scaleX(-1)');
+  cleanup(); clock.frame = 78;
+  const golpe = render(<SCENES.hudGame len={150} {...hud}/>).container;
+  expect(golpe.querySelector('[data-estouro]').textContent).toContain('POW');
+  const meio = [...golpe.querySelectorAll('[data-vida]')].map(e => parseFloat(e.getAttribute('data-vida')));
+  expect(meio[0]).toBeCloseTo(0.4); expect(meio[1]).toBeLessThan(1); expect(meio[1]).toBeGreaterThan(0);
+  cleanup(); clock.frame = 130;
+  const fim = render(<SCENES.hudGame len={150} {...hud}/>).container;
+  expect(fim.textContent).toContain('K.O.');
+  expect(parseFloat(fim.querySelectorAll('[data-vida]')[1].getAttribute('data-vida'))).toBe(0);
+  expect(fim.querySelectorAll('[data-hud-barra]').length).toBe(2);
+});
+
+test('hudGame golpes accept plain numbers (alternating attackers) and keep the final life', () => {
+  const { prepararGolpes, vidaNoQuadro } = HUD;
+  const gs = prepararGolpes([0.5, 0.7]).map(g => ({ ...g, q: Math.round(g.at * 100) }));
+  expect(gs.map(g => g.de)).toEqual(['esquerda', 'direita']);
+  expect(vidaNoQuadro(100, gs, 1, 0.3).v).toBeCloseTo(0.3);
+  expect(vidaNoQuadro(100, gs, 0, 0.6).v).toBeCloseTo(0.6);
 });
 
 test('inserto floats the card over a blurred copy of the media; flashback adds the cinema bands', () => {

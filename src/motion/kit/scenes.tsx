@@ -23,6 +23,7 @@ import { SCENES_ELENCO_CINEMA } from './elenco-cinema';
 import { SCENES_TRANSICOES } from './transicoes';
 import { SCENES_CAPAS } from './capas';
 import { SCENES_CINEMA } from './cinema-cenas';
+import { SCENES_CONFRONTO } from './confronto';
 import { EntradaTitulo, TituloCorte } from './titulo';
 import { Numero } from './numero';
 
@@ -75,9 +76,16 @@ export const Frase: React.FC<Base & { linhas: string[]; riscar?: string; destaqu
  * `entrada`: `pulo` (sobe com antecipação e assenta) ou `deslizar` (entra deslizando de lado, passando do ponto).
  */
 export type EnquadramentoPersonagem = 'inteiro' | 'meio' | 'close';
+/** Texto de HQ sem caixa: letras chapadas com contorno grosso de tinta e sombra seca vermelha (para fundos claros). */
+export const TextoHQ: React.FC<{ children: React.ReactNode; size: number; cor?: string; style?: React.CSSProperties }> = ({ children, size, cor = C.white, style }) => (
+  <div data-texto-hq style={{ fontFamily: ANTON, fontSize: size, lineHeight: 0.98, textTransform: 'uppercase', color: cor, letterSpacing: size * 0.01, WebkitTextStroke: `${Math.max(3, size * 0.045).toFixed(1)}px ${C.ink}`, paintOrder: 'stroke fill', textShadow: `${(size * 0.05).toFixed(1)}px ${(size * 0.06).toFixed(1)}px 0 ${C.red}, ${(size * 0.07).toFixed(1)}px ${(size * 0.085).toFixed(1)}px 0 ${C.ink}`, ...style }}>{children}</div>
+);
+
 export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; subtexto?: string; fundo?: Bg; tom?: string; lado?: 'direita' | 'esquerda'; poses?: Array<{ pose?: string; humor?: Mood }>; enquadramento?: EnquadramentoPersonagem; entrada?: 'pulo' | 'deslizar' }> = ({ len, humor = 'feliz', texto, subtexto, fundo = 'espiral', tom, lado = 'direita', poses, enquadramento = 'inteiro', entrada = 'pulo' }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const right = lado === 'direita';
+  // Fundo claro (espiral, halftone, papel): texto de HQ com contorno de tinta; fundo escuro: neon de uma cor.
+  const claro = ['espiral', 'halftone', 'papel', 'papel-dobras', 'meio-tom'].includes(fundo);
   const k = enquadramento === 'close' ? 1.9 : enquadramento === 'meio' ? 1.4 : 1;
   const base = V ? 900 : 880; const nh = base * k;
   const cx0 = V ? W / 2 + (right ? 60 : -60) : (right ? 1160 : 140) + figW(base) / 2;
@@ -89,13 +97,18 @@ export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; sub
   return (
     <Camera push={enquadramento === 'close' ? 0.0009 : 0.00035}>
       <Background kind={fundo} tint={tom} />
+      {/* Câmera: travelling lento em direção ao personagem e leve inclinação; no close, a câmera desce até o rosto. */}
+      <AbsoluteFill style={{ transform: `translateX(${(interpolate(f, [0, len], [0, 1], clamp) * (right ? -1 : 1) * W * 0.025).toFixed(1)}px) rotate(${(interpolate(f, [0, len], [-0.8, 0.8], clamp) * (right ? 1 : -1)).toFixed(2)}deg)`, transformOrigin: `${right ? 70 : 30}% 40%` }}>
       {poses?.length
         ? (() => { const i = Math.min(poses.length - 1, Math.floor(f / Math.max(1, len / poses.length))); const p = poses[i]; return <PersonagemPose pose={p.pose} humor={p.humor || humor} height={nh} cx={nx + figW(nh) / 2} bottom={ny + nh} flip={(V ? !right : false) !== (i % 2 === 1)} seed={`personagem${i}`} />; })()
         : <Figura humor={humor} height={nh} x={nx} y={ny} flip={V ? !right : false} tilt={Math.sin(f / 6) * 3} squash={entrada === 'pulo' ? interpolate(f, [0, 4, 9], [0.22, -0.07, 0], clamp) : 0} />}
       {texto && <div style={{ position: 'absolute', ...textBox, transform: `scale(${pop(f, 6)}) rotate(${right ? -4 : 4}deg)` }}>
-        <div style={{ display: 'inline-block', background: C.ink, padding: '10px 40px', boxShadow: `14px 14px 0 ${C.red}` }}><Punch size={fit(texto, V ? W - 200 : 900, V ? 150 : 190, V ? 3 : 2)} color={C.yellow} split={4}>{texto}</Punch></div>
-        {subtexto && f >= Math.min(20, len / 3) && <div style={{ marginTop: 30, transform: `scale(${pop(f, Math.min(20, len / 3))})` }}><Punch size={V ? 100 : 120} color={fundo === 'espiral' ? C.ink : C.white} split={4}>{subtexto}</Punch></div>}
+        {claro
+          ? <TextoHQ size={fit(texto, V ? W - 200 : 900, V ? 160 : 200, V ? 3 : 2)} cor={C.white}>{texto}</TextoHQ>
+          : <TextoBrilho size={fit(texto, V ? W - 200 : 900, V ? 160 : 200, V ? 3 : 2)} luz={color(tom, C.yellow)} brilho={1.05}>{texto}</TextoBrilho>}
+        {subtexto && f >= Math.min(20, len / 3) && <div style={{ marginTop: 24, transform: `scale(${pop(f, Math.min(20, len / 3))})` }}>{claro ? <TextoHQ size={V ? 100 : 120} cor={C.blue}>{subtexto}</TextoHQ> : <TextoBrilho size={V ? 100 : 120} luz={C.blue} brilho={0.9} piscar={false}>{subtexto}</TextoBrilho>}</div>}
       </div>}
+      </AbsoluteFill>
       <LuzCinema de={right ? 'esquerda' : 'direita'} luz="#9CC8FF" forca={0.85} flashes={poses?.length ? poses.map((_, i) => Math.round(i * len / poses.length)).slice(1) : []} />
     </Camera>
   );
@@ -417,4 +430,4 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
 };
 
 /** Catálogo das cenas (nome usado no roteiro em beats → componente). */
-export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, apresentacaoPersonagem: ApresentacaoPersonagem, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, ...SCENES_CAPAS, ...SCENES_CINEMA, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
+export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, apresentacaoPersonagem: ApresentacaoPersonagem, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, ...SCENES_CAPAS, ...SCENES_CINEMA, ...SCENES_CONFRONTO, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
