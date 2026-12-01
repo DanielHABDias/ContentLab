@@ -2,7 +2,7 @@ import React from 'react';
 import { AbsoluteFill, interpolate, random, useCurrentFrame } from 'remotion';
 import { Img } from './stage';
 import { C, TextoBrilho, VinhetaCinema, anticipate, ease, pop, slide } from './fx';
-import { Background, Base, Bg, clamp, color, fit, useAsset, useStage } from './stage';
+import { Background, Base, Bg, Media, clamp, color, fit, useAsset, useStage } from './stage';
 import { rimLight } from './personagens-png';
 
 /**
@@ -135,7 +135,7 @@ const Ator: React.FC<{ personagem: PersonagemCinema; e: Estado; g: Geo; light: s
   );
 };
 
-export const ElencoCinema: React.FC<Base & { personagens: PersonagemCinema[]; roteiro?: PassoCinema[]; fundo?: Bg; tom?: string; luz?: string; vinheta?: number; sombraBaixo?: number }> = ({ len, personagens = [], roteiro, fundo = 'solido', tom, luz, vinheta = 0.9, sombraBaixo = 0.85 }) => {
+export const ElencoCinema: React.FC<Base & { personagens: PersonagemCinema[]; roteiro?: PassoCinema[]; fundo?: Bg; tom?: string; luz?: string; vinheta?: number; sombraBaixo?: number; fundoTroca?: { midia: string; at?: number; inicio?: number } }> = ({ len, personagens = [], roteiro, fundo = 'solido', tom, luz, vinheta = 0.9, sombraBaixo = 0.85, fundoTroca }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const list = (personagens || []).slice(0, MAX_ELENCO); const n = Math.max(1, list.length);
   const g: Geo = { W, H, V, n, m: W * (V ? 0.08 : 0.06), floorY: V ? H * 0.8 : H * 0.95, baseH: H * (V ? 0.5 : 0.78), spread: n > 4 ? W * (V ? 0.84 : 0.88) : V ? W * 0.6 : W * 0.66 };
@@ -163,6 +163,8 @@ export const ElencoCinema: React.FC<Base & { personagens: PersonagemCinema[]; ro
     // Na troca de passo a correção entra junto com a câmera (sem salto).
     const w = lim(tCam, 0, 1); cam.x = lerp(cam.x, fix.x, w); cam.y = lerp(cam.y, fix.y, w); cam.z = lerp(cam.z, fix.z, w);
   }
+  const troca = useAsset(fundoTroca?.midia); const trocaAt = Math.round(len * Math.max(0, Math.min(0.95, fundoTroca?.at ?? 0.5)));
+  const trocaK = troca ? interpolate(f, [trocaAt, trocaAt + 12], [0, 1], { ...clamp, easing: ease }) : 0;
   const lightOf = (i: number) => color(list[i]?.luz || luz, C.yellow);
   const focoLuz = p.foco >= 0 ? lightOf(p.foco) : color(luz, C.yellow);
   const rise = anticipate(f, 2, 20);
@@ -184,6 +186,8 @@ export const ElencoCinema: React.FC<Base & { personagens: PersonagemCinema[]; ro
       {/* Plano distante: fundo, contraluz e feixes (andam pouco; no dolly, afastam enquanto o elenco aproxima). */}
       <AbsoluteFill style={plano(cam, 0.35, 1 - 0.16 * cam.dolly)}>
         <div style={{ position: 'absolute', inset: '-18%' }}><Background kind={fundo} tint={tom} /></div>
+        {/* Troca de fundo: o fundo do kit se dissolve na foto/cena do lugar enquanto os recortes ficam (comparação com fotos reais). */}
+        {troca && trocaK > 0 && <div data-fundo-troca style={{ position: 'absolute', inset: '-18%', opacity: trocaK, filter: 'brightness(.55) saturate(1.05) blur(2px)' }}><Media asset={troca} len={len} motion="entrar" inicio={fundoTroca?.inicio} /></div>}
         <AbsoluteFill style={{ background: `radial-gradient(ellipse at ${(focusX / W) * 100}% 52%, ${focoLuz}66 0%, ${focoLuz}22 30%, transparent 62%)` }} />
         <AbsoluteFill style={{ background: `conic-gradient(from 180deg at ${(focusX / W) * 100}% -10%, transparent 160deg, ${focoLuz}22 172deg, transparent 178deg, ${focoLuz}18 186deg, transparent 196deg)`, opacity: 0.8 + 0.2 * Math.sin(f / 19) }} />
       </AbsoluteFill>

@@ -151,3 +151,16 @@ test('personagemClose cuts between real framings (close, medium on the other sid
   const planos = [10, 110, 210].map(frame => { cleanup(); clock.frame = frame; return render(<SCENES.personagemClose len={300} {...props}/>).container.querySelector('[data-enquadramento]').getAttribute('data-enquadramento'); });
   expect(planos).toEqual(['0', '1', '2']);
 });
+
+test('recorte can fly away like a meme sticker and elencoCinema can dissolve its background into a photo of the place', async () => {
+  const { Extras } = await import('./overlays');
+  const assets = { r: { src: 'r.png', kind: 'image', w: 600, h: 1000 }, foto: { src: 'foto.jpg', kind: 'image', w: 1600, h: 900 } };
+  clock.frame = 106;
+  const voa = render(<Assets.Provider value={assets}><Extras extras={[{ tipo: 'recorte', midia: 'media:r', at: 0, duracao: 3.6, saida: 'voar' }]} fps={30} beatLen={120}/></Assets.Provider>).container.querySelector('[data-recorte-saida="voar"]');
+  expect(parseFloat(voa.style.top)).toBeLessThan(540);
+  cleanup(); clock.frame = 200;
+  const el = render(<Assets.Provider value={assets}><SCENES.elencoCinema len={300} personagens={[{ midia: 'media:r' }]} fundoTroca={{ midia: 'media:foto', at: 0.5 }}/></Assets.Provider>).container;
+  expect(parseFloat(el.querySelector('[data-fundo-troca]').style.opacity)).toBeGreaterThan(0.9);
+  const docs = await new (await import('../../server/brand-docs.js')).BrandDocs().docs();
+  expect(docs.scenes.find(s => s.id === 'recorte:voar').example.extras[0].midia).toBe('media:demoRecorte');
+});

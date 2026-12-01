@@ -66,8 +66,8 @@ export const PaginaDeitada: React.FC<Base & { midia: string; rotulo?: string; pa
       <AbsoluteFill style={{ background: 'rgba(5,5,10,.72)' }} />
       {/* Luminária: poça de luz quente sobre a mesa; respira de leve. */}
       <AbsoluteFill style={{ background: `radial-gradient(ellipse 52% 62% at 50% 46%, rgba(255,222,160,${(0.42 + Math.sin(f / 21) * 0.03).toFixed(3)}), rgba(255,200,120,.14) 48%, transparent 72%)`, mixBlendMode: 'screen' }} />
-      <AbsoluteFill style={{ perspective: 1500, perspectiveOrigin: '50% 30%', filter: `blur(${(dim * 6).toFixed(1)}px) brightness(${(1 - dim * 0.5).toFixed(2)})` }}>
-        <div style={{ position: 'absolute', left: W / 2 - pw / 2, top: H * 0.16, width: pw, height: ph, transformOrigin: '50% 0%', transform: `translateY(${(1 - Math.min(1, Math.max(0, enter))) * 320 - pan * travel * zoom + dy}px) translateX(${dx}px) rotateX(${rx}deg) rotateZ(${rz}deg) scale(${zoom.toFixed(3)})` }}>
+      <AbsoluteFill style={{ perspective: 1500, perspectiveOrigin: V ? '50% 42%' : '50% 30%', filter: `blur(${(dim * 6).toFixed(1)}px) brightness(${(1 - dim * 0.5).toFixed(2)})` }}>
+        <div style={{ position: 'absolute', left: W / 2 - pw / 2, top: V ? Math.max(H * 0.12, H * 0.44 - ph * 0.5) : H * 0.16, width: pw, height: ph, transformOrigin: '50% 0%', transform: `translateY(${(1 - Math.min(1, Math.max(0, enter))) * 320 - pan * travel * zoom + dy}px) translateX(${dx}px) rotateX(${rx}deg) rotateZ(${rz}deg) scale(${zoom.toFixed(3)})` }}>
           <div style={{ position: 'absolute', inset: 0, transform: `translate(${pw * 0.03}px, ${pw * 0.05}px)`, background: 'rgba(0,0,0,.8)', filter: `blur(${(pw * 0.03).toFixed(1)}px)` }} />
           <div style={{ position: 'absolute', inset: 0, border: `${pw / 130}px solid ${C.ink}`, background: '#fff', overflow: 'hidden' }}>
             {asset ? <Media asset={asset} len={len} motion="fixo" inicio={inicio} /> : <div style={{ padding: pw * 0.06, fontFamily: ANTON, fontSize: pw / 14, color: C.ink, textTransform: 'uppercase' }}>{rotulo || 'PÁGINA'}</div>}

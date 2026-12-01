@@ -18,7 +18,7 @@ import { FalaFlutuante, FalaSpec } from './cinema';
  */
 export type Extra =
   | { tipo: 'caixinha'; preset?: keyof typeof PRESETS; texto?: string; canto?: 'superior-esquerdo' | 'superior-direito' | 'inferior-esquerdo' | 'inferior-direito'; at?: number; duracao?: number }
-  | { tipo: 'recorte'; midia: string; lado?: 'esquerda' | 'direita' | 'centro'; tamanho?: number; at?: number; duracao?: number; giro?: number }
+  | { tipo: 'recorte'; midia: string; lado?: 'esquerda' | 'direita' | 'centro'; tamanho?: number; at?: number; duracao?: number; giro?: number; saida?: 'corte' | 'voar' }
   | ({ tipo: 'falaFlutuante'; duracao?: number } & FalaSpec)
   | ExtraOnda;
 
@@ -124,7 +124,9 @@ const Recorte: React.FC<{ extra: Extract<Extra, { tipo: 'recorte' }>; local: num
   const y = V ? H * 0.42 : H * 0.5;
   const pop = local < 1 ? 1.3 : local < 2 ? 0.92 : 1;
   const giro = (extra.giro ?? (random(`g${index}`) - 0.5) * 14) + b.r;
-  return <Img src={asset.src} style={{ position: 'absolute', left: x + b.x, top: y + b.y, height: h, width: 'auto', transform: `translate(-50%, -50%) scale(${pop}) rotate(${giro}deg)`, filter: 'drop-shadow(10px 10px 0 rgba(11,11,16,.9)) drop-shadow(0 0 2px #000)' }} />;
+  // `saida: voar` (adesivo de meme): nos últimos quadros o recorte afunda um pouco (antecipação) e sai voando para cima girando.
+  const voo = extra.saida === 'voar' ? interpolate(local - (len - 12), [0, 4, 12], [0, -0.06, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.in(Easing.cubic) }) : 0;
+  return <Img src={asset.src} data-recorte-saida={extra.saida || 'corte'} style={{ position: 'absolute', left: x + b.x, top: y + b.y - voo * H * 0.9, height: h, width: 'auto', transform: `translate(-50%, -50%) scale(${pop * (1 - Math.max(0, voo) * 0.25)}) rotate(${giro + voo * 25}deg)`, filter: 'drop-shadow(10px 10px 0 rgba(11,11,16,.9)) drop-shadow(0 0 2px #000)' }} />;
 };
 
 /** Desenha os extras de um beat. `frame` é o quadro dentro do beat. */

@@ -85,9 +85,9 @@ const withDemoMedia = (value, state = { n: 0 }, key = '', parent = '') => {
 };
 
 /** Extras com `variantes` (caixinhas, onda sonora) aparecem como `extra:variante`, por cima de uma cena da obra em tela cheia. */
-const EXTRA_HOST = { scene: 'evidencia', example: { midia: 'media:demo0', cheia: true, movimento: 'entrar' } };
+const EXTRA_HOST = { scene: 'evidencia', example: { midia: 'media:demo0', cheia: true, movimento: 'entrar', moldura: false } };
 const extraPreviews = kit => Object.entries(kit.extras || {}).flatMap(([tipo, extra]) => Object.entries(extra?.variantes || {}).map(([name, variant]) => ({
-  id: `${tipo}:${name}`, scene: EXTRA_HOST.scene, use: extra.regra || '', example: { ...withDemoMedia(EXTRA_HOST.example), extras: [{ tipo, ...variant.exemplo }] }, ...(variant.previa?.segundos > 0 ? { seconds: Number(variant.previa.segundos) } : {}),
+  id: `${tipo}:${name}`, scene: EXTRA_HOST.scene, use: extra.regra || '', example: { ...withDemoMedia(EXTRA_HOST.example), extras: [{ tipo, ...withDemoMedia(variant.exemplo) }] }, ...(variant.previa?.segundos > 0 ? { seconds: Number(variant.previa.segundos) } : {}),
 })));
 
 export class BrandDocs {

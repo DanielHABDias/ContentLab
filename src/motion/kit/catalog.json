@@ -524,10 +524,19 @@
       },
       "exemplo": {
         "titulo": "FICHA DO HERÓI #001",
+        "midia": "media:<id-a>",
         "itens": [
           {
             "rotulo": "FORÇA",
             "valor": 100
+          },
+          {
+            "rotulo": "VELOCIDADE",
+            "valor": 92
+          },
+          {
+            "rotulo": "DÚVIDA",
+            "valor": 4
           },
           {
             "rotulo": "RISCO",
@@ -594,6 +603,14 @@
           {
             "titulo": "UM LIMITE",
             "texto": "o que ele não consegue fazer"
+          },
+          {
+            "titulo": "UM CUSTO",
+            "texto": "o que ele perde ao vencer"
+          },
+          {
+            "titulo": "UM DILEMA",
+            "texto": "duas coisas certas em choque"
           }
         ],
         "conclusao": "= RISCO REAL"
@@ -2349,7 +2366,8 @@
         "fundo": "fundo do kit (padrão solido)",
         "tom": "cor do fundo (padrão preto)",
         "vinheta": "força dos cantos escuros (0–1, padrão 0,9)",
-        "sombraBaixo": "força da sombra que sobe de baixo (0–1, padrão 0,85)"
+        "sombraBaixo": "força da sombra que sobe de baixo (0–1, padrão 0,85)",
+        "fundoTroca": "{ midia: media:<id> da foto/cena do lugar, at?: fração do beat (padrão 0,5), inicio? }: o fundo do kit se dissolve nela enquanto os recortes ficam"
       },
       "exemplo": {
         "personagens": [
@@ -2489,6 +2507,49 @@
           },
           "previa": {
             "segundos": 12
+          }
+        },
+        "fundoTroca": {
+          "uso": "comparação com fotos reais: no meio do plano o fundo dissolve na foto do lugar e os PNGs continuam",
+          "exemplo": {
+            "personagens": [
+              {
+                "midia": "media:<id-a>",
+                "nome": "O LUTADOR"
+              },
+              {
+                "midia": "media:<id-b>",
+                "nome": "O PERSONAGEM"
+              }
+            ],
+            "roteiro": [
+              {
+                "foco": "todos",
+                "texto": "FICÇÃO X REALIDADE",
+                "posicao": "cima"
+              },
+              {
+                "foco": 0,
+                "camera": "zoom"
+              },
+              {
+                "foco": 1,
+                "camera": "zoom"
+              },
+              {
+                "foco": "todos",
+                "texto": "NO MESMO RINGUE",
+                "posicao": "cima",
+                "camera": "dolly"
+              }
+            ],
+            "fundoTroca": {
+              "midia": "media:<id-c>",
+              "at": 0.55
+            }
+          },
+          "previa": {
+            "segundos": 10
           }
         }
       }
@@ -3232,9 +3293,26 @@
         "lado": "esquerda | direita | centro",
         "tamanho": "0.1–0.9 da altura",
         "at": "segundos",
-        "duracao": "segundos"
+        "duracao": "segundos",
+        "saida": "corte (padrão: some de uma vez) | voar (adesivo de meme: afunda e sai voando para cima girando)"
       },
-      "regra": "objeto ou personagem de que se fala estala na tela em stop motion"
+      "regra": "objeto ou personagem de que se fala estala na tela em stop motion",
+      "variantes": {
+        "voar": {
+          "exemplo": {
+            "tipo": "recorte",
+            "midia": "media:recorte-demo",
+            "lado": "direita",
+            "giro": -8,
+            "at": 0.2,
+            "duracao": 3.4,
+            "saida": "voar"
+          },
+          "previa": {
+            "segundos": 4
+          }
+        }
+      }
     },
     "falaFlutuante": {
       "props": {
