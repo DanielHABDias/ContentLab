@@ -117,6 +117,32 @@ O Short não tem teste A/B: um título e uma thumbnail, a A (pedir a B num Short
 - **Metadados:** o render final passa por `src/render/clean-metadata.js`: cópia de stream sem recodificar, sem etiquetas do contêiner, capítulos embutidos e SEI do x264, com `faststart`.
 - **Legenda:** nos Shorts (9:16) ela fica o tempo todo; no vídeo longo (16:9) o plano automático deixa só no gancho (primeiros 6 s) e nos apartes do personagem, com `legenda: false` nos outros beats. `legenda: false` esconde a legenda num beat; em `titulo` e `cta` ela já fica escondida.
 
+## Transições, movimento e textura
+
+Campos do beat e do plano que controlam a passagem entre beats e o acabamento (código em `src/motion/kit/passagens.tsx` e `src/motion/kit/movimento.tsx`; prévias na Documentação como `transicao:<variante>`):
+
+- **`transicao`** (como o beat ENTRA; o anterior continua montado por baixo durante a passagem):
+  - `fluida` (padrão, 0,33 s): os elementos do beat que sai somem, o fundo novo cruza por cima e os elementos novos entram;
+  - `corte`: troca seca, com `flash` opcional; só como golpe proposital;
+  - `empurrar` (wipe, 0,53 s): a cena nova empurra a anterior no mesmo plano, as duas coladas, com aceleração, overshoot leve e rastro de movimento no eixo do empurrão. `direcao`: `esquerda` (padrão), `direita`, `cima` ou `baixo` (para onde o conteúdo anda);
+  - `glitch` (0,33 s): falha digital nas cores do Nox (vermelho e azul deslocados, faixas escorregando, blocos amarelos e de tinta), com a troca no meio;
+  - `janela` (track match, 0,73 s): a palavra do beat anterior vira uma janela recortada nas letras; a cena nova aparece dentro dela e a câmera entra na palavra até a janela ocupar a tela. Texto em `janela` ou a última palavra do título anterior (sem texto, vira `empurrar`).
+- **Plano automático** (`motion_plan_auto`, `transicoes: "empurrar"` por padrão): empurrão entre beats de tipos diferentes (esquerda no 16:9, cima no 9:16; o `cta` sobe), janela do título do gancho para a primeira cena da obra e glitch (com o SFX `glitch`) em erro ou discordância, no máximo um a cada 20 s. Apartes ficam na fusão. `transicoes: "fluida"` desliga.
+- **Rastro de movimento** (`Rastro`/`useRastro`): borrão direcional proporcional à velocidade, usado no empurrão, nas letras da `queda`, no `pular`, nos golpes do `hudGame` e no chicote do `confronto`.
+- **Mask reveal:** `titulo` com `entrada: "mascara"` e `frase` com `estilo: "mascara"`: uma linha de luz se abre e a palavra (ou a caixa) sobe de trás dela.
+- **Split text:** `titulo` e `frase` entram no ritmo da voz: cada palavra (ou linha) aparece quando é falada, pelos tempos da transcrição dentro do beat; `tempos` (segundos no beat) fixa à mão. Sem transcrição, o beat é dividido por igual.
+- **Easy in/out:** fusão, empurrão, janela, deriva do fundo e Ken Burns da mídia aceleram e freiam (nada para seco).
+- **`textura`** (campo do plano): `filme` (padrão: poeira e fiapos de um quadro, risco de película, oscilação de exposição e de projetor sobre o grão), `papel` (soma a fibra de papel) ou `nenhuma`.
+
+## Regras das obras e extras
+
+- **Espelhamento:** mídia de filme, desenho ou série sai espelhada em qualquer cena, extra, painel 3D e thumbnail (helper `Img`/`Media` de `stage.tsx`); jogo e HQ não. O tipo vem da importação (`obra`) ou do beat (`obra`; `espelhar: false` desliga). Textos, legendas, logos e o personagem nunca espelham.
+- **Filtro de TV:** proporcional ao quadro (igual em 16:9 e 9:16) e forte por padrão nessas obras (`tela` da `evidencia`).
+- **Moldura:** a cena crua da obra (evidencia cheia, sem câmera, fala ou reação) leva marca d'água do canal e caixinha com o nome da obra (`moldura` no beat).
+- **Caixinhas de CTA** (`extras` `caixinha`, presets `inscricao`, `inscricaoClara`, `instagram`, `like`, `sininho`, `comenta`, `produto`, `curso`, `opiniao`, `spoiler`, `fonte`, `livre`): o plano põe inscrição perto de 20%, like perto de 55% e, em vídeo longo, sininho perto de 80%.
+- **Onda sonora:** cena `vozNarrador` e extra `ondaSonora`, que reagem à narração real no render.
+- **Cenas de cinema:** `hudGame` (confronto de luta), `confronto`, `ranking`, `capitulo`, `elencoCinema` (até 10 PNGs, `fundoTroca`), `inserto`, `mesaQuadrinhos` e a saída `mergulho` do título; todas com `previa.segundos` na Documentação.
+
 ## Verificação da entrega
 
 No modo composição, o `verificacao.md` confere:
@@ -131,7 +157,7 @@ No modo composição, o `verificacao.md` confere:
 
 ## Atualizar o kit
 
-O kit é código do Content Lab: cenas em `src/motion/kit/`, catálogo em `src/motion/kit/catalog.json` e arquivos (fonte Anton, SFX, página HQ, ícones) em `assets/kit/`. A aba **Documentação** toca as cenas de exemplo e os fundos ao vivo (`@remotion/player`), com seletor de cor. Mudou uma cena: rode `npm run check` e `npm run qa:motion`.
+O kit é código do Content Lab: cenas em `src/motion/kit/`, catálogo em `src/motion/kit/catalog.json` e arquivos (fonte Anton, SFX, página HQ, ícones) em `assets/kit/`. A aba **Documentação** toca as cenas de exemplo e os fundos ao vivo (`@remotion/player`), com seletor de cor. Mudou uma cena: rode `npm run check` e `npm run qa:motion`. Cena nova: componente em `src/motion/kit/`, registro em `SCENES`, nome em `MOTION_SCENES` (`src/core/contracts.js`), entrada no catálogo com `uso`, `props`, `exemplo` e `previa.segundos`, e teste. Transição nova entre beats: `passagens.tsx`, enum `transicao` do contrato e do MCP e `transicoes.tipos` do catálogo (com `variantes` para a prévia). O catálogo é lido na partida do servidor: reinicie para ver a Documentação atualizada.
 
 ## Limites
 
