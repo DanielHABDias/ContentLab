@@ -5,6 +5,7 @@ import { ANTON, C, LuzCinema, TextoBrilho, anticipate, ease, pop, shake } from '
 import { Faixas } from './cinema';
 import { Background, Base, Bg, Media, clamp, color, fit, useAsset, useStage } from './stage';
 import { rimLight } from './personagens-png';
+import { Rastro } from './movimento';
 
 /** Cenas de cinema que dão ritmo entre capítulos: `hudGame` (confronto/tensão em barras de vida) e `inserto` (cartão sobre fundo desfocado). */
 const lim = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -100,14 +101,14 @@ export const HudGame: React.FC<Base & { esquerda: Lutador; direita: Lutador; rod
   const cam = { z: interpolate(f, [0, 20], [1.18, 1], { ...clamp, easing: ease }) + interpolate(f, [0, len], [0, 0.06], clamp) + soco + (ko ? interpolate(f, [ultimo + 6, len], [0, 0.12], clamp) : 0), x: foco * W * 0.035 * focoK + Math.sin(f / 37) * 4, y: Math.cos(f / 43) * 3 };
   const plano = (d: number): React.CSSProperties => ({ transformOrigin: `50% ${(contato.y / H) * 100}%`, transform: `scale(${(1 + (cam.z - 1) * d).toFixed(4)}) translate(${(-cam.x * d).toFixed(1)}px, ${(-cam.y * d).toFixed(1)}px)` });
   // Ataque: recua (antecipação), dispara até o contato e volta; quem apanha pisca e é empurrado.
-  const deslocamento = (i: number) => {
+  const deslocamento = (i: number, q = f) => {
     const dir = i ? -1 : 1; let dx = 0; let branco = 0;
     gs.forEach(g => {
-      const atk = (g.de === 'esquerda' ? 0 : 1) === i; const d = f - g.q;
+      const atk = (g.de === 'esquerda' ? 0 : 1) === i; const d = q - g.q;
       if (atk) dx += dir * W * interpolate(d, [-9, -4, 0, 4, 16], [0, -0.04, V ? 0.12 : 0.17, V ? 0.11 : 0.16, 0], { ...clamp, easing: Easing.inOut(Easing.quad) });
       else { dx += -dir * W * interpolate(d, [0, 3, 18], [0, 0.05, 0], { ...clamp, easing: Easing.out(Easing.cubic) }); branco = Math.max(branco, interpolate(d, [0, 1, 5], [0, 1, 0], clamp)); }
     });
-    const entra = anticipate(f, 2 + i * 3, 18);
+    const entra = anticipate(q, 2 + i * 3, 18);
     return { dx: dx + (1 - entra) * -dir * W * 0.45, branco, entra };
   };
   const vs = pop(f, tVs, 12) * (1 - interpolate(f, [tRound - 6, tRound], [0, 1], clamp));
@@ -145,6 +146,8 @@ export const HudGame: React.FC<Base & { esquerda: Lutador; direita: Lutador; rod
   };
   const lutador = (i: number) => {
     const png = pngs[i]; const { dx, branco, entra } = deslocamento(i); const l = lados[i];
+    // Rastro do golpe: borrão horizontal proporcional à velocidade do avanço (no espelhado, o eixo é o mesmo).
+    const veloc = dx - deslocamento(i, f - 1).dx;
     const ratio = png?.w && png?.h ? png.w / png.h : 0.6; const h = altura; const w = h * ratio;
     const x = baseX[i] + dx; const respira = 1 + Math.sin(f / 9 + i * 2) * 0.012; const caido = ko && perdedor === i;
     const filtro = `${rimLight(cores[i], h)} brightness(${(1 + branco * 2.2).toFixed(2)})${caido ? ' grayscale(1) brightness(.55)' : ''}`;
@@ -153,7 +156,7 @@ export const HudGame: React.FC<Base & { esquerda: Lutador; direita: Lutador; rod
         <div style={{ position: 'absolute', left: x - w * 0.6, top: chao - h * 0.03, width: w * 1.2, height: h * 0.06, borderRadius: '50%', background: 'radial-gradient(ellipse, rgba(0,0,0,.8), transparent 70%)', opacity: lim(entra, 0, 1) }} />
         <div style={{ position: 'absolute', left: x - h * 0.5, top: chao - h * 1.0, width: h, height: h, borderRadius: '50%', background: `radial-gradient(circle, ${cores[i]}66, transparent 65%)`, filter: 'blur(12px)', opacity: caido ? 0.2 : 0.9 }} />
         <div data-lutador={i} style={{ position: 'absolute', left: x - w / 2, top: chao - h, width: w, height: h, transformOrigin: '50% 100%', transform: `${i && l.virar !== false ? 'scaleX(-1) ' : ''}scaleY(${respira.toFixed(4)}) rotate(${(caido ? interpolate(f, [ultimo, ultimo + 12], [0, i ? 8 : -8], clamp) : 0).toFixed(2)}deg)`, filter: filtro, opacity: lim(entra * 1.6, 0, 1) }}>
-          {png ? <Img src={png.src} style={{ width: '100%', height: '100%', objectFit: 'contain', objectPosition: '50% 100%' }} /> : <div style={{ width: '100%', height: '100%', borderRadius: '45% 45% 18% 18%', background: `linear-gradient(to top, ${C.ink}, ${cores[i]})` }} />}
+          <Rastro dx={veloc} forca={0.3} style={{ width: '100%', height: '100%' }}>{png ? <Img src={png.src} style={{ width: '100%', height: '100%', objectFit: 'contain', objectPosition: '50% 100%' }} /> : <div style={{ width: '100%', height: '100%', borderRadius: '45% 45% 18% 18%', background: `linear-gradient(to top, ${C.ink}, ${cores[i]})` }} />}</Rastro>
         </div>
       </React.Fragment>
     );

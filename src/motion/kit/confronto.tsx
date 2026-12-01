@@ -5,6 +5,7 @@ import { C, TextoBrilho, VinhetaCinema, anticipate, ease, pop } from './fx';
 import { Faixas } from './cinema';
 import { Background, Base, Bg, Media, clamp, color, fit, useAsset, useStage } from './stage';
 import { rimLight } from './personagens-png';
+import { useRastro } from './movimento';
 
 /**
  * Confronto (campo e contracampo de cinema): dois personagens em PNG frente a frente. Abre num plano dos dois com a luz
@@ -55,7 +56,9 @@ export const Confronto: React.FC<Base & { a: Oponente; b: Oponente; falas?: Fala
   const dir = p.tipo === 'fala' ? (p.quem ? 1 : -1) : (planos[k - 1]?.quem === 1 ? -1 : 1);
   const chicote = k > 0 ? anticipate(f, p.start, 12) : 1;
   const desliza = (1 - lim(chicote, 0, 1.08)) * dir * W * 0.5;
-  const borrao = k > 0 ? interpolate(f - p.start, [0, 3, 9], [30, 18, 0], clamp) : 0;
+  // Rastro direcional do chicote: borrão só no eixo do movimento, proporcional à velocidade do deslize.
+  const deslizeEm = (q: number) => (1 - lim(k > 0 ? anticipate(q, p.start, 12) : 1, 0, 1.08)) * dir * W * 0.5;
+  const rastro = useRastro(desliza - deslizeEm(f - 1), 0, 0.45, 80);
   const push = 1 + 0.07 * interpolate(u, [0, 1], [0, 1], { ...clamp, easing: ease });
   const intro = interpolate(f, [0, 24], [1.14, 1], { ...clamp, easing: ease });
   // Geometria dos planos.
@@ -85,7 +88,8 @@ export const Confronto: React.FC<Base & { a: Oponente; b: Oponente; falas?: Fala
       );
   return (
     <AbsoluteFill style={{ overflow: 'hidden', background: C.ink }}>
-      <AbsoluteFill data-plano={dois ? 'dois' : `fala-${fala}`} style={{ transform: `translateX(${desliza.toFixed(1)}px) scale(${(push * intro).toFixed(4)})`, transformOrigin: `${focoX}% 40%`, filter: borrao > 0.5 ? `blur(${borrao.toFixed(1)}px)` : undefined }}>
+      <AbsoluteFill data-plano={dois ? 'dois' : `fala-${fala}`} style={{ transform: `translateX(${desliza.toFixed(1)}px) scale(${(push * intro).toFixed(4)})`, transformOrigin: `${focoX}% 40%`, filter: rastro.filtro }}>
+        {rastro.defs}
         <AbsoluteFill style={{ transform: `translateX(${(dois ? 0 : (fala ? -1 : 1) * W * 0.06).toFixed(1)}px) scale(1.2)` }}>
           <Background kind={fundo} tint={tom} />
           {bg && <AbsoluteFill style={{ filter: 'blur(16px) brightness(.4) saturate(1.1)' }}><Media asset={bg} len={len} motion="entrar" inicio={inicio} /></AbsoluteFill>}

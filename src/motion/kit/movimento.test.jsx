@@ -166,3 +166,10 @@ test('catalog documents every transition and the Documentation previews them as 
   expect(beats[1].at).toBe(beats[0].duration);
   expect(janela.seconds).toBeGreaterThan(0);
 });
+
+test('blows and whip pans leave a directional trail (hudGame and confronto)', () => {
+  const hud = catalog.cenas.hudGame.exemplo; const conf = catalog.cenas.confronto.exemplo;
+  const comRastro = (Scene, props, len) => { for (let f = 0; f < len; f += 1) { clock.frame = f; const { container, unmount } = render(<Scene len={len} {...props}/>); const hit = container.querySelector('[data-rastro]') || [...container.querySelectorAll('[data-plano]')].find(el => /url\(/.test(el.style.filter)); unmount(); if (hit) return true; } return false; };
+  expect(comRastro(SCENES.hudGame, { ...hud, esquerda: { ...hud.esquerda, midia: undefined }, direita: { ...hud.direita, midia: undefined } }, 210)).toBe(true);
+  expect(comRastro(SCENES.confronto, { ...conf, a: { ...conf.a, midia: undefined }, b: { ...conf.b, midia: undefined } }, 270)).toBe(true);
+});

@@ -35,15 +35,24 @@ export const velocidade = (posicao: (f: number) => number, f: number) => posicao
  * desvio só no eixo do movimento): custa só nos quadros em movimento.
  */
 export const Rastro: React.FC<{ dx?: number; dy?: number; forca?: number; max?: number; style?: React.CSSProperties; children: React.ReactNode }> = ({ dx = 0, dy = 0, forca = 0.5, max = 60, style, children }) => {
-  const id = useIdSvg('rastro');
-  const sx = lim(Math.abs(dx) * forca, 0, max); const sy = lim(Math.abs(dy) * forca, 0, max);
-  const ativo = sx > 0.4 || sy > 0.4;
+  const r = useRastro(dx, dy, forca, max);
   return (
-    <div data-rastro={ativo ? `${sx.toFixed(1)},${sy.toFixed(1)}` : undefined} style={{ ...style, filter: ativo ? `url(#${id})${style?.filter ? ` ${style.filter}` : ''}` : style?.filter }}>
-      {ativo && <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden><filter id={id} x="-25%" y="-25%" width="150%" height="150%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation={`${sx.toFixed(2)} ${sy.toFixed(2)}`} /></filter></svg>}
+    <div data-rastro={r.ativo ? r.rotulo : undefined} style={{ ...style, filter: r.filtro ? `${r.filtro}${style?.filter ? ` ${style.filter}` : ''}` : style?.filter }}>
+      {r.defs}
       {children}
     </div>
   );
+};
+
+/** Versão em hook do {@link Rastro}, para quem já tem o elemento: devolve o `filter` CSS e o `<svg>` com o filtro (pôr no JSX). */
+export const useRastro = (dx: number, dy: number, forca = 0.5, max = 60) => {
+  const id = useIdSvg('rastro');
+  const sx = lim(Math.abs(dx) * forca, 0, max); const sy = lim(Math.abs(dy) * forca, 0, max);
+  const ativo = sx > 0.4 || sy > 0.4;
+  return {
+    ativo, rotulo: `${sx.toFixed(1)},${sy.toFixed(1)}`, filtro: ativo ? `url(#${id})` : undefined,
+    defs: ativo ? <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden><filter id={id} x="-25%" y="-25%" width="150%" height="150%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation={`${sx.toFixed(2)} ${sy.toFixed(2)}`} /></filter></svg> : null,
+  };
 };
 
 // ---------------------------------------------------------------- split text pela transcrição
