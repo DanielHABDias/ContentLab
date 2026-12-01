@@ -13,7 +13,7 @@ async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'face-service-')); resources.push(root);
   const source = path.join(root, 'photo.png'); const target = path.join(root, 'video.mp4');
   await writeFile(source, 'synthetic photo'); await writeFile(target, 'synthetic video');
-  const adapter = { inspect: vi.fn(async runtime => ({ ...runtime, version: 'contentlab-aligned-v1' })), run: vi.fn(async ({ output, progress }) => { progress({ phase: 'Fixture', done: 50, total: 100 }); await writeFile(output, 'synthetic result'); }) };
+  const adapter = { check: vi.fn(async runtime => ({ ...runtime, version: 'contentlab-aligned-v1' })), run: vi.fn(async ({ output, progress }) => { progress({ phase: 'Fixture', done: 50, total: 100 }); await writeFile(output, 'synthetic result'); }) };
   const media = { probe: vi.fn(async () => ({ streams: [{ codec_type: 'video', width: 16, height: 16 }], format: { duration: '1' } })) };
   const opener = { reveal: vi.fn() };
   const app = new LocalApplicationService({ dataDirectory: path.join(root, 'data'), media, opener, dialog: { chooseMedia: async ({ mediaType }) => mediaType === 'image' ? source : target }, faceSwap: { adapter, downloads: async () => root } });
@@ -128,4 +128,26 @@ test('migrates photographic model configuration to the neural profile and preser
   const custom = path.join(root, 'chosen-models'); await mkdir(custom);
   await app.faceSwapConfigure({ modelsDirectory: custom });
   expect((await app.faceSwapStatus()).modelsDirectory).toBe(custom);
+});
+
+test('exposes failed probes, rejects unavailable models and keeps the chosen model in a queued job', async () => {
+  const { app, input, adapter } = await fixture();
+  const medium = 'hyperswap-1a';
+  const advanced = 'hyperswap-1a-xseg';
+  const unavailable = 'hyperswap-1b-xseg';
+  adapter.check.mockImplementation(async ({ modelId }) => {
+    if (modelId === unavailable) throw Object.assign(new Error('Modelo ausente'), { code: 'MODELS_MISSING' });
+    return { version: 'fixture' };
+  });
+  expect(await app.faceSwapStatus()).toMatchObject({ modelId: medium, profiles: expect.arrayContaining([{ id: unavailable, available: false, issue: 'Modelo ausente', level: 'Avançado', name: expect.any(String), description: expect.any(String) }]) });
+  await expect(app.faceSwapConfigure({ modelId: unavailable })).rejects.toMatchObject({ code: 'MODELS_MISSING' });
+  await expect(app.faceSwapStart({ ...input, modelId: unavailable })).rejects.toMatchObject({ code: 'MODELS_MISSING' });
+  await expect(app.faceSwapConfigure({ modelId: 'toString' })).rejects.toMatchObject({ code: 'INVALID_MODEL' });
+  expect(await app.faceSwapConfigure({ modelId: advanced })).toMatchObject({ modelId: advanced, ready: true });
+  app.workScheduler.pause();
+  const queued = await app.faceSwapStart(input);
+  expect(await app.faceSwapConfigure({ modelId: medium })).toMatchObject({ modelId: medium, ready: true });
+  app.workScheduler.resume();
+  expect(await app.mediaOps.jobs.waitFor(queued.id)).toMatchObject({ state: 'completed', result: { modelId: advanced } });
+  expect(adapter.run).toHaveBeenCalledWith(expect.objectContaining({ runtime: expect.objectContaining({ modelId: advanced }) }));
 });

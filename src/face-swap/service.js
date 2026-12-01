@@ -3,7 +3,8 @@ import { constants } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { absolute, FaceSwapEngine, fail, localFile } from './adapter.js';
+import { absolute, FaceSwapEngine, faceProfile, fail, localFile } from './adapter.js';
+import { DEFAULT_FACE_PROFILE, FACE_PROFILES } from './models.js';
 
 export async function downloadsDirectory({ home = os.homedir(), env = process.env, platform = process.platform } = {}) {
   if (platform === 'linux') {
@@ -29,13 +30,25 @@ export class FaceSwapService {
     const tools = this.app.setup.toolsDirectory;
     const currentProfile = 'hyperswap-research-v1';
     const selectedModels = saved.modelsDirectory && (saved.profile === currentProfile || await stat(path.join(saved.modelsDirectory, 'hyperswap_1a_256.onnx')).then(() => true, () => false)) ? saved.modelsDirectory : path.join(tools, 'models/face-swap-neural');
-    return { profile: currentProfile, python: saved.python || path.join(tools, 'venvs/face-swap/bin/python'), modelsDirectory: selectedModels, outputDirectory: saved.outputDirectory || await this.downloads() };
+    const modelId = FACE_PROFILES.some(item => item.id === saved.modelId) ? saved.modelId : DEFAULT_FACE_PROFILE;
+    return { profile: currentProfile, modelId, python: saved.python || path.join(tools, 'venvs/face-swap/bin/python'), modelsDirectory: selectedModels, outputDirectory: saved.outputDirectory || await this.downloads() };
   }
   async status() {
     await this.app.ready();
-    const config = await this.config(); let runtime = null; let issue = '';
-    try { runtime = await this.adapter.inspect(config); } catch (error) { issue = error.message; }
-    return { ...config, ready: Boolean(runtime), version: runtime?.version || null, issue };
+    const config = await this.config();
+    const profiles = [];
+    let version = null;
+    for (const { id, name, level, description } of FACE_PROFILES) {
+      try {
+        const runtime = await this.adapter.check({ ...config, modelId: id });
+        if (id === config.modelId) version = runtime.version;
+        profiles.push({ id, name, level, description, available: true });
+      } catch (error) {
+        profiles.push({ id, name, level, description, available: false, issue: error.message });
+      }
+    }
+    const selected = profiles.find(item => item.id === config.modelId);
+    return { ...config, ready: selected.available, version, issue: selected.issue || '', profiles };
   }
   async configure(input) {
     await this.app.ready();
@@ -44,6 +57,10 @@ export class FaceSwapService {
       if (input.python !== undefined) { await access(absolute(input.python), constants.X_OK); next.python = input.python; }
       if (input.modelsDirectory !== undefined) { const directory = await realpath(absolute(input.modelsDirectory)); if (!(await stat(directory)).isDirectory()) throw fail('MODELS_MISSING', 'Escolha uma pasta de modelos.'); await access(directory, constants.R_OK | constants.X_OK); next.modelsDirectory = directory; }
       if (input.outputDirectory !== undefined) next.outputDirectory = await this.destination(input.outputDirectory);
+      if (input.modelId !== undefined) {
+        next.modelId = faceProfile(input.modelId).id;
+        await this.adapter.check(next);
+      }
       await mkdir(this.directory, { recursive: true }); const temporary = `${this.file}.${randomUUID()}.tmp`;
       await writeFile(temporary, JSON.stringify(next), { mode: 0o600 }); await rename(temporary, this.file); return this.status();
     };
@@ -54,9 +71,12 @@ export class FaceSwapService {
     if (!(await stat(resolved)).isDirectory()) throw fail('INVALID_OUTPUT', 'Escolha uma pasta de saída existente.');
     await access(resolved, constants.W_OK | constants.X_OK); return resolved;
   }
-  async start({ sourceId, targetId, outputDirectory, filename }) {
+  async start({ sourceId, targetId, outputDirectory, filename, modelId }) {
     await this.app.ready();
-    const config = await this.config(); await this.adapter.inspect(config);
+    const saved = await this.config();
+    const model = faceProfile(modelId === undefined ? saved.modelId : modelId);
+    const config = { ...saved, modelId: model.id };
+    await this.adapter.check(config);
     const sourceSelection = await this.selected(sourceId, 'photo'); const targetSelection = await this.selected(targetId, 'video');
     const photo = sourceSelection.file; const video = targetSelection.file;
     const directory = await this.destination(outputDirectory || config.outputDirectory);
@@ -67,7 +87,7 @@ export class FaceSwapService {
     if (exists || this.reservations.has(output)) throw fail('OUTPUT_EXISTS', 'Já existe um arquivo ou trabalho com esse destino. Escolha outro nome.');
     this.reservations.add(output);
     try {
-      const job = this.app.mediaOps.jobs.start({ kind: 'face.swap', projectPath: this.directory, label: `Troca de rosto · ${name}`, run: async ({ signal, progress }) => {
+      const job = this.app.mediaOps.jobs.start({ kind: 'face.swap', projectPath: this.directory, label: `Troca de rosto · ${name} · ${model.name}`, run: async ({ signal, progress }) => {
         let workspace;
         try {
           signal.throwIfAborted(); progress({ stage: 'preparing', phase: 'Validando mídias locais', done: 0, total: null });
@@ -87,7 +107,7 @@ export class FaceSwapService {
           try { await link(temporary, output); }
           catch (error) { if (error.code === 'EEXIST') throw fail('OUTPUT_EXISTS', 'Um arquivo surgiu no destino durante o processamento. Ele foi preservado; escolha outro nome.'); throw error; }
           if (signal.aborted) { await rm(output); signal.throwIfAborted(); }
-          progress({ stage: 'completed', done: 1, total: 1, phase: 'Concluído' }); return { output, metrics: rendered?.metrics || null };
+          progress({ stage: 'completed', done: 1, total: 1, phase: 'Concluído' }); return { output, modelId: model.id, metrics: rendered?.metrics || null };
         } finally { if (workspace) await rm(workspace, { recursive: true, force: true }); this.reservations.delete(output); }
       } });
       // Queued cancellation never enters run(), so release its reservation as well.

@@ -10,7 +10,15 @@ O ambiente independente já foi preparado offline em `.tools/venvs/face-swap/bin
 
 Abra **Troca de rosto**, selecione uma foto frontal nítida e o vídeo pelos diálogos nativos, confira as prévias e envie à fila. O maior rosto do primeiro quadro é a referência de identidade. O resultado aparece como player MP4, com controles e seek. Downloads do sistema é a pasta inicial (incluindo `XDG_DOWNLOAD_DIR`); pode ser alterada e persistida. Arquivos existentes nunca são sobrescritos. Sem nome informado, é gerado um nome único.
 
-Em **Configurar motor**, é possível escolher outro Python e outra pasta de modelos. Configurações do adaptador FaceFusion e da antiga pasta YuNet/SFace são migradas para o novo perfil; Python e pasta de saída escolhidos são preservados. Uma nova pasta de modelos escolhida explicitamente é respeitada e validada. Não há fallback silencioso para composição fotográfica.
+No seletor **Modelo**, escolha o perfil do próximo trabalho. O Content Lab usa o runtime e a pasta de modelos da instalação. Configurações locais explícitas de Python, modelos e saída continuam compatíveis; as configurações antigas de FaceFusion e YuNet/SFace são migradas. A escolha do perfil é persistida, e cada trabalho guarda o perfil que recebeu ao entrar na fila.
+
+| Nível | Modelo | Quando usar |
+| --- | --- | --- |
+| Médio | HyperSwap 1a | Padrão em 256 px para rostos bem visíveis. |
+| Avançado | HyperSwap 1a + XSeg | Usa uma máscara extra para preservar oclusões na imagem original. |
+| Avançado | HyperSwap 1b + XSeg | Variante de síntese em 256 px para comparação, com a mesma máscara extra. |
+
+O seletor só habilita perfis com pesos que passam na verificação de integridade e numa inferência sintética pelo runtime isolado local. O teste verifica compatibilidade básica, sem estimar o tempo de um vídeo inteiro. Os pesos opcionais `xseg_1.onnx` e `hyperswap_1b_256.onnx` seguem no diretório local de modelos. O app informa quando algum arquivo está ausente.
 
 ## Runtime e isolamento
 
@@ -29,7 +37,7 @@ O pacote ONNX Runtime instalado neste desktop usa **CPU**, validada por inferên
 
 ## Modelos obrigatórios e procedência
 
-Cinco modelos são usados no perfil ativo. Os classificadores de conteúdo não são carregados, exigidos ou executados. A presença e SHA-256 de todos são verificados antes de executar; pesos ausentes, trocados ou ponteiros LFS são recusados. Os arquivos `.hash` da origem foram preservados no cache, mas o contrato do Content Lab fixa SHA-256 próprio em `src/face-swap/models.js`.
+Cinco modelos são usados no perfil padrão. O perfil XSeg adiciona a máscara de oclusão, e a variante 1b substitui o peso de síntese 1a. Os classificadores de conteúdo não são carregados, exigidos ou executados. A presença e SHA-256 de todos os pesos do perfil são verificados antes de executar; pesos ausentes, trocados ou ponteiros LFS são recusados. Os arquivos `.hash` da origem foram preservados no cache, mas o contrato do Content Lab fixa SHA-256 próprio em `src/face-swap/models.js`.
 
 | Arquivo | Declaração de licença/inventário | SHA-256 |
 | --- | --- | --- |
@@ -43,7 +51,7 @@ Fontes dos artefatos e declarações: [FaceFusion models 3.3.0](https://huggingf
 
 Os rótulos não substituem termos completos: o LICENSE oficial HyperSwap consultado contém somente ResearchRAIL-MS e copyright; o código 3.9.2 declara ResearchRAIL. InsightFace distingue código MIT dos pesos destinados a pesquisa não comercial. O usuário declarou essa finalidade e autorização verbal; este perfil não anuncia permissão comercial nem direitos gerais de redistribuição. A licença do código do Content Lab não relicencia os pesos. Preserve os termos/avisos dos fornecedores na instalação. A aprovação local não deve ser interpretada como autorização para distribuir modelos junto ao app.
 
-O cache também contém modelos opcionais da referência para completude do material fornecido. FairFace não é executado: os filtros demográficos estão desligados no perfil padrão e não alimentam o swapper. XSeg/BiSeNet não são usados na máscara box padrão; Kim Vocal não é necessário para preservar o áudio original por mux. Esses artefatos, assim como os três classificadores de conteúdo ainda presentes no cache antigo, não são dependências de execução deste perfil e não são empacotados. Manter arquivos inativos no cache não os carrega na memória nem executa inferência.
+O cache também contém modelos opcionais da referência para completude do material fornecido. FairFace não é executado: os filtros demográficos estão desligados no perfil padrão e não alimentam o swapper. Os perfis avançados usam XSeg; a máscara box do perfil padrão é aplicada apenas com a geometria de borda. BiSeNet e Kim Vocal ficam fora do pipeline. Os pesos permanecem fora do pacote.
 
 ## Correspondência com o FaceFusion 3.9.2
 

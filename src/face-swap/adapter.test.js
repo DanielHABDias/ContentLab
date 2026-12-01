@@ -21,7 +21,7 @@ test('inspection fails on missing or non-verified weights without invoking any P
   const { root, runtime } = await fixture(); const launch = vi.fn(); const adapter = new FaceSwapEngine({ launch });
   await expect(adapter.inspect({ ...runtime, python: '/does-not-exist' })).rejects.toMatchObject({ code: 'RUNTIME_MISSING' });
   await expect(adapter.inspect(runtime)).rejects.toMatchObject({ code: 'MODELS_MISSING' });
-  await writeFile(path.join(root, FACE_MODELS[0].file), 'unverified weights');
+  await Promise.all(FACE_MODELS.map(model => writeFile(path.join(root, model.file), 'unverified weights')));
   await expect(adapter.inspect(runtime)).rejects.toMatchObject({ code: 'MODEL_CHECKSUM' });
   expect(launch).not.toHaveBeenCalled();
 });
@@ -31,14 +31,15 @@ test('subprocess contract uses our engine and explicit frame counts, never FaceF
     expect(args).toContain('--unshare-net'); expect(args).toContain('--unshare-pid');
     expect(args).toContain('-I'); expect(args).toContain('--models'); expect(args).toContain(runtime.modelsDirectory);
     expect(args.find(arg => arg.endsWith('engine.py'))).toBeTruthy(); expect(args.join(' ')).not.toMatch(/facefusion|headless-run/i);
+    expect(args[args.indexOf('--swapper') + 1]).toBe('hyperswap_1b_256'); expect(args).toContain('--occlusion');
     expect(options.shell).toBe(false); expect(options.env.DO_NOT_TRACK).toBe('1');
-    return spawn(process.execPath, ['-e', `require('fs').writeFileSync(process.argv[1], 'fixture'); console.log('CONTENTLAB {"stage":"processing","phase":"Quadro","done":2,"total":8}'); console.log('stage 45%');`, input.output], options);
+    return spawn(process.execPath, ['-e', `const fs = require('node:fs'); fs.writeFileSync(process.argv[1], 'fixture'); fs.writeSync(1, 'CONTENTLAB {"stage":"processing","phase":"Quadro","done":2,"total":8}\\n'); fs.writeSync(1, 'stage 45%\\n');`, input.output], options);
   });
   const adapter = new FaceSwapEngine({ sandbox: process.execPath, launch }); adapter.inspect = vi.fn(async () => runtime);
-  await adapter.run(input);
+  await adapter.run({ ...input, runtime: { ...runtime, modelId: 'hyperswap-1b-xseg' } });
   expect(await readFile(input.output, 'utf8')).toBe('fixture');
   expect(input.progress).toHaveBeenCalledExactlyOnceWith({ stage: 'processing', phase: 'Quadro', done: 2, total: 8 });
-  adapter.launch = (command, args, options) => spawn(process.execPath, ['-e', "console.log('CONTENTLAB {\"error\":\"Modelos ausentes\"}'); process.exit(2)"], options);
+  adapter.launch = (command, args, options) => spawn(process.execPath, ['-e', "require('node:fs').writeSync(1, 'CONTENTLAB {\"error\":\"Modelos ausentes\"}\\n'); process.exit(2)"], options);
   await expect(adapter.run(input)).rejects.toThrow('Modelos ausentes');
 });
 test('cancellation terminates the isolated-process fixture', async () => {

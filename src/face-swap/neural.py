@@ -47,7 +47,7 @@ def border_mask():
 
 
 class NeuralVision:
-    def __init__(self, models, report=lambda *args: None, runtime=None):
+    def __init__(self, models, report=lambda *args: None, runtime=None, *, swapper='hyperswap_1a_256', occlusion=False):
         if runtime is None:
             import onnxruntime as runtime
         # Called before provider discovery, session creation, or any inference.
@@ -58,6 +58,8 @@ class NeuralVision:
         self.sessions = {}
         self.mask = border_mask()
         self.source_identity = None
+        self.swapper = swapper
+        self.occlusion = occlusion
         self.report('preparing', 'Motor neural local · ' + ('CUDA com fallback CPU' if len(self.providers) > 1 else 'CPU'))
 
     def session(self, name):
@@ -147,18 +149,38 @@ class NeuralVision:
     def matches(self, frame, face, reference):
         return (1-float(np.dot(self.feature(frame, face), reference))) / 2 < .3
 
+    def synthesize(self, crop, identity):
+        # Neutral weight 0.5 means no target-identity admixture. No encoder substitution.
+        generated = self.infer(self.swapper, {'source': identity, 'target': normalized_rgb(crop)})[0]
+        if generated.shape != (1,3,256,256):
+            raise RuntimeError('Saída HyperSwap incompatível com o contrato 256 px.')
+        return np.clip((generated[0].transpose(1,2,0) * .5 + .5), 0, 1)[..., ::-1] * 255
+
+    def occlusion_mask(self, crop):
+        visible = self.infer('xseg_1', {'input': crop[None].astype(np.float32) / 255})[0]
+        if visible.shape != (1, 256, 256, 1):
+            raise RuntimeError('Saída XSeg incompatível com a máscara de oclusão.')
+        soft = cv.GaussianBlur(np.clip(visible[0, :, :, 0], 0, 1), (0, 0), 5)
+        return np.clip((soft - .5) * 2, 0, 1)
+
+    def check(self):
+        crop = np.zeros((256, 256, 3), np.uint8)
+        points = SYNTHESIS_POINTS * 256
+        self.faces(crop)
+        self.refine(crop, np.float32([0, 0, 255, 255]), points)
+        identity = self.feature(crop, {'points': points}).reshape(1, 512)
+        self.synthesize(crop, identity)
+        if self.occlusion:
+            self.occlusion_mask(crop)
+
     def swap(self, photo, source_face, frame, face):
         if self.source_identity is None:
             self.prepare_source(photo, source_face)
         crop, matrix = aligned(frame, face['points'], SYNTHESIS_POINTS, 256)
-        # Neutral weight 0.5 means no target-identity admixture. No encoder substitution.
-        generated = self.infer('hyperswap_1a_256', {'source': self.source_identity, 'target': normalized_rgb(crop)})[0]
-        if generated.shape != (1,3,256,256):
-            raise RuntimeError('Saída HyperSwap incompatível com o contrato 256 px.')
-        pixels = np.clip((generated[0].transpose(1,2,0) * .5 + .5), 0, 1)[..., ::-1] * 255
+        pixels = self.synthesize(crop, self.source_identity)
+        mask = np.minimum(self.mask, self.occlusion_mask(crop)) if self.occlusion else self.mask
         inverse = cv.invertAffineTransform(matrix)
         dimensions = (frame.shape[1], frame.shape[0])
-        alpha = np.clip(cv.warpAffine(self.mask, inverse, dimensions), 0, 1)[..., None]
+        alpha = np.clip(cv.warpAffine(mask, inverse, dimensions), 0, 1)[..., None]
         projected = cv.warpAffine(pixels, inverse, dimensions, borderMode=cv.BORDER_REPLICATE)
-        # Default box mask intentionally does not use the optional learned mask output.
         return np.clip(frame.astype(np.float32)*(1-alpha) + projected*alpha, 0, 255).astype(np.uint8)

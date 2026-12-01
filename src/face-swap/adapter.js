@@ -1,14 +1,22 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { FACE_MODELS } from './models.js';
-import { spawn } from 'node:child_process';
+import { DEFAULT_FACE_PROFILE, FACE_PROFILES } from './models.js';
+import { execFile, spawn } from 'node:child_process';
 import { access, lstat, realpath, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 const runner = import.meta.url.startsWith('file:') ? path.join(path.dirname(fileURLToPath(import.meta.url)), 'engine.py') : path.join(process.cwd(), 'src/face-swap/engine.py');
+const execute = promisify(execFile);
+const environment = () => ({ ...process.env, OMP_NUM_THREADS: '1', HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', DO_NOT_TRACK: '1', OPENCV_LOG_LEVEL: 'ERROR' });
 export const fail = (code, message) => Object.assign(new Error(message), { code });
+export function faceProfile(id = DEFAULT_FACE_PROFILE) {
+  const profile = FACE_PROFILES.find(item => item.id === id);
+  if (!profile) throw fail('INVALID_MODEL', 'Escolha um modelo da lista.');
+  return profile;
+}
 export function absolute(value) {
   if (typeof value !== 'string' || !path.isAbsolute(value) || value.startsWith('//') || /[\0\r\n]/.test(value)) throw fail('INVALID_PATH', 'Escolha um caminho local absoluto.');
   return value;
@@ -21,29 +29,74 @@ export async function localFile(value, extensions) {
 
 /** Standalone Python runtime. Inspection never imports or runs FaceFusion. */
 export class FaceSwapEngine {
-  constructor({ launch = spawn, platform = process.platform, sandbox = '/usr/bin/bwrap' } = {}) { this.launch = launch; this.platform = platform; this.sandbox = sandbox; }
-  async inspect({ python, modelsDirectory }) {
+  constructor({ launch = spawn, platform = process.platform, sandbox = '/usr/bin/bwrap', probe = execute } = {}) {
+    this.launch = launch; this.platform = platform; this.sandbox = sandbox; this.probe = probe;
+    this.checks = new Map();
+  }
+  async #files(python, modelsDirectory, profile) {
     await access(absolute(python), constants.X_OK).catch(() => { throw fail('RUNTIME_MISSING', 'Prepare o ambiente Python do motor (NumPy, OpenCV e ONNX Runtime). Veja a documentação.'); });
-    const directory = await realpath(absolute(modelsDirectory)).catch(() => { throw fail('MODELS_MISSING', 'Selecione a pasta com os modelos HyperSwap, ArcFace e dependências do perfil de pesquisa. Nenhum download será feito.'); });
-    for (const model of FACE_MODELS) {
+    const directory = await realpath(absolute(modelsDirectory)).catch(() => { throw fail('MODELS_MISSING', 'A pasta de modelos do Content Lab está indisponível.'); });
+    const files = [];
+    for (const model of profile.models) {
       const file = path.join(directory, model.file);
       const info = await stat(file).catch(() => null);
       if (!info?.isFile()) throw fail('MODELS_MISSING', `Modelo local ausente: ${model.file} (${model.license}).`);
+      files.push({ file, info, model });
+    }
+    return { directory, files };
+  }
+  async #verify(files) {
+    for (const { file, model } of files) {
       const hash = createHash('sha256'); for await (const chunk of createReadStream(file)) hash.update(chunk);
       if (hash.digest('hex') !== model.sha256) throw fail('MODEL_CHECKSUM', `O modelo ${model.file} não corresponde à versão licenciada e verificada.`);
     }
+  }
+  async #requireIsolation() {
     if (this.platform !== 'linux') throw fail('ISOLATION_UNAVAILABLE', 'O isolamento local deste motor está disponível no Linux.');
     await access(this.sandbox, constants.X_OK).catch(() => { throw fail('ISOLATION_UNAVAILABLE', 'Instale bubblewrap para bloquear a rede do processo.'); });
+  }
+  async inspect({ python, modelsDirectory, modelId }) {
+    const { directory, files } = await this.#files(python, modelsDirectory, faceProfile(modelId));
+    await this.#verify(files);
+    await this.#requireIsolation();
     return { python, modelsDirectory: directory, version: 'contentlab-hyperswap-research-v2' };
+  }
+  #args(python, directory, profile, workspace) {
+    return ['--unshare-net', '--unshare-pid', '--die-with-parent', '--new-session', '--bind', '/', '/', '--dev-bind', '/dev', '/dev', '--proc', '/proc', '--chdir', workspace,
+      python, '-B', '-I', runner, '--models', directory, '--swapper', path.basename(profile.models[0].file, '.onnx'), ...(profile.occlusion ? ['--occlusion'] : [])];
+  }
+  async check({ python, modelsDirectory, modelId }) {
+    const profile = faceProfile(modelId);
+    const { directory, files } = await this.#files(python, modelsDirectory, profile);
+    await this.#requireIsolation();
+    const executable = await stat(python);
+    const fingerprint = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs];
+    const key = JSON.stringify([python, directory, fingerprint(executable), ...files.map(({ info }) => fingerprint(info))]);
+    const cached = this.checks.get(profile.id);
+    if (cached?.key === key) return cached.pending;
+    const pending = (async () => {
+      await this.#verify(files);
+      try {
+        await this.probe(this.sandbox, [...this.#args(python, directory, profile, directory), '--check'], { timeout: 60_000, maxBuffer: 64 * 1024, env: environment() });
+      } catch {
+        throw fail('MODEL_RUNTIME_UNAVAILABLE', 'O teste local de inferência não concluiu. Confira o ambiente do motor e os recursos disponíveis.');
+      }
+      return { version: 'contentlab-hyperswap-research-v2' };
+    })();
+    this.checks.set(profile.id, { key, pending });
+    try { return await pending; }
+    catch (error) {
+      if (this.checks.get(profile.id)?.pending === pending) this.checks.delete(profile.id);
+      throw error;
+    }
   }
   async run({ runtime, source, target, output, workspace, signal, progress }) {
     const { python, modelsDirectory } = await this.inspect(runtime);
-    const args = ['--unshare-net', '--unshare-pid', '--die-with-parent', '--new-session', '--bind', '/', '/', '--dev-bind', '/dev', '/dev', '--proc', '/proc', '--chdir', workspace,
-      python, '-B', '-I', runner, '--models', modelsDirectory, '--source', source, '--target', target, '--output', output, '--workspace', workspace];
+    const args = [...this.#args(python, modelsDirectory, faceProfile(runtime.modelId), workspace), '--source', source, '--target', target, '--output', output, '--workspace', workspace];
     let metrics = null; const stages = new Set();
     await new Promise((resolve, reject) => {
       if (signal.aborted) { reject(fail('CANCELLED', 'Cancelado')); return; }
-      const child = this.launch(this.sandbox, args, { cwd: workspace, shell: false, detached: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, OMP_NUM_THREADS: '1', HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', DO_NOT_TRACK: '1', OPENCV_LOG_LEVEL: 'ERROR' } });
+      const child = this.launch(this.sandbox, args, { cwd: workspace, shell: false, detached: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: environment() });
       let timer; let buffer = ''; let lastError = '';
       const kill = kind => { try { process.kill(-child.pid, kind); } catch { child.kill(kind); } };
       const abort = () => { kill('SIGTERM'); timer = setTimeout(() => kill('SIGKILL'), 2000); timer.unref?.(); };

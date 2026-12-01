@@ -1,4 +1,7 @@
 import { expect, test, vi } from 'vitest';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { NativeDialog } from './native-dialog.js';
 
 const fake = stdout => vi.fn(async () => ({ stdout }));
@@ -48,4 +51,36 @@ test('troca de rosto filtra fotos e vídeos nos seletores nativos', async () => 
   await dialog.chooseMedia({ mediaType: 'image' }); await dialog.chooseMedia({ mediaType: 'video' });
   expect(execute.mock.calls[0][1]).toContain('--file-filter=Fotos | *.png *.jpg *.jpeg *.webp');
   expect(execute.mock.calls[1][1]).toContain('--file-filter=Vídeos | *.mp4 *.mov *.mkv *.webm');
+});
+
+test('seletores de mídia e saída compartilham a última pasta confirmada, inclusive após reiniciar', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contentlab-dialog-'));
+  try {
+    const media = path.join(root, 'Minha mídia');
+    const output = path.join(root, 'Saída');
+    await mkdir(media);
+    await mkdir(output);
+    const settings = { dataDirectory: path.join(root, 'dados'), home: root, platform: 'linux' };
+    const execute = fake('').mockResolvedValueOnce({ stdout: `${path.join(media, 'rosto.jpg')}\n` })
+      .mockRejectedValueOnce(Object.assign(new Error('cancelled'), { code: 1 }))
+      .mockResolvedValueOnce({ stdout: `${output}\n` });
+    const dialog = new NativeDialog({ ...settings, execute });
+
+    await dialog.chooseMedia({ mediaType: 'image' });
+    expect(execute.mock.calls[0][1]).toContain(`--filename=${root}/`);
+    expect(await dialog.chooseMedia({ mediaType: 'video' })).toBeNull();
+    expect(execute.mock.calls[1][1]).toContain(`--filename=${media}/`);
+    expect(await dialog.chooseDirectory()).toBe(output);
+    expect(execute.mock.calls[2][1]).toEqual(expect.arrayContaining([`--filename=${media}/`, '--directory']));
+
+    const nextExecute = fake('');
+    const next = new NativeDialog({ ...settings, execute: nextExecute });
+    await next.choosePackage();
+    expect(nextExecute.mock.calls[0][1]).toContain(`--filename=${output}/`);
+    await rm(output, { recursive: true });
+    await next.chooseDirectory();
+    expect(nextExecute.mock.calls[1][1]).toContain(`--filename=${root}/`);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

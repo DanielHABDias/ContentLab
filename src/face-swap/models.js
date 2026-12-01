@@ -36,3 +36,34 @@ export const FACE_MODELS = [
     "source": "https://huggingface.co/facefusion/models-3.0.0/blob/main/fan_68_5.onnx"
   }
 ];
+
+const XSEG = {
+  file: 'xseg_1.onnx',
+  sha256: 'c4d1498b8a03b5fe2a3a5d2ef2a0402ab03bd51edaf5b2d8d5fb764702a97dd3',
+  license: 'GPL-3.0 (declared)',
+};
+const HYPERSWAP_1B = {
+  file: 'hyperswap_1b_256.onnx',
+  sha256: '5124031789c42f71b9558fb71954ef7aedb6da7ed9fac79293e23c61a792a73e',
+  license: 'ResearchRAIL (declared)',
+};
+
+export const FACE_PROFILES = [
+  {
+    id: 'hyperswap-1a', level: 'Médio', name: 'HyperSwap 1a',
+    description: 'Síntese em 256 px. Indicado para rostos bem visíveis.',
+    models: FACE_MODELS,
+  },
+  {
+    id: 'hyperswap-1a-xseg', level: 'Avançado', name: 'HyperSwap 1a + XSeg',
+    description: 'Usa uma máscara de oclusão para preservar mãos e objetos à frente do rosto. Leva mais tempo por quadro.',
+    models: [...FACE_MODELS, XSEG], occlusion: true,
+  },
+  {
+    id: 'hyperswap-1b-xseg', level: 'Avançado', name: 'HyperSwap 1b + XSeg',
+    description: 'Modelo alternativo de 256 px com máscara de oclusão. Compare com o 1a no mesmo vídeo.',
+    models: [HYPERSWAP_1B, ...FACE_MODELS.slice(1), XSEG], occlusion: true,
+  },
+];
+
+export const DEFAULT_FACE_PROFILE = FACE_PROFILES[0].id;

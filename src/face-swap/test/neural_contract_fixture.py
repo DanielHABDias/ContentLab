@@ -25,7 +25,12 @@ class FakeRuntime:
             def run(self,outputs,inputs):
                 cls.calls.append((name,inputs))
                 if name=='arcface_w600k_r50':return [np.arange(1,513,dtype=np.float32)[None]]
-                if name=='hyperswap_1a_256':return [np.ones((1,3,256,256),np.float32),np.zeros((1,1,256,256),np.float32)]
+                if name.startswith('hyperswap_'):return [np.ones((1,3,256,256),np.float32),np.zeros((1,1,256,256),np.float32)]
+                if name=='xseg_1':
+                    assert inputs['input'].shape == (1, 256, 256, 3)
+                    mask = np.ones((1, 256, 256, 1), np.float32)
+                    mask[:, :, :128, :] = 0
+                    return [mask]
                 raise AssertionError(name)
         return Session()
 
@@ -44,4 +49,10 @@ name,inputs=next(item for item in FakeRuntime.calls if item[0]=='hyperswap_1a_25
 assert inputs['source'].shape==(1,512) and inputs['target'].shape==(1,3,256,256)
 assert np.array_equal(inputs['source'][0],identity)
 assert abs(float(inputs['target'].mean())-(30/127.5-1))<1e-6
+
+advanced = neural.NeuralVision('/fixture', runtime=FakeRuntime, swapper='hyperswap_1b_256', occlusion=True)
+output = advanced.swap(frame, face, frame, face)
+assert output[32, 25].mean() == 30, 'XSeg should preserve the occluded pixels'
+assert output[32, 40].mean() > 200, 'visible pixels should still use the synthesized face'
+assert any(name == 'hyperswap_1b_256' for name, _ in FakeRuntime.calls)
 print('NEURAL_CONTRACT_OK: identity512, normalization, neural output, CPU fallback, telemetry disabled before sessions')

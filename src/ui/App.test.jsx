@@ -416,11 +416,38 @@ test('desligar mostra o trabalho em andamento, confirma e encerra tudo', async (
   render(<App/>); await screen.findByText(/nenhum projeto recente/i);
   fireEvent.click(screen.getByRole('button', { name: /desligar/i }));
   const dialog = await screen.findByRole('alertdialog', { name: /desligar o content lab/i });
+  expect(dialog.closest('.dialog-backdrop-top-layer')?.parentElement).toBe(document.body);
   expect(within(dialog).getByText(/render meu_projeto — continua quando você abrir de novo/i)).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Interromper e desligar' }));
   await waitFor(() => expect(localApi.shutdown).toHaveBeenCalledWith(true));
   expect(await screen.findByRole('heading', { name: /content lab desligado/i })).toBeInTheDocument();
   expect(screen.getByText(/npm run app/)).toBeInTheDocument();
+});
+
+test('a confirmação de desligamento usa a camada modal nativa quando disponível', async () => {
+  const methods = HTMLDialogElement.prototype;
+  const showModal = vi.fn(function () { this.setAttribute('open', ''); });
+  const close = vi.fn(function () { this.removeAttribute('open'); });
+  const originalShowModal = Object.getOwnPropertyDescriptor(methods, 'showModal');
+  const originalClose = Object.getOwnPropertyDescriptor(methods, 'close');
+  Object.defineProperties(methods, { showModal: { value: showModal, configurable: true }, close: { value: close, configurable: true } });
+  try {
+    localApi.serverWork.mockResolvedValue({ work: [] });
+    render(<App/>);
+    fireEvent.click(screen.getByRole('button', { name: /^desligar$/i }));
+    const dialog = await screen.findByRole('alertdialog', { name: /desligar o content lab/i });
+    expect(dialog.tagName).toBe('DIALOG');
+    expect(dialog.parentElement).toBe(document.body);
+    expect(showModal).toHaveBeenCalledOnce();
+    expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(screen.queryByRole('alertdialog', { name: /desligar o content lab/i })).toBeNull();
+    expect(close).toHaveBeenCalledOnce();
+    expect(localApi.shutdown).not.toHaveBeenCalled();
+  } finally {
+    if (originalShowModal) Object.defineProperty(methods, 'showModal', originalShowModal); else delete methods.showModal;
+    if (originalClose) Object.defineProperty(methods, 'close', originalClose); else delete methods.close;
+  }
 });
 
 test('edição oferece montar a timeline automaticamente e recarrega o projeto', async () => {

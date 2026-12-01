@@ -36,7 +36,7 @@ import { BUNDLED_COMPONENTS } from '../timeline/components/catalog.js';
 const bundledDirectory = import.meta.url.startsWith('file:') ? path.join(path.dirname(fileURLToPath(import.meta.url)), '../timeline/components') : path.join(process.cwd(), 'src/timeline/components');
 
 export class LocalApplicationService {
-  constructor({ dataDirectory, dialog = new NativeDialog(), packages = new PackageService(), media = null, renderer = null, trash = new SystemTrash(), opener = new SystemOpener(), activities = new ActivityTracker(), setup = null, toolsDirectory = null, projectsDirectory = null, renderCacheDirectory = null, transcriber = null, voice = null, updater = null, apps = new AppsService(), faceSwap = {} }) {
+  constructor({ dataDirectory, dialog = new NativeDialog({ dataDirectory: path.resolve(dataDirectory) }), packages = new PackageService(), media = null, renderer = null, trash = new SystemTrash(), opener = new SystemOpener(), activities = new ActivityTracker(), setup = null, toolsDirectory = null, projectsDirectory = null, renderCacheDirectory = null, transcriber = null, voice = null, updater = null, apps = new AppsService(), faceSwap = {} }) {
     this.apps = apps;
     this.dataDirectory = path.resolve(dataDirectory);
     this.projectsDirectory = path.resolve(projectsDirectory || path.join(this.dataDirectory, 'projects'));

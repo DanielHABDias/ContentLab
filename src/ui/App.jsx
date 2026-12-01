@@ -218,7 +218,7 @@ function ShutdownButton({ onDone }) {
   return <>
     <button className="nav-item shutdown" onClick={open}><Power size={18}/> Desligar</button>
     {error && <small className="missing" role="alert">{error}</small>}
-    {asking && <ConfirmDialog title="Desligar o Content Lab" message={asking.length ? 'Isto ainda está em andamento e será interrompido:' : 'Fecha o servidor local e todos os processos do Content Lab (render, importações, voz, downloads). Projetos já salvos não são afetados.'} details={asking.map(item => `${item.label}${item.resumes ? ' — continua quando você abrir de novo' : ''}`)} confirm={asking.length ? 'Interromper e desligar' : 'Desligar'} onClose={() => setAsking(null)} onConfirm={async () => { try { await localApi.shutdown(true); setAsking(null); onDone(); } catch (issue) { setError(issue.message); setAsking(null); } }}/>}
+    {asking && <ConfirmDialog topLayer title="Desligar o Content Lab" message={asking.length ? 'Isto ainda está em andamento e será interrompido:' : 'Fecha o servidor local e todos os processos do Content Lab (render, importações, voz, downloads). Projetos já salvos não são afetados.'} details={asking.map(item => `${item.label}${item.resumes ? ' — continua quando você abrir de novo' : ''}`)} confirm={asking.length ? 'Interromper e desligar' : 'Desligar'} onClose={() => setAsking(null)} onConfirm={async () => { try { await localApi.shutdown(true); setAsking(null); onDone(); } catch (issue) { setError(issue.message); setAsking(null); } }}/>}
   </>;
 }
 

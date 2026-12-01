@@ -11,7 +11,12 @@ vi.mock('./local-api.js', () => ({ OFFLINE_EVENT: 'contentlab:connection', local
   faceSwapSelect: vi.fn(), faceSwapMediaUrl: id => `/api/v1/face-swap/media?job=${id}`, faceSwapStatus: vi.fn(), faceSwapConfigure: vi.fn(), faceSwapStart: vi.fn(), faceSwapReveal: vi.fn(),
   processingQueue: vi.fn(), chooseMedia: vi.fn(), chooseDirectory: vi.fn(), cancelProcessingJob: vi.fn(),
 } }));
-const config = { python: '/fixture/runtime/bin/python', modelsDirectory: '/fixture/models', outputDirectory: '/fixture/Downloads', ready: true };
+const profiles = [
+  { id: 'hyperswap-1a', level: 'Médio', name: 'HyperSwap 1a', description: 'Rostos bem visíveis', available: true },
+  { id: 'hyperswap-1a-xseg', level: 'Avançado', name: 'HyperSwap 1a + XSeg', description: 'Máscara de oclusão', available: true },
+  { id: 'hyperswap-1b-xseg', level: 'Avançado', name: 'HyperSwap 1b + XSeg', available: false, issue: 'Peso 1b ausente' },
+];
+const config = { outputDirectory: '/fixture/Downloads', ready: true, modelId: 'hyperswap-1a', profiles };
 beforeEach(() => { vi.clearAllMocks(); localApi.faceSwapStatus.mockResolvedValue(config); localApi.processingQueue.mockResolvedValue({ jobs: [] }); });
 test('user entry: sidebar opens independent tab, selects paths through native API, previews media and submits without a confirmation field', async () => {
   render(<App/>);
@@ -28,8 +33,21 @@ test('user entry: sidebar opens independent tab, selects paths through native AP
   expect(screen.getByLabelText('Vídeo de entrada selecionado')).toHaveAttribute('controls');
   await waitFor(() => expect(submit).toBeEnabled());
   fireEvent.click(submit); await screen.findByRole('status');
-  await waitFor(() => expect(localApi.faceSwapStart).toHaveBeenCalledWith({ sourceId: 'photo', targetId: 'video', filename: undefined, outputDirectory: '/fixture/Downloads' }));
+  await waitFor(() => expect(localApi.faceSwapStart).toHaveBeenCalledWith({ sourceId: 'photo', targetId: 'video', filename: undefined, outputDirectory: '/fixture/Downloads', modelId: 'hyperswap-1a' }));
   expect(screen.getByText(/Trabalho enviado à fila/)).toBeInTheDocument();
+});
+test('lets users select verified profiles and explains unavailable options without Python controls', async () => {
+  localApi.faceSwapConfigure.mockResolvedValue({ ...config, modelId: 'hyperswap-1a-xseg' });
+  render(<FaceSwapScreen onOpenQueue={vi.fn()}/>);
+  const selector = await screen.findByRole('combobox', { name: 'Modelo' });
+  await screen.findByRole('option', { name: 'Médio · HyperSwap 1a' });
+  expect(screen.getByRole('option', { name: /1b.*indisponível/ })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Escolher Python' })).toBeNull();
+  fireEvent.click(screen.getByText('Modelos indisponíveis'));
+  expect(screen.getByText(/Peso 1b ausente/)).toBeVisible();
+  fireEvent.change(selector, { target: { value: 'hyperswap-1a-xseg' } });
+  expect(await screen.findByText('Máscara de oclusão')).toBeVisible();
+  expect(localApi.faceSwapConfigure).toHaveBeenCalledWith({ modelId: 'hyperswap-1a-xseg' });
 });
 test('native dialog cancellation preserves paths; destination persists and server errors remain visible', async () => {
   render(<FaceSwapScreen onOpenQueue={vi.fn()}/>); await screen.findByText('/fixture/Downloads');

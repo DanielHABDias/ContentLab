@@ -165,14 +165,23 @@ def process(source, target, output, workspace, vision):
 
 def main():
     parser = argparse.ArgumentParser()
-    for name in ['models', 'source', 'target', 'output', 'workspace']:
-        parser.add_argument('--' + name, required=True)
+    parser.add_argument('--models', required=True)
+    parser.add_argument('--swapper', choices=['hyperswap_1a_256', 'hyperswap_1b_256'], default='hyperswap_1a_256')
+    parser.add_argument('--occlusion', action='store_true')
+    parser.add_argument('--check', action='store_true')
+    for name in ['source', 'target', 'output', 'workspace']:
+        parser.add_argument('--' + name)
     args = parser.parse_args()
+    if not args.check and not all((args.source, args.target, args.output, args.workspace)):
+        parser.error('Informe origem, destino, saída e pasta temporária.')
     import importlib.util
     spec = importlib.util.spec_from_file_location('contentlab_neural', Path(__file__).with_name('neural.py'))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    vision = module.NeuralVision(args.models, report)
+    vision = module.NeuralVision(args.models, report, swapper=args.swapper, occlusion=args.occlusion)
+    if args.check:
+        vision.check()
+        return
     metrics = process(args.source, args.target, args.output, args.workspace, vision)
     print('CONTENTLAB ' + json.dumps({'metrics': metrics}), flush=True)
 
