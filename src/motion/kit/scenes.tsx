@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, random, useCurrentFrame, useVideoConfig, Easing } from 'remotion';
-import { ANTON, C, Halftone, LuzCinema, Panel, Punch, ROUND, Espiral, Stars, TelaTV, anticipate, ease, pop, shake, slide, tvFilter } from './fx';
+import { ANTON, C, Halftone, LuzCinema, TextoBrilho, Panel, Punch, ROUND, Espiral, Stars, TelaTV, anticipate, ease, pop, shake, slide, tvFilter } from './fx';
 import { Figura, Mood, PersonagemPose, figW, useHasPersonagem } from './Personagem';
 import { IconArt } from './icons';
 import { CameraQuadro, CameraSpec, FalaFlutuante, FalaSpec, LetrasQueda, estadoCamera, pontoNaTela, resolverCamera } from './cinema';
@@ -22,11 +22,12 @@ import { SCENES_PERSONAGENS_PNG } from './personagens-png';
 import { SCENES_ELENCO_CINEMA } from './elenco-cinema';
 import { SCENES_TRANSICOES } from './transicoes';
 import { SCENES_CAPAS } from './capas';
+import { SCENES_CINEMA } from './cinema-cenas';
 import { EntradaTitulo, TituloCorte } from './titulo';
 import { Numero } from './numero';
 
 /** Palavras gigantes em cortes secos, distribuídas pela duração do beat (entradas em titulo.tsx). */
-export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string; modo?: 'corte' | 'empilhar'; entrada?: EntradaTitulo; tons?: string[] }> = props => props.modo === 'empilhar' ? <TituloEmpilhado {...props} fundo={props.fundo || 'meio-tom'} /> : <TituloCorte {...props} />;
+export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string; modo?: 'corte' | 'empilhar'; entrada?: EntradaTitulo; saida?: 'corte' | 'mergulho'; tons?: string[] }> = props => props.modo === 'empilhar' ? <TituloEmpilhado {...props} fundo={props.fundo || 'meio-tom'} /> : <TituloCorte {...props} />;
 
 /**
  * Frases em caixas Anton com contorno, linha a linha, sobre um fundo que varia; pode riscar uma palavra e fechar com destaque gigante.
@@ -247,7 +248,7 @@ export const Ficha: React.FC<Base & { titulo: string; itens: Array<{ rotulo: str
 };
 
 /** Fórmula com cartas e operadores (em linha no 16:9, em coluna no 9:16); cartas podem "virar"; carimbo final. */
-export const Formula: React.FC<Base & { titulo?: string; termos: Array<{ rotulo: string; valor: string; vira?: string }>; operadores?: string[]; carimbo?: string; humor?: Mood }> = ({ len, titulo, termos, operadores, carimbo, humor = 'confuso' }) => {
+export const Formula: React.FC<Base & { titulo?: string; termos: Array<{ rotulo: string; valor: string; vira?: string }>; operadores?: string[]; carimbo?: string; humor?: Mood; fundo?: Bg; tom?: string }> = ({ len, titulo, termos, operadores, carimbo, humor = 'confuso', fundo = 'grade-neon', tom }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const n = Math.min(4, termos.length); const ops = operadores || Array.from({ length: n - 1 }, (_, i) => (i === n - 2 ? '=' : '×'));
   const step = Math.max(6, Math.round((len * 0.3) / n)); const flipAt = Math.round(len * 0.4); const zoomAt = carimbo ? Math.round(len * 0.62) : Infinity;
@@ -255,10 +256,16 @@ export const Formula: React.FC<Base & { titulo?: string; termos: Array<{ rotulo:
   const total = n * cardW + (n - 1) * 120; const left = (W - total) / 2;
   const pos = (i: number) => V ? { x: (W - cardW) / 2, y: H * 0.2 + i * (cardH + 90) } : { x: left + i * (cardW + 120), y: 330 };
   const last = pos(n - 1);
+  // Câmera: segue o termo que acabou de entrar (puxa o centro do quadro para ele, com push-in leve) e só depois vai ao carimbo.
+  const tempos = Array.from({ length: n }, (_, i) => 4 + i * step);
+  const centros = Array.from({ length: n }, (_, i) => ({ x: pos(i).x + cardW / 2, y: pos(i).y + cardH / 2 }));
+  const seguir = (eixo: 'x' | 'y') => interpolate(f, tempos.flatMap((t, i) => [t + 6, t + 6 + step * 0.6].map(v => v + i * 0.001)), tempos.flatMap((_, i) => [centros[i][eixo], centros[i][eixo]]), { ...clamp, easing: ease });
+  const foco = { x: n > 1 ? seguir('x') : centros[0].x, y: n > 1 ? seguir('y') : centros[0].y };
   const zoom = Number.isFinite(zoomAt) ? interpolate(f, [zoomAt, zoomAt + 8], [1, 1.6], { ...clamp, easing: ease }) : 1;
   return (
     <Camera>
-      <Stars speed={0.6} />
+      <Background kind={fundo} tint={tom} />
+      <AbsoluteFill style={{ transform: `translate(${((W / 2 - foco.x) * 0.3).toFixed(1)}px, ${((H / 2 - foco.y) * 0.22).toFixed(1)}px) scale(${(1.03 + Math.min(1, f / Math.max(1, len * 0.6)) * 0.05).toFixed(4)})` }}>
       <AbsoluteFill style={{ transform: `scale(${zoom})`, transformOrigin: `${last.x + cardW / 2}px ${last.y + cardH / 2}px` }}>
         {titulo && <div style={{ position: 'absolute', top: V ? H * 0.1 : 70, width: '100%', textAlign: 'center', transform: `scale(${pop(f, 0)})` }}><Punch size={V ? 96 : 110} color={C.yellow}>{titulo}</Punch></div>}
         {termos.slice(0, n).map((term, i) => {
@@ -276,22 +283,25 @@ export const Formula: React.FC<Base & { titulo?: string; termos: Array<{ rotulo:
         })}
         {!V && f >= flipAt + 8 && f < zoomAt && <Figura humor={humor} height={340} x={interpolate(f, [flipAt + 8, flipAt + 18], [1950, 1560], { ...clamp, easing: ease })} y={720} tilt={-10 + Math.sin(f / 5) * 4} />}
       </AbsoluteFill>
-      {f >= zoomAt && <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', paddingBottom: V ? 300 : 0 }}><div style={{ transform: `rotate(-8deg) scale(${interpolate(f, [zoomAt + 8, zoomAt + 12, zoomAt + 16], [2.6, 0.92, 1], clamp)})`, border: `12px solid ${C.red}`, padding: '0 40px', background: 'rgba(11,11,16,.75)', opacity: f >= zoomAt + 8 ? 1 : 0 }}><Punch size={Math.min(V ? 150 : 190, (V ? 1700 : 2600) / Math.max(8, carimbo!.length))} color={C.red} split={5}>{carimbo}</Punch></div></AbsoluteFill>}
+      </AbsoluteFill>
+      {f >= zoomAt && <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', paddingBottom: V ? 300 : 0 }}><div style={{ transform: `rotate(-8deg) scale(${interpolate(f, [zoomAt + 8, zoomAt + 12, zoomAt + 16], [2.6, 0.92, 1], clamp)})`, border: `12px solid ${C.red}`, padding: '0 40px', opacity: f >= zoomAt + 8 ? 1 : 0 }}><TextoBrilho size={Math.min(V ? 150 : 190, (V ? 1700 : 2600) / Math.max(8, carimbo!.length))} luz={C.red} nucleo="cor" brilho={1.1}>{carimbo}</TextoBrilho></div></AbsoluteFill>}
       <LuzCinema de="cima" luz="#FFE9C2" forca={0.8} flashes={[Math.round(len * 0.4), ...(Number.isFinite(zoomAt) ? [zoomAt + 8] : [])]} />
     </Camera>
   );
 };
 
 /** Lista como fichas empilhadas em perspectiva, cada uma com ✓; conclusão opcional. */
-export const Lista: React.FC<Base & { titulo: string; subtitulo?: string; prefixo?: string; itens: Array<{ titulo: string; texto?: string }>; conclusao?: string; humor?: Mood }> = ({ len, titulo, subtitulo, prefixo = 'ITEM', itens, conclusao, humor = 'determinado' }) => {
+export const Lista: React.FC<Base & { titulo: string; subtitulo?: string; prefixo?: string; itens: Array<{ titulo: string; texto?: string }>; conclusao?: string; humor?: Mood; fundo?: Bg; tom?: string }> = ({ len, titulo, subtitulo, prefixo = 'ITEM', itens, conclusao, humor = 'determinado', fundo, tom }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const n = Math.min(5, itens.length); const step = Math.max(8, Math.round((len * 0.65) / n)); const endAt = 14 + n * step;
   const gap = V ? Math.min(200, (H * 0.42) / n) : n > 3 ? 165 : 225; const cardW = V ? W - 160 : 1080;
+  // Câmera: acompanha o item ativo, descendo e aproximando a cada ficha que entra.
+  const ativoK = interpolate(f, [8, ...Array.from({ length: n }, (_, i) => 14 + i * step)], [0, ...Array.from({ length: n }, (_, i) => i + 1)], { ...clamp, easing: ease });
   return (
     <Camera>
-      <Halftone bg="#1b2943" dot="rgba(255,255,255,.09)" />
+      {fundo ? <Background kind={fundo} tint={tom} /> : <Halftone bg="#1b2943" dot="rgba(255,255,255,.09)" />}
       <div style={{ position: 'absolute', left: V ? 60 : 110, right: V ? 60 : undefined, top: V ? H * 0.1 : 130, transform: `translateX(${(1 - slide(f, 0, 10)) * -400}px)` }}><Punch size={V ? 100 : 110} color={C.yellow}>{titulo}</Punch>{subtitulo && <div style={{ fontFamily: ROUND, fontWeight: 900, fontSize: 44, color: '#fff', marginTop: 8 }}>{subtitulo}</div>}</div>
-      <div style={{ position: 'absolute', left: V ? 50 : 110, top: V ? H * 0.25 : 320, width: cardW + 80, perspective: 1600 }}>
+      <div style={{ position: 'absolute', left: V ? 50 : 110, top: V ? H * 0.25 : 320, width: cardW + 80, perspective: 1600, transform: `translate(${(-ativoK * (V ? 10 : 26)).toFixed(1)}px, ${(-ativoK * gap * 0.12).toFixed(1)}px) scale(${(1 + ativoK * 0.012).toFixed(4)})`, transformOrigin: 'top left' }}>
         {itens.slice(0, n).map((item, i) => {
           const at = 14 + i * step; const p = slide(f, at, 10); const active = f >= at && (i === n - 1 || f < at + step);
           const tone = [C.blue, C.yellow, C.red, '#3ddc84', '#b79ae4'][i];
@@ -407,4 +417,4 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
 };
 
 /** Catálogo das cenas (nome usado no roteiro em beats → componente). */
-export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, apresentacaoPersonagem: ApresentacaoPersonagem, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, ...SCENES_CAPAS, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
+export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, apresentacaoPersonagem: ApresentacaoPersonagem, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, ...SCENES_CAPAS, ...SCENES_CINEMA, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };

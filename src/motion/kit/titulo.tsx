@@ -14,6 +14,7 @@ export type EntradaTitulo = 'estouro' | 'queda' | 'escrito' | 'abrir' | 'pular';
 export const ENTRADAS_TITULO: EntradaTitulo[] = ['estouro', 'queda', 'escrito', 'abrir', 'pular'];
 
 const out = Easing.out(Easing.cubic);
+const lim01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** A palavra se escreve: primeiro o contorno é traçado da esquerda para a direita com uma ponta de caneta, depois o preenchimento vem atrás. */
 export const Escrito: React.FC<{ texto: string; size: number; cor: string; local: number; passo: number }> = ({ texto, size, cor, local, passo }) => {
@@ -52,7 +53,7 @@ export const PularNaTela: React.FC<{ texto: string; size: number; cor: string; l
   return <div data-pular style={{ transform: `translateY(${y.toFixed(1)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, transformOrigin: '50% 100%' }}><Punch size={size} color={cor} split={5} style={{ whiteSpace: 'pre' }}>{texto}</Punch></div>;
 };
 
-export const TituloCorte: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string; entrada?: EntradaTitulo }> = ({ len, palavras, cores = [], fundo = 'estrelas', tom, entrada = 'estouro' }) => {
+export const TituloCorte: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string; entrada?: EntradaTitulo; saida?: 'corte' | 'mergulho' }> = ({ len, palavras, cores = [], fundo = 'estrelas', tom, entrada = 'estouro', saida = 'corte' }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const n = Math.max(1, palavras.length); const step = len / n; const i = Math.min(n - 1, Math.floor(f / step)); const local = f - i * step;
   const word = palavras[i] || '';
@@ -62,7 +63,9 @@ export const TituloCorte: React.FC<Base & { palavras: string[]; cores?: string[]
   // Push-in lento em cada palavra; `estouro` já traz o próprio estouro de escala.
   const push = interpolate(local, [0, step], [1, 1.07], clamp);
   const estouro = interpolate(local, [0, 3, 7], [1.9, 0.94, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
-  const escala = entrada === 'estouro' ? estouro * push : push;
+  // Saída `mergulho`: nos últimos quadros a câmera entra na última palavra (escala enorme, desfoque) e a tela estoura na cor dela.
+  const mergulho = saida === 'mergulho' ? interpolate(f, [len - Math.min(18, len * 0.3), len], [0, 1], { ...clamp, easing: Easing.in(Easing.cubic) }) : 0;
+  const escala = (entrada === 'estouro' ? estouro * push : push) * (1 + mergulho * mergulho * 16);
   const conteudo = entrada === 'queda' ? <LetrasQueda texto={word} size={size} at={inicios[i]} cor={cor} style={{ textAlign: 'center' }} />
     : entrada === 'escrito' ? <Escrito texto={word} size={size} cor={cor} local={local} passo={step} />
       : entrada === 'abrir' ? <AbrirMeio texto={word} size={size} cor={cor} local={local} />
@@ -71,7 +74,8 @@ export const TituloCorte: React.FC<Base & { palavras: string[]; cores?: string[]
   return (
     <AbsoluteFill style={{ transform: entrada === 'escrito' ? undefined : shake(f, inicios) }}>
       <Background kind={fundo} tint={tom} />
-      <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', transform: `scale(${escala.toFixed(4)})`, padding: 80 }}>{conteudo}</AbsoluteFill>
+      <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', transform: `scale(${escala.toFixed(4)})`, padding: 80, filter: mergulho > 0.05 ? `blur(${(mergulho * 14).toFixed(1)}px)` : undefined, opacity: 1 - lim01((mergulho - 0.8) / 0.2) }}>{conteudo}</AbsoluteFill>
+      {mergulho > 0.6 && <AbsoluteFill data-mergulho style={{ background: cor, opacity: lim01((mergulho - 0.6) / 0.4), pointerEvents: 'none' }} />}
       <LuzCinema de={i % 2 ? 'direita' : 'esquerda'} luz={cor === C.white ? '#FFE9C2' : cor} flashes={inicios.slice(1)} forca={0.85} />
     </AbsoluteFill>
   );

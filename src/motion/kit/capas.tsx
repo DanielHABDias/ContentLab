@@ -1,6 +1,6 @@
 import React from 'react';
 import { AbsoluteFill, Easing, Img, interpolate, random, useCurrentFrame, useVideoConfig } from 'remotion';
-import { ANTON, C, VinhetaCinema, anticipate } from './fx';
+import { ANTON, C, LuzCinema, Punch, VinhetaCinema, anticipate, shake } from './fx';
 import { CameraQuadro, CameraSpec, resolverCamera } from './cinema';
 import { Background, Base, Bg, Media, color, fit, useAsset, useStage } from './stage';
 
@@ -156,4 +156,71 @@ const Cartao: React.FC<{ foto: Foto; i: number; f: number; at: number; x: number
   );
 };
 
-export const SCENES_CAPAS: Record<string, React.FC<any>> = { capaQuadrinho: CapaQuadrinho, mesaPolaroid: MesaPolaroid };
+type Painel = { midia: string; legenda?: string; onomatopeia?: string; giro?: number; formato?: 'paisagem' | 'retrato' | 'quadrado' };
+const FORMATOS: Record<string, [number, number]> = { paisagem: [1.3, 0.86], retrato: [0.86, 1.22], quadrado: [1, 1] };
+
+/**
+ * Mesa de quadrinhos vista de cima, irmã da `mesaPolaroid`: 1 a 6 painéis de HQ (borda de tinta, fundo branco, legenda amarela,
+ * onomatopeia vermelha) caem um a um sobre uma página de papel com meio-tom. Cada painel chega grande e borrado, bate na mesa
+ * (a sombra encolhe, a mesa treme de leve e a onomatopeia estoura) e assenta inclinado. A câmera deriva e gira devagar; com
+ * `mergulho`, no último terço ela acelera até o painel `destaque`, desvira e ele enche o quadro.
+ */
+export const MesaQuadrinhos: React.FC<Base & { paineis: Painel[]; superficie?: 'papel' | 'escura'; destaque?: number; mergulho?: boolean; titulo?: string; luzJanela?: boolean }> = ({ len, paineis = [], superficie = 'papel', destaque, mergulho = true, titulo, luzJanela = true }) => {
+  const f = useCurrentFrame(); const { W, H, V } = useStage();
+  const lista = paineis.slice(0, 6); const n = Math.max(1, lista.length);
+  const cw = V ? W * 0.4 : W * (n <= 3 ? 0.23 : 0.19);
+  const pos = (V ? LAYOUT_V : LAYOUT_H)[n] || LAYOUT_H[6];
+  const dims = lista.map(p => { const [a, b] = FORMATOS[p.formato || 'paisagem'] || FORMATOS.paisagem; return { w: cw * a, h: cw * b }; });
+  const giros = lista.map((p, i) => p.giro ?? (random(`mq-g${i}`) > 0.5 ? 1 : -1) * (3 + random(`mq-m${i}`) * 8));
+  const alvo = lim(Math.round(destaque ?? n - 1), 0, n - 1);
+  const passo = Math.max(4, Math.min(10, (len * 0.4) / n));
+  const inicios = lista.map((_, i) => 4 + i * passo);
+  const m = mergulho ? interpolate(f, [len * 0.66, len], [0, 1], { ...clamp, easing: Easing.in(Easing.cubic) }) : 0;
+  const [ax, ay] = pos[alvo] || [0.5, 0.5]; const dAlvo = dims[alvo] || dims[0] || { w: cw, h: cw };
+  const centro = { x: ax * W, y: ay * H };
+  const sFim = Math.max(W / dAlvo.w, H / dAlvo.h) * 1.04;
+  const deriva = { x: W / 2 + Math.sin(f / 90) * W * 0.02, y: H / 2 + Math.cos(f / 110) * H * 0.015, r: interpolate(f, [0, len], [-1.5, 1.5]), s: interpolate(f, [0, len], [1.04, 1.1]) };
+  const cam = { x: lerp(deriva.x, centro.x, m), y: lerp(deriva.y, centro.y, m), r: lerp(deriva.r, -giros[alvo] || 0, m), s: deriva.s * Math.pow(sFim / deriva.s, m) };
+  const papel = superficie === 'escura' ? 'radial-gradient(ellipse at 40% 35%, #2a2f4a, #171a2c 70%, #0f1120)' : 'radial-gradient(ellipse at 40% 35%, #fbf4e2, #efe5cc 70%, #e0d4b6)';
+  const ponto = superficie === 'escura' ? 'rgba(255,255,255,.07)' : 'rgba(11,11,16,.12)';
+  return (
+    <AbsoluteFill style={{ overflow: 'hidden', background: '#d9d0ba', transform: m > 0 ? undefined : shake(f, inicios.map(t => Math.round(t + 8)), 7) }}>
+      <div style={{ position: 'absolute', inset: 0, transformOrigin: '0 0', transform: `translate(${W / 2}px, ${H / 2}px) rotate(${cam.r.toFixed(3)}deg) scale(${cam.s.toFixed(4)}) translate(${(-cam.x).toFixed(1)}px, ${(-cam.y).toFixed(1)}px)` }}>
+        <div style={{ position: 'absolute', left: -W * 0.3, top: -H * 0.3, width: W * 1.6, height: H * 1.6, background: papel }} />
+        <div style={{ position: 'absolute', left: -W * 0.3, top: -H * 0.3, width: W * 1.6, height: H * 1.6, backgroundImage: `radial-gradient(${ponto} 28%, transparent 31%)`, backgroundSize: `${Math.round(W / 70)}px ${Math.round(W / 70)}px` }} />
+        {lista.map((p, i) => <PainelCaindo key={i} painel={p} i={i} f={f} at={inicios[i]} x={pos[i][0] * W} y={pos[i][1] * H} pw={dims[i].w} ph={dims[i].h} giro={giros[i]} len={len} />)}
+        {luzJanela && <div style={{ position: 'absolute', left: -W * 0.3, top: -H * 0.3, width: W * 1.6, height: H * 1.6, backgroundImage: `repeating-linear-gradient(28deg, rgba(255,246,220,0) 0px, rgba(255,246,220,0) ${W * 0.06}px, rgba(0,0,0,.10) ${W * 0.07}px, rgba(0,0,0,.10) ${W * 0.13}px, rgba(255,246,220,0) ${W * 0.14}px)`, backgroundPosition: `${f * 0.6}px 0`, mixBlendMode: 'multiply', filter: 'blur(14px)' }} />}
+      </div>
+      {titulo && <div style={{ position: 'absolute', left: W * 0.05, right: W * 0.05, top: H * (V ? 0.74 : 0.06), textAlign: 'center', opacity: lim((f - 6) / 4, 0, 1) * (1 - m) }}>
+        <span style={{ fontFamily: ANTON, fontSize: fit(titulo, W * 0.8, V ? 120 : 110, 2), color: superficie === 'escura' ? '#fff' : C.ink, textTransform: 'uppercase', textShadow: superficie === 'escura' ? '0 4px 14px rgba(0,0,0,.7)' : '0 3px 0 rgba(255,255,255,.6)' }}>{titulo}</span>
+      </div>}
+      <div style={{ opacity: 1 - m }}><LuzCinema de="cima" luz="#FFE9C2" forca={0.6} vinheta={0.5} baixo={0.35} sobe={0} flashes={inicios.map(t => Math.round(t + 8))} halftone={false} /></div>
+    </AbsoluteFill>
+  );
+};
+
+const PainelCaindo: React.FC<{ painel: Painel; i: number; f: number; at: number; x: number; y: number; pw: number; ph: number; giro: number; len: number }> = ({ painel, i, f, at, x, y, pw, ph, giro, len }) => {
+  const asset = useAsset(painel.midia);
+  const k = f - at;
+  if (k < 0) return null;
+  // Cai na mesa com antecipação do tamanho: grande e alto no começo, bate em 8 quadros, recua e assenta.
+  const s = interpolate(k, [0, 8, 11, 14], [1.4, 0.96, 1.02, 1], { ...clamp, easing: Easing.out(Easing.quad) });
+  const alto = interpolate(k, [0, 8], [1, 0], { ...clamp, easing: Easing.in(Easing.quad) });
+  const g = giro + interpolate(k, [0, 9], [giro * 0.5, 0], clamp);
+  const borda = Math.max(5, pw * 0.028);
+  const ono = painel.onomatopeia ? lim(interpolate(k, [8, 11, 14], [0, 1.25, 1], clamp), 0, 1.25) : 0;
+  return (
+    <div data-painel={i} style={{ position: 'absolute', left: x - pw / 2, top: y - ph / 2, width: pw, height: ph, transform: `rotate(${g.toFixed(2)}deg) scale(${s.toFixed(3)})`, opacity: lim(k / 2, 0, 1) }}>
+      <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.5)', transform: `translate(${(pw * (0.025 + alto * 0.08)).toFixed(1)}px, ${(pw * (0.035 + alto * 0.1)).toFixed(1)}px)`, filter: `blur(${(pw * (0.02 + alto * 0.06)).toFixed(1)}px)` }} />
+      <div style={{ position: 'absolute', inset: 0, background: '#fff', border: `${borda}px solid ${C.ink}`, boxShadow: `${borda * 1.1}px ${borda * 1.1}px 0 ${C.ink}`, overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', inset: 0, background: C.ink }}>{asset && <Media asset={asset} len={len} motion="fixo" />}</div>
+        <AbsoluteFill style={{ backgroundImage: 'radial-gradient(rgba(0,0,0,.5) 30%, transparent 34%)', backgroundSize: `${Math.max(6, pw * 0.028)}px ${Math.max(6, pw * 0.028)}px`, WebkitMaskImage: 'linear-gradient(to top, #000, transparent 45%)', maskImage: 'linear-gradient(to top, #000, transparent 45%)', opacity: 0.45 }} />
+        <AbsoluteFill style={{ background: 'linear-gradient(135deg, rgba(255,255,255,.2), transparent 40%)' }} />
+        {painel.legenda && <div style={{ position: 'absolute', left: 0, top: 0, maxWidth: '86%', background: C.yellow, borderRight: `${borda * 0.7}px solid ${C.ink}`, borderBottom: `${borda * 0.7}px solid ${C.ink}`, padding: `${pw * 0.012}px ${pw * 0.04}px`, fontFamily: ANTON, fontSize: fit(painel.legenda, pw * 0.8, pw * 0.1, 1), lineHeight: 1.1, color: C.ink, textTransform: 'uppercase' }}>{painel.legenda}</div>}
+      </div>
+      {painel.onomatopeia && ono > 0 && <div style={{ position: 'absolute', right: -pw * 0.06, bottom: -pw * 0.05, transform: `rotate(10deg) scale(${ono.toFixed(3)})` }}><Punch size={pw * 0.22} color={C.red} split={Math.max(2, pw * 0.01)}>{painel.onomatopeia}</Punch></div>}
+    </div>
+  );
+};
+
+export const SCENES_CAPAS: Record<string, React.FC<any>> = { capaQuadrinho: CapaQuadrinho, mesaPolaroid: MesaPolaroid, mesaQuadrinhos: MesaQuadrinhos };

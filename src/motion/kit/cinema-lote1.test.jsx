@@ -9,6 +9,7 @@ import { SCENES } from './scenes';
 import { ENTRADAS_TITULO } from './titulo';
 import { LuzCinema } from './fx';
 import catalog from './catalog.json';
+import { MOTION_SCENES } from '../../core/contracts.js';
 
 afterEach(() => { cleanup(); Object.assign(clock, { frame: 0, width: 1920, height: 1080 }); });
 
@@ -107,4 +108,59 @@ test('paginaDeitada lights the table, paints the marca and ends on a neon word',
   expect(container.querySelector('[data-marca]').style.left).toBe('10%');
   expect(container.querySelector('[data-neon]').textContent).toBe('OLHA');
   expect(container.querySelector('[data-luz-cinema]')).toBeTruthy();
+});
+
+test('mesaQuadrinhos drops comic panels one by one and dives into the chosen one', () => {
+  const assets = { a: { src: 'a.jpg', kind: 'image', w: 1600, h: 900 } };
+  const paineis = [{ midia: 'media:a', legenda: '1962', onomatopeia: 'POW' }, { midia: 'media:a', formato: 'retrato' }, { midia: 'media:a' }];
+  expect(MOTION_SCENES).toContain('mesaQuadrinhos');
+  expect(catalog.cenas.mesaQuadrinhos.previa.segundos).toBeGreaterThan(0);
+  clock.frame = 3;
+  expect(render(<Assets.Provider value={assets}><SCENES.mesaQuadrinhos len={180} paineis={paineis}/></Assets.Provider>).container.querySelectorAll('[data-painel]').length).toBe(0);
+  cleanup(); clock.frame = 60;
+  const { container } = render(<Assets.Provider value={assets}><SCENES.mesaQuadrinhos len={180} paineis={paineis}/></Assets.Provider>);
+  expect(container.querySelectorAll('[data-painel]').length).toBe(3);
+  expect(container.textContent).toContain('1962');
+  expect(container.textContent).toContain('POW');
+  cleanup(); clock.frame = 178;
+  const fim = render(<Assets.Provider value={assets}><SCENES.mesaQuadrinhos len={180} paineis={paineis} destaque={1}/></Assets.Provider>).container;
+  expect(fim.querySelector('div[style*="scale("]').style.transform).toMatch(/scale\((\d+\.\d+)\)/);
+});
+
+test('hudGame has two life bars that drop in hits, a neon centre text and the pixel transition at the edges', () => {
+  ['hudGame', 'inserto'].forEach(name => { expect(MOTION_SCENES).toContain(name); expect(catalog.cenas[name].previa.segundos).toBeGreaterThan(0); expect(SCENES[name]).toBeTypeOf('function'); });
+  const hud = { esquerda: { nome: 'HERÓI', vida: 0.4 }, direita: { nome: 'VILÃO', vida: 0.1 } };
+  clock.frame = 1;
+  const abre = render(<SCENES.hudGame len={150} {...hud} texto="KO"/>).container;
+  expect(abre.querySelector('[data-pixel-degraus]')).toBeTruthy();
+  cleanup(); clock.frame = 90;
+  const meio = render(<SCENES.hudGame len={150} {...hud} texto="KO"/>).container;
+  expect(meio.querySelector('[data-pixel-degraus]')).toBeNull();
+  expect(meio.querySelectorAll('[data-hud-barra]').length).toBe(2);
+  expect(meio.textContent).toContain('KO');
+  const fills = [...meio.querySelectorAll('[data-vida]')].map(e => parseFloat(e.getAttribute('data-vida')));
+  expect(fills[0]).toBeGreaterThan(fills[1]);
+});
+
+test('inserto floats the card over a blurred copy of the media; flashback adds the cinema bands', () => {
+  const assets = { a: { src: 'a.jpg', kind: 'image', w: 1600, h: 900 }, v: { src: 'v.jpg', kind: 'image', w: 540, h: 960 } };
+  clock.frame = 40;
+  const base = render(<Assets.Provider value={assets}><SCENES.inserto len={120} midia="media:a" rotulo="1994"/></Assets.Provider>).container;
+  expect(base.querySelectorAll('img[src="a.jpg"]').length).toBe(2);
+  expect(base.querySelector('div[style*="blur"]')).toBeTruthy();
+  expect(base.textContent).toContain('1994');
+  expect(base.querySelector('[data-faixa]')).toBeNull();
+  cleanup();
+  const fb = render(<Assets.Provider value={assets}><SCENES.inserto len={120} midia="media:v" estilo="flashback"/></Assets.Provider>).container;
+  expect(fb.querySelector('[data-faixa="cima"]')).toBeTruthy();
+  const card = fb.querySelector('[data-inserto-cartao]');
+  expect(parseFloat(card.style.height)).toBeGreaterThan(parseFloat(card.style.width));
+});
+
+test('titulo saida mergulho dives into the last word and fills the screen with its colour', () => {
+  clock.frame = 60;
+  expect(render(<SCENES.titulo len={120} palavras={['A']} saida="mergulho" fundo="solido"/>).container.querySelector('[data-mergulho]')).toBeNull();
+  cleanup(); clock.frame = 119;
+  const fim = render(<SCENES.titulo len={120} palavras={['A']} saida="mergulho" fundo="solido"/>).container;
+  expect(fim.querySelector('[data-mergulho]')).toBeTruthy();
 });

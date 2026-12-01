@@ -94,7 +94,8 @@
         "cores": "string[] opcional (branco, amarelo, vermelho, azul, laranja ou #RRGGBB)",
         "fundo": "fundo (padrão estrelas; empilhar usa meio-tom; solido com tom branco deixa as letras vermelhas)",
         "tom": "cor do fundo",
-        "tons": "empilhar: lista de cores do fundo, uma por palavra"
+        "tons": "empilhar: lista de cores do fundo, uma por palavra",
+        "saida": "corte (padrão) | mergulho (nos últimos quadros a câmera entra na última palavra: escala enorme, desfoque e estouro na cor da palavra; o beat seguinte abre limpo)"
       },
       "exemplo": {
         "palavras": [
@@ -108,7 +109,7 @@
       "previa": {
         "segundos": 4
       },
-      "som": "impact quando a palavra bate (na queda, ~0,3 s depois do início da palavra; no pular, no pouso, ~0,5 s); escrito: type ou riser curto; abrir: whoosh-curto-sintetico; modo empilhar: whoosh-curto-sintetico na cortina",
+      "som": "impact quando a palavra bate (na queda, ~0,3 s depois do início da palavra; no pular, no pouso, ~0,5 s); escrito: type ou riser curto; abrir: whoosh-curto-sintetico; modo empilhar: whoosh-curto-sintetico na cortina; saída mergulho: whoosh-rapido nos últimos 0,5 s",
       "variantes": {
         "empilhar": {
           "uso": "modo empilhar: as palavras ficam empilhadas e a cor do fundo muda a cada uma numa cortina circular",
@@ -166,6 +167,21 @@
           },
           "previa": {
             "segundos": 4
+          }
+        },
+        "mergulho": {
+          "uso": "saída mergulho: a câmera mergulha dentro da última palavra e a tela estoura na cor dela, para cair na cena seguinte",
+          "exemplo": {
+            "palavras": [
+              "ENTRE",
+              "NO",
+              "ABISMO"
+            ],
+            "saida": "mergulho",
+            "fundo": "gradiente"
+          },
+          "previa": {
+            "segundos": 5
           }
         }
       }
@@ -463,13 +479,15 @@
       }
     },
     "formula": {
-      "uso": "Princípio como fórmula com cartas; cartas podem virar; carimbo final com zoom",
+      "uso": "Princípio como fórmula com cartas; cartas podem virar; carimbo final com zoom. Com luz de cinema, fundo grade-neon, câmera que segue cada termo e carimbo em neon",
       "props": {
         "titulo": "string",
         "termos": "[{ rotulo, valor, vira? }] 2–4 (obrigatório)",
         "operadores": "string[] (padrão × e =)",
         "carimbo": "texto do zoom final",
-        "humor": "personagem reagindo (se houver)"
+        "humor": "personagem reagindo (se houver)",
+        "fundo": "fundo (padrão grade-neon)",
+        "tom": "cor do fundo"
       },
       "exemplo": {
         "titulo": "A FÓRMULA DA TENSÃO",
@@ -496,14 +514,16 @@
       }
     },
     "lista": {
-      "uso": "Lista como fichas empilhadas em perspectiva com ✓ (etapas, erros, exemplos)",
+      "uso": "Lista como fichas empilhadas em perspectiva com ✓ (etapas, erros, exemplos) Com luz de cinema e câmera que desce e aproxima a cada ficha",
       "props": {
         "titulo": "string (obrigatório)",
         "subtitulo": "string",
         "prefixo": "rótulo da aba (ITEM, ERRO, FRAQUEZA…)",
         "itens": "[{ titulo, texto? }] até 5 (obrigatório)",
         "conclusao": "selo final",
-        "humor": "personagem reagindo (se houver)"
+        "humor": "personagem reagindo (se houver)",
+        "fundo": "fundo do kit (omitido: meio-tom azul-noite)",
+        "tom": "cor do fundo"
       },
       "exemplo": {
         "titulo": "COMO CONSERTAR?",
@@ -543,7 +563,7 @@
       }
     },
     "cta": {
-      "uso": "Encerramento: nome do canal (opcional), personagem trocando de pose, pergunta para os comentários; com midia e video, vira a chamada para o vídeo completo (a thumbnail num painel com o título embaixo)",
+      "uso": "Encerramento: nome do canal (opcional), personagem trocando de pose, pergunta para os comentários; com midia e video, vira a chamada para o vídeo completo (a thumbnail num painel com o título embaixo) Com luz de cinema, clarões em cada entrada e push-in",
       "props": {
         "pergunta": "string (obrigatório): pergunta para os comentários ou, com midia, a chamada (VAI LÁ VER O VÍDEO COMPLETO!)",
         "titulo": "nome do canal, letra a letra (padrão: sem título)",
@@ -2637,6 +2657,109 @@
         "segundos": 6
       },
       "som": "camera na entrada (um por cartão é demais: só no primeiro e no destaque); whoosh-lento começando no mergulho (~66% do beat)"
+    },
+    "mesaQuadrinhos": {
+      "uso": "Mesa de quadrinhos vista de cima, irmã da mesaPolaroid: 1 a 6 painéis de HQ (borda de tinta, legenda amarela, onomatopeia vermelha, meio-tom) caem um a um sobre uma página de papel com meio-tom; cada um bate na mesa (a sombra encolhe, a mesa treme e a onomatopeia estoura). A câmera deriva e gira devagar e, com mergulho, acelera até o painel destaque até ele encher o quadro (o beat seguinte abre a mesma mídia em tela cheia). Sequência de cenas de uma obra, cronologia de HQ, 'as 5 melhores páginas'",
+      "props": {
+        "paineis": "lista de 1–6 { midia: media:<id>, legenda? (caixa amarela no canto), onomatopeia? (estoura em vermelho depois do impacto), giro? (graus; padrão aleatório ±3–11), formato?: paisagem (padrão) | retrato | quadrado } (obrigatório)",
+        "superficie": "papel (padrão: página creme com meio-tom) | escura (azul-noite)",
+        "destaque": "índice do painel do mergulho (padrão o último)",
+        "mergulho": "true (padrão): no último terço a câmera vai até o painel destaque",
+        "luzJanela": "true (padrão): faixas de luz de janela atravessam a mesa",
+        "titulo": "texto opcional sobre a mesa (some no mergulho)"
+      },
+      "exemplo": {
+        "paineis": [
+          {
+            "midia": "media:<a>",
+            "legenda": "1962",
+            "onomatopeia": "POW!"
+          },
+          {
+            "midia": "media:<b>",
+            "legenda": "1978",
+            "formato": "retrato"
+          },
+          {
+            "midia": "media:<c>",
+            "legenda": "1986"
+          },
+          {
+            "midia": "media:<d>",
+            "legenda": "2008",
+            "onomatopeia": "BOOM"
+          }
+        ],
+        "destaque": 3
+      },
+      "previa": {
+        "segundos": 6
+      },
+      "som": "camera na entrada do primeiro painel e no destaque; impact leve no pouso das onomatopeias; whoosh-lento começando no mergulho (~66% do beat)"
+    },
+    "hudGame": {
+      "uso": "HUD de jogo de luta para virada de capítulo, confronto ou tensão: duas barras de vida segmentadas (com retrato opcional) que perdem vida em golpes (a barra branca de dano segue atrás; com pouca vida fica vermelha e pisca), texto neon gigante no centro (ROUND, FIGHT, KO) e transição em degraus de pixel na abertura e no fechamento, sobre a grade-neon",
+      "props": {
+        "esquerda": "{ nome, vida? (0–1 final; padrão 0,5), midia? (retrato), cor? } (obrigatório)",
+        "direita": "{ nome, vida?, midia?, cor? } (obrigatório)",
+        "texto": "texto neon central (padrão FIGHT)",
+        "rotulo": "linha menor sob o texto (ex.: ROUND 2)",
+        "golpes": "frações do beat em que cai cada golpe (padrão 0,3, 0,5 e 0,7)",
+        "fundo": "fundo (padrão grade-neon)",
+        "tom": "cor do fundo"
+      },
+      "exemplo": {
+        "esquerda": {
+          "nome": "HERÓI",
+          "vida": 0.55,
+          "midia": "media:<id-a>"
+        },
+        "direita": {
+          "nome": "VILÃO",
+          "vida": 0.2,
+          "midia": "media:<id-b>"
+        },
+        "texto": "FIGHT",
+        "rotulo": "ROUND 1"
+      },
+      "previa": {
+        "segundos": 5
+      },
+      "som": "laser-8bit ou riser antes do texto; impact em cada golpe (~30%, 50% e 70% do beat); game-over-8bit se a vida de um lado zerar"
+    },
+    "inserto": {
+      "uso": "Inserto: um cartão (flashback, vídeo vertical, print, recorte de jornal) flutuando sobre uma cópia desfocada e escurecida da própria mídia; o cartão entra com antecipação, projeta sombra, balança em 2.5D e a câmera empurra devagar. O estilo flashback usa sépia, grão e faixas de cinema; vertical mostra vídeo de celular em pé",
+      "props": {
+        "midia": "media:<id> (obrigatório; imagem ou vídeo)",
+        "rotulo": "etiqueta amarela no canto (ex.: 1994)",
+        "estilo": "cartao (padrão) | flashback (sépia, vinheta quente e faixas) | vertical (cartão em pé)",
+        "inicio": "vídeo: segundo em que começa",
+        "giro": "inclinação do cartão em graus (padrão −2,5)",
+        "fundo": "fundo do kit atrás do desfoque (omitido: preto)",
+        "tom": "cor do fundo"
+      },
+      "exemplo": {
+        "midia": "media:<id>",
+        "rotulo": "FLASHBACK",
+        "estilo": "flashback"
+      },
+      "previa": {
+        "segundos": 5
+      },
+      "som": "whoosh-curto-sintetico na entrada do cartão",
+      "variantes": {
+        "vertical": {
+          "uso": "estilo vertical: vídeo de celular ou capa em pé num cartão estreito sobre o próprio fundo desfocado",
+          "exemplo": {
+            "midia": "media:<id>",
+            "rotulo": "AO VIVO",
+            "estilo": "vertical"
+          },
+          "previa": {
+            "segundos": 5
+          }
+        }
+      }
     }
   },
   "thumbnail": {
