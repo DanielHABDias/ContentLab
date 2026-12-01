@@ -145,3 +145,9 @@ test('ranking counts down from the last place to number one; capitulo shows the 
   expect(c.textContent).toContain('CAPÍTULO 2');
   expect(c.querySelector('[data-capitulo-trilha]').children.length).toBe(5);
 });
+
+test('personagemClose cuts between real framings (close, medium on the other side, low-angle super close) on each balloon', () => {
+  const props = { ideias: [{ texto: 'A' }, { texto: 'B' }, { texto: 'C' }] };
+  const planos = [10, 110, 210].map(frame => { cleanup(); clock.frame = frame; return render(<SCENES.personagemClose len={300} {...props}/>).container.querySelector('[data-enquadramento]').getAttribute('data-enquadramento'); });
+  expect(planos).toEqual(['0', '1', '2']);
+});

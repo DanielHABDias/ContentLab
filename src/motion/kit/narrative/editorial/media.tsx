@@ -1,5 +1,5 @@
 import React from 'react';
-import {AbsoluteFill,Freeze,Sequence,useCurrentFrame,useVideoConfig} from 'remotion';
+import {AbsoluteFill,Freeze,Sequence,interpolate,useCurrentFrame,useVideoConfig} from 'remotion';
 import {Background,Media,useAsset,fit,color} from '../../stage';
 import {ANTON,C,pop,slide,anticipate,LuzCinema} from '../../fx';
 import {SceneLight,Foreground,drift} from '../shared';
@@ -9,12 +9,19 @@ export const outline=(n=3,tone=C.ink)=>`${n}px ${n}px 0 ${tone},${-n*.6}px ${-n*
 /** Entrance/turn with anticipation in absolute frames: recoils, fires, overshoots, settles. */
 export const kick=(f:number,at:number,fps:number,s=.45)=>anticipate(f,at,Math.max(6,Math.round(fps*s)));
 export type Clip={midia:string;titulo?:string;fonte?:string;inicio?:number;foco?:string;zoom?:number;deslocamento?:{x:number;y:number}};
-export type Props={len:number;titulo?:string;tom?:string;fundo?:'estrelas'|'solido'|'meio-tom'|'espiral'};
+export type Props={len:number;titulo?:string;tom?:string;fundo?:'estrelas'|'solido'|'meio-tom'|'espiral'|'quadrinhos'|'gradiente'|'grade-neon'};
 export const useCanvas=()=>{const f=useCurrentFrame(),{width:W,height:H,fps}=useVideoConfig();return {f,W,H,fps,V:H>W};};
 /** 2.5D stage: background drifts slowly behind, directional light, the shot in the middle and fast blurred motes in front. */
+/**
+ * Palco 2.5D com câmera de cinema: fundo que deriva devagar atrás, a cena no meio dentro de uma câmera virtual que entra
+ * de perto (antecipação e estouro), faz um dolly lento para dentro com leve inclinação holandesa, partículas à frente e luz.
+ */
 export const Stage:React.FC<Props&{children:React.ReactNode}>=p=>{
  const {f,fps}=useCanvas(),back=drift(f,fps,-.45);
- return <AbsoluteFill style={{overflow:'hidden',background:C.ink}}><AbsoluteFill style={{transform:`translate(${back.x}px,${back.y}px) scale(1.06)`}}><Background kind={p.fundo||'estrelas'} tint={p.tom}/></AbsoluteFill><SceneLight tom={p.tom}/>{p.children}<Foreground tom={p.tom} count={5}/><LuzCinema de="direita" forca={.7} vinheta={.5} baixo={.4}/></AbsoluteFill>;
+ const intro=interpolate(f,[0,8,14],[1.12,.985,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+ const dolly=1.02+.06*Math.min(1,f/Math.max(1,(p.len||fps*5)));
+ const giro=Math.sin(f/fps*.4)*.5;
+ return <AbsoluteFill style={{overflow:'hidden',background:C.ink}}><AbsoluteFill style={{transform:`translate(${back.x}px,${back.y}px) scale(1.06)`}}><Background kind={p.fundo||'quadrinhos'} tint={p.tom}/></AbsoluteFill><SceneLight tom={p.tom}/><AbsoluteFill data-camera-palco style={{transform:`scale(${(intro*dolly).toFixed(4)}) rotate(${giro.toFixed(3)}deg)`,transformOrigin:'50% 45%'}}>{p.children}</AbsoluteFill><Foreground tom={p.tom} count={5}/><LuzCinema de="direita" forca={.7} vinheta={.55} baixo={.5}/></AbsoluteFill>;
 };
 /** Every source stays muted. Playback starts at its own cue; inactive clips retain a real source frame. */
 export const Source:React.FC<{item:Clip;len:number;from?:number;until?:number;frame?:number;fit?:'cover'|'contain';fixa?:boolean}>=({item,len,from=0,until=len,frame,fit:adjust='cover',fixa=false})=>{
@@ -29,7 +36,7 @@ export const Fill:React.FC<{item:Clip;len:number;frame?:number;style?:React.CSSP
 export const Tag:React.FC<{text?:string;sub?:string;top?:boolean;tone?:string;at?:number}>=({text,sub,top,tone=C.yellow,at=0})=>{
  const {f,W,H,V,fps}=useCanvas();if(!text&&!sub)return null;const k=kick(f,at,fps);
  return <div style={{position:'absolute',left:W*.045,right:W*.045,...(top?{top:H*(V?.14:.07)}:{bottom:H*(V?.31:.065)}),pointerEvents:'none',zIndex:40,fontFamily:ANTON,lineHeight:1.1}}>
-  {text&&<span style={{display:'inline-block',padding:'8px 0',color:tone,fontSize:fit(text,W*.82,V?52:62,2),textShadow:`${outline(4)},-3px 0 0 ${C.red}`,textTransform:'uppercase',opacity:Math.max(0,Math.min(1,(f-at)/2)),transform:`translateX(${(1-k)*-W*.06}px) skewX(${(1-k)*-10}deg)`,transformOrigin:'left'}}>{text}</span>}
+  {text&&<span style={{display:'inline-block',padding:'8px 0',color:tone,fontSize:fit(text,W*.82,V?66:84,2),textShadow:`${outline(4)},-3px 0 0 ${C.red}`,textTransform:'uppercase',opacity:Math.max(0,Math.min(1,(f-at)/2)),transform:`translateX(${(1-k)*-W*.06}px) skewX(${(1-k)*-10}deg)`,transformOrigin:'left'}}>{text}</span>}
   {text&&<div style={{height:7,width:W*.12,marginTop:4,background:C.red,boxShadow:`3px 3px 0 ${C.ink}`,transform:`scaleX(${Math.max(0,pop(f,at+3,10))})`,transformOrigin:'left'}}/>}
   {sub&&<div style={{marginTop:12,color:'#eee',fontSize:V?24:26,textShadow:outline(2)}}>{sub}</div>}
  </div>;

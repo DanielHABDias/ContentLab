@@ -1,5 +1,5 @@
 import React from 'react';
-import {AbsoluteFill} from 'remotion';
+import {AbsoluteFill,interpolate} from 'remotion';
 import {PersonagemPose,useHasPersonagem} from '../../Personagem';
 import {Stage,Source,Fill,Tag,Clip,Props,useCanvas,C,ANTON,fit,kick,drift,pop,outline} from './media';
 import {cueFrame,reactionState} from './timing';
@@ -15,8 +15,11 @@ export const PersonagemPrimeiroPlano:React.FC<ActorProps>=p=>{
 
 export const PersonagemReacao:React.FC<ActorProps&{em?:number;ate?:number}>=p=>{
  const {f,W,H,V,fps}=useCanvas(),has=useHasPersonagem(),state=reactionState(f,p.len,p.em??.28,p.ate??.83),poses=p.poses||[],pk=kick(f,state.start,fps,.4),swap=f>=state.swap?pop(f,state.swap,8):1;
- return <Stage {...p}><Fill item={p.cena} len={p.len}/>{has&&state.visible&&<div data-editorial-reaction>
-  <div style={{position:'absolute',inset:0,transform:`translateY(${(1-pk)*H*.3}px) scale(${swap})`,transformOrigin:`${Math.round(W*(V?.75:.82))}px ${H}px`,filter:'drop-shadow(16px 20px 16px rgba(0,0,0,.5))'}}><PersonagemPose pose={poses[state.index%Math.max(1,poses.length)]} humor={p.humor||'surpreso'} height={H*(V?.47:.72)} cx={W*(V?.75:.82)} bottom={H*(V?.84:1.16)} seed={`reacao${state.index}`}/></div>
+ // Reação com câmera: quando o personagem entra, a cena da obra leva um soco de zoom e escurece (ele vira o foco); na troca de pose, outro soco.
+ const em=state.visible?1:0,soco=state.visible?interpolate(f-state.start,[0,5,12],[0,.1,.07],{extrapolateLeft:'clamp',extrapolateRight:'clamp'})+(f>=state.swap?interpolate(f-state.swap,[0,4,10],[0,.04,0],{extrapolateLeft:'clamp',extrapolateRight:'clamp'}):0):0;
+ return <Stage {...p}><Fill item={p.cena} len={p.len} style={{transform:`scale(${(1+soco).toFixed(4)})`,filter:em?'brightness(.62) saturate(.85)':undefined}}/>{has&&state.visible&&<div data-editorial-reaction>
+  <div style={{position:'absolute',inset:0,background:`radial-gradient(ellipse 45% 70% at ${V?72:78}% 70%, rgba(255,233,194,.28), transparent 70%)`}}/>
+  <div style={{position:'absolute',inset:0,transform:`translateY(${(1-pk)*H*.35}px) scale(${swap}) rotate(${((1-Math.min(1,pk))*-6).toFixed(2)}deg)`,transformOrigin:`${Math.round(W*(V?.72:.78))}px ${H}px`,filter:'drop-shadow(16px 20px 16px rgba(0,0,0,.5))'}}><PersonagemPose pose={poses[state.index%Math.max(1,poses.length)]} humor={p.humor||'surpreso'} height={H*(V?.62:.98)} cx={W*(V?.72:.78)} bottom={H*(V?.98:1.24)} seed={`reacao${state.index}`}/></div>
   {p.texto&&<Tag text={p.texto} top at={state.start}/>}
  </div>}</Stage>;
 };

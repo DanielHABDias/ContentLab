@@ -1,9 +1,9 @@
 import React from 'react';
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Background, Media, useAsset, fit } from '../stage';
 import { PersonagemPose, useHasPersonagem } from '../Personagem';
 import { IconArt } from '../icons';
-import { ANTON, C, pop, anticipate } from '../fx';
+import { ANTON, C, LuzCinema, pop, anticipate } from '../fx';
 import { phase, Common, SceneLight, Foreground, drift, clamp01 } from './shared';
 type Idea={texto?:string;icone?:string;pose?:string;humor?:string};
 const Bubble:React.FC<{idea:Idea;x:number;y:number;w:number;h:number;show:number;burst?:number;rotation?:number}>=({idea,x,y,w,h,show,burst=show,rotation=0})=><div style={{position:'absolute',left:x,top:y,width:w,height:h,opacity:clamp01(show),transform:`rotate(${rotation*(2-clamp01(show))}deg) scale(${.4+.6*burst})`,transformOrigin:'25% 100%'}}>
@@ -19,14 +19,26 @@ export const PersonagemClose:React.FC<Common & {ideias:Idea[];midia?:string;inic
  const ideas=(p.ideias||[]).slice(0,6),step=p.len/Math.max(1,ideas.length),i=Math.min(ideas.length-1,Math.floor(f/step)),idea=ideas[i]||{},right=p.lado==='direita',enter=anticipate(f,0,Math.max(6,Math.round(fps*.55)));
  // 2.5D: blurred source far back (slow), actor in the middle, bubble in front (faster).
  const back=drift(f,fps,-.5),mid=drift(f,fps,.25),front=drift(f,fps,.8);
- // Enlarge the complete supplied PNG and crop only at the canvas edge; never redraw the actor.
- const nh=V?H*1.04:H*1.48,bottom=V?H*1.45:H*1.56,cx=V?W*.5:W*(right?.72:.28);
+ // Enquadramentos de cinema que trocam a cada balão (corte com soco de zoom): 0 = close do lado escolhido, 1 = plano médio
+ // do lado oposto, 2 = super close em contra-plongée com inclinação holandesa. Dentro de cada plano, a câmera empurra devagar.
+ const plano=i%3,lado=plano===1?!right:right;
+ const nh=plano===2?(V?H*1.55:H*2.15):plano===1?(V?H*.82:H*1.08):(V?H*1.04:H*1.48);
+ const bottom=plano===2?(V?H*1.95:H*2.42):plano===1?(V?H*1.04:H*1.14):(V?H*1.45:H*1.56);
+ const cx=V?W*.5:plano===2?W*(lado?.66:.34):W*(lado?.72:.28);
+ const local=f-i*step,corte=i>0?interpolate(local,[0,7],[1.12,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp',easing:Easing.out(Easing.cubic)}):1;
+ const empurra=1+.05*Math.min(1,local/Math.max(1,step)),holandes=plano===2?(lado?4:-4):0;
+ const flash=i>0?interpolate(local,[0,1,5],[0,.35,0],{extrapolateLeft:'clamp',extrapolateRight:'clamp'}):0;
+ const bubble=V?{x:W*.12,y:plano===2?H*.06:H*.1,w:W*.76,h:H*(plano===2?.22:.28)}:plano===2?{x:W*(lado?.05:.6),y:H*.08,w:W*.33,h:H*.42}:{x:W*(lado?.07:.57),y:H*.2,w:W*.37,h:H*.57};
  return <AbsoluteFill style={{overflow:'hidden'}}><Background kind={p.fundo||'meio-tom'} tint={p.tom||'azul'}/>
   {asset&&<AbsoluteFill style={{filter:'blur(15px) brightness(.33)',transform:`translate(${back.x}px,${back.y}px) scale(1.08)`}}><Media asset={asset} len={p.len} inicio={p.inicio||0}/></AbsoluteFill>}
   <div style={{position:'absolute',inset:0,background:'radial-gradient(ellipse at 30% 75%,#1c448044,transparent 65%)'}}/><SceneLight tom={p.tom||'azul'}/>
-  {has&&<div style={{position:'absolute',inset:0,transform:`translate(${mid.x}px,${mid.y+(1-enter)*H*.24}px)`,filter:'drop-shadow(18px 22px 18px rgba(0,0,0,.5))'}}><PersonagemPose pose={p.poses?.length?p.poses[poseStep%p.poses.length]:idea.pose} humor={idea.humor||'determinado'} height={nh} cx={cx} bottom={bottom} seed={`close${poseStep}`}/></div>}
-  <div style={{position:'absolute',inset:0,transform:`translate(${front.x}px,${front.y}px)`}}><Bubble idea={idea} x={V?W*.12:W*(right?.07:.57)} y={V?H*.1:H*.2} w={V?W*.76:W*.37} h={V?H*.28:H*.57} show={phase(f-i*step,step,0,.13)} burst={pop(f-i*step,0,Math.max(6,Math.round(step*.16)))} rotation={right?-3:3}/></div>
+  <AbsoluteFill data-enquadramento={plano} style={{transform:`scale(${(corte*empurra).toFixed(4)}) rotate(${holandes}deg)`,transformOrigin:`${(cx/W)*100}% 35%`}}>
+   {has&&<div style={{position:'absolute',inset:0,transform:`translate(${mid.x}px,${mid.y+(1-enter)*H*.24}px)`,filter:'drop-shadow(18px 22px 18px rgba(0,0,0,.5))'}}><PersonagemPose pose={p.poses?.length?p.poses[poseStep%p.poses.length]:idea.pose} humor={idea.humor||'determinado'} height={nh} cx={cx} bottom={bottom} seed={`close${poseStep}`}/></div>}
+  </AbsoluteFill>
+  <div style={{position:'absolute',inset:0,transform:`translate(${front.x}px,${front.y}px)`}}><Bubble idea={idea} {...bubble} show={phase(f-i*step,step,0,.13)} burst={pop(f-i*step,0,Math.max(6,Math.round(step*.16)))} rotation={lado?-3:3}/></div>
   <Foreground tom={p.tom}/>
+  <LuzCinema de={lado?'esquerda':'direita'} forca={.75} vinheta={.6} baixo={.5}/>
+  {flash>0&&<AbsoluteFill style={{background:'#fff',opacity:flash,pointerEvents:'none'}}/>}
  </AbsoluteFill>;
 };
 export const PensamentoVivo:React.FC<Common & {ideias:Idea[];poses?:string[];conclusao?:string}>=p=>{
