@@ -139,6 +139,34 @@ export const VinhetaCinema: React.FC<{ forca?: number; baixo?: number; sobe?: nu
 /** Hex de alfa (0–1) para sufixar uma cor #RRGGBB. */
 const alpha = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0');
 
+/**
+ * Luz de cinema com meio-tom (camada compartilhada das cenas planas): uma luz-chave direcional na cor `luz` vinda de um lado,
+ * contraluz fino (rim) na borda iluminada, sombra em pontos de halftone (a HQ) no lado oposto e a vinheta de cinema.
+ * `flashes` são quadros em que um clarão curto estala (trocas de beat). Fica por cima do conteúdo, sem capturar cliques.
+ * `de`: lado da luz (esquerda, direita, cima). `forca` (0–1) escala luz e sombra; `halftone: false` tira os pontos.
+ */
+export const LuzCinema: React.FC<{ luz?: string; de?: 'esquerda' | 'direita' | 'cima'; forca?: number; halftone?: boolean; vinheta?: number; baixo?: number; sobe?: number; flashes?: number[]; respirar?: boolean }> = ({ luz = '#FFE9C2', de = 'esquerda', forca = 1, halftone = true, vinheta = 0.62, baixo = 0.55, sobe = 18, flashes = [], respirar = true }) => {
+  const f = useCurrentFrame(); const { width: W, height: H } = useVideoConfig();
+  const light = /^#[0-9a-f]{6}$/i.test(luz) ? luz : '#FFE9C2';
+  const k = Math.max(0, Math.min(1, forca)); const pulso = respirar ? 0.92 + 0.08 * Math.sin(f / 23) : 1;
+  const origem = de === 'esquerda' ? '8% 22%' : de === 'direita' ? '92% 22%' : '50% -8%';
+  const sombraDir = de === 'esquerda' ? 'to left' : de === 'direita' ? 'to right' : 'to top';
+  const ponto = Math.max(9, Math.round(W / 120));
+  const mask = `linear-gradient(${sombraDir}, #000 0%, rgba(0,0,0,.55) 38%, transparent 72%)`;
+  const clarao = flashes.reduce((sum, at) => sum + interpolate(f - at, [0, 1, 6], [0, 0.4, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }), 0);
+  const rim = de === 'cima' ? { left: 0, right: 0, top: 0, height: H * 0.012, background: `linear-gradient(to bottom, ${light}, transparent)` } : { top: 0, bottom: 0, [de]: 0, width: W * 0.006, background: `linear-gradient(to ${de === 'esquerda' ? 'right' : 'left'}, ${light}, transparent)` } as React.CSSProperties;
+  return (
+    <AbsoluteFill data-luz-cinema style={{ pointerEvents: 'none' }}>
+      <AbsoluteFill style={{ background: `radial-gradient(ellipse 75% 85% at ${origem}, ${light}${alpha(0.34 * k * pulso)} 0%, ${light}${alpha(0.1 * k)} 42%, transparent 72%)`, mixBlendMode: 'screen' }} />
+      {halftone && <AbsoluteFill data-halftone-luz style={{ backgroundImage: 'radial-gradient(rgba(0,0,0,.62) 34%, transparent 38%)', backgroundSize: `${ponto}px ${ponto}px`, backgroundPosition: `${ponto / 2}px ${ponto / 2}px`, WebkitMaskImage: mask, maskImage: mask, opacity: 0.5 * k, mixBlendMode: 'multiply' }} />}
+      <div style={{ position: 'absolute', ...rim, opacity: 0.55 * k * pulso }} />
+      <VinhetaCinema forca={vinheta} baixo={baixo} sobe={sobe} centro={de === 'cima' ? '50% 40%' : de === 'esquerda' ? '42% 45%' : '58% 45%'} />
+      {clarao > 0 && <AbsoluteFill data-flash style={{ background: light, opacity: Math.min(0.6, clarao), mixBlendMode: 'screen' }} />}
+    </AbsoluteFill>
+  );
+};
+
+
 /** Intensidade de neon no quadro `f`: zumbido leve e, raramente, uma falha curta (determinística por `seed`). */
 export const neonFlicker = (f: number, seed = '') => {
   const n = random(`neon-${seed}-${Math.floor(f / 2)}`);

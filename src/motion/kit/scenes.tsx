@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, Img, OffthreadVideo, interpolate, random, useCurrentFrame, useVideoConfig, Easing } from 'remotion';
-import { ANTON, C, Halftone, Panel, Punch, ROUND, Espiral, Stars, TelaTV, anticipate, ease, pop, shake, slide, tvFilter } from './fx';
+import { ANTON, C, Halftone, LuzCinema, Panel, Punch, ROUND, Espiral, Stars, TelaTV, anticipate, ease, pop, shake, slide, tvFilter } from './fx';
 import { Figura, Mood, PersonagemPose, figW, useHasPersonagem } from './Personagem';
 import { IconArt } from './icons';
 import { CameraQuadro, CameraSpec, FalaFlutuante, FalaSpec, LetrasQueda, estadoCamera, pontoNaTela, resolverCamera } from './cinema';
@@ -22,43 +22,48 @@ import { SCENES_PERSONAGENS_PNG } from './personagens-png';
 import { SCENES_ELENCO_CINEMA } from './elenco-cinema';
 import { SCENES_TRANSICOES } from './transicoes';
 import { SCENES_CAPAS } from './capas';
+import { EntradaTitulo, TituloCorte } from './titulo';
+import { Numero } from './numero';
 
-/** Palavras gigantes em cortes secos, distribuídas pela duração do beat. */
-export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string; modo?: 'corte' | 'empilhar'; entrada?: 'estouro' | 'queda'; tons?: string[] }> = props => props.modo === 'empilhar' ? <TituloEmpilhado {...props} fundo={props.fundo || 'meio-tom'} /> : <TituloCorte {...props} />;
+/** Palavras gigantes em cortes secos, distribuídas pela duração do beat (entradas em titulo.tsx). */
+export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string; modo?: 'corte' | 'empilhar'; entrada?: EntradaTitulo; tons?: string[] }> = props => props.modo === 'empilhar' ? <TituloEmpilhado {...props} fundo={props.fundo || 'meio-tom'} /> : <TituloCorte {...props} />;
 
-/** Modo "corte": uma palavra por vez em cortes secos; `entrada: queda` faz as letras caírem uma a uma. */
-const TituloCorte: React.FC<Base & { palavras: string[]; cores?: string[]; fundo?: Bg; tom?: string; entrada?: 'estouro' | 'queda' }> = ({ len, palavras, cores = [], fundo = 'estrelas', tom, entrada = 'estouro' }) => {
-  const f = useCurrentFrame(); const { W, V } = useStage();
-  const n = Math.max(1, palavras.length); const step = len / n; const i = Math.min(n - 1, Math.floor(f / step)); const local = f - i * step;
-  const word = palavras[i] || '';
-  const size = fit(word, W - 180, V ? 260 : 320, V ? 3 : 2);
-  const s = interpolate(local, [0, 3, 7], [1.9, 0.94, 1], { ...clamp, easing: Easing.out(Easing.cubic) }) * interpolate(local, [0, step], [1, 1.07], clamp);
-  return (
-    <AbsoluteFill style={{ transform: shake(f, palavras.map((_, k) => Math.round(k * step))) }}>
-      <Background kind={fundo} tint={tom} />
-      <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', transform: `scale(${entrada === 'queda' ? interpolate(local, [0, step], [1, 1.06], clamp) : s})`, padding: 80 }}>{entrada === 'queda'
-        ? <LetrasQueda texto={word} size={size} at={Math.round(i * step)} cor={color(cores[i], fundo === 'gradiente' ? '#F0901C' : i === n - 1 ? C.yellow : C.white)} style={{ textAlign: 'center' }} />
-        : <Punch size={size} color={color(cores[i], fundo === 'solido' && tom === 'branco' ? C.red : i === n - 1 && !(tom === 'amarelo' && fundo !== 'estrelas' && fundo !== 'solido') ? C.yellow : C.white)} style={{ textAlign: 'center' }}>{word}</Punch>}</AbsoluteFill>
-    </AbsoluteFill>
-  );
-};
-
-/** Frases "pensadas" no campo de estrelas, linha a linha; opcional riscar uma palavra e fechar com destaque gigante. */
-export const Frase: React.FC<Base & { linhas: string[]; riscar?: string; destaque?: string; humor?: Mood; fundo?: Bg; tom?: string }> = ({ len, linhas, riscar, destaque, humor, fundo, tom }) => {
-  const f = useCurrentFrame(); const { W, V } = useStage(); const has = useHasPersonagem();
-  const lineAt = (i: number) => Math.round(i * Math.min(16, (len * 0.45) / Math.max(1, linhas.length)));
+/**
+ * Frases em caixas Anton com contorno, linha a linha, sobre um fundo que varia; pode riscar uma palavra e fechar com destaque gigante.
+ * `estilo` troca o jeito de entrar mantendo a caixa e a borda: `caixas` (estalam), `maquina` (digitadas, com cursor),
+ * `carimbo` (descem enormes e batem no lugar com tremor) e `camera` (todas ficam na tela e a câmera passa de uma para a outra).
+ */
+export type EstiloFrase = 'caixas' | 'maquina' | 'carimbo' | 'camera';
+export const Frase: React.FC<Base & { linhas: string[]; riscar?: string; destaque?: string; humor?: Mood; fundo?: Bg; tom?: string; estilo?: EstiloFrase }> = ({ len, linhas, riscar, destaque, humor, fundo, tom, estilo = 'caixas' }) => {
+  const f = useCurrentFrame(); const { W, H, V } = useStage(); const has = useHasPersonagem();
+  const gapLinha = estilo === 'maquina' ? Math.min(34, (len * 0.5) / Math.max(1, linhas.length)) : Math.min(16, (len * 0.45) / Math.max(1, linhas.length));
+  const lineAt = (i: number) => Math.round(i * gapLinha);
   const big = destaque ? Math.round(len * 0.55) : Infinity;
+  const cursor = estilo === 'camera' ? interpolate(f, linhas.map((_, i) => lineAt(i)), linhas.map((_, i) => i), { ...clamp, easing: Easing.inOut(Easing.cubic) }) : 0;
+  const boxed = (line: string, i: number) => {
+    const local = f - lineAt(i); const size = fit(line, W - (V ? 200 : 360), V ? 150 : 130, 2);
+    const base: React.CSSProperties = { fontFamily: ANTON, fontSize: size, lineHeight: 1.05, maxWidth: W - (V ? 140 : 300), textTransform: 'uppercase', color: i % 2 ? C.yellow : C.white, background: C.ink, padding: '6px 28px', margin: '10px 0', boxShadow: `10px 10px 0 ${i % 2 ? C.red : C.blue}`, border: estilo === 'caixas' ? undefined : `4px solid ${i % 2 ? C.yellow : C.white}` };
+    const girar = i % 2 ? 2 : -2;
+    let text: React.ReactNode = line; let tf = `rotate(${girar}deg) scale(${local < 1 ? 1.25 : 1})`; const extra: React.CSSProperties = {};
+    if (estilo === 'maquina') { const n = Math.max(0, Math.floor(local / 1.1)); text = <>{line.slice(0, n)}<span style={{ opacity: n < line.length && f % 8 < 5 ? 1 : n >= line.length ? 0 : 0.2 }}>▌</span></>; tf = `rotate(${girar * 0.4}deg)`; }
+    if (estilo === 'carimbo') { const s = interpolate(local, [0, 4, 7, 10], [2.6, 0.92, 1.04, 1], { ...clamp, easing: Easing.in(Easing.quad) }); tf = `rotate(${girar * 1.6}deg) scale(${s})`; extra.opacity = interpolate(local, [0, 2], [0, 1], clamp); }
+    if (estilo === 'camera') { const d = Math.abs(i - cursor); const foco = 1 - Math.min(1, d); tf = `rotate(${girar}deg) scale(${(0.86 + 0.2 * foco).toFixed(3)})`; extra.opacity = 0.42 + 0.58 * foco; extra.filter = foco < 0.5 ? `blur(${((1 - foco * 2) * 2.5).toFixed(1)}px)` : undefined; }
+    const body = riscar && line.includes(riscar) && estilo !== 'maquina' ? <>{line.split(riscar)[0]}<span style={{ position: 'relative' }}>{riscar}<span style={{ position: 'absolute', left: -10, right: -10, top: '52%', height: 12, background: C.red, transform: `scaleX(${slide(f, lineAt(i) + 18, 8)})`, transformOrigin: 'left' }} /></span>{line.split(riscar).slice(1).join(riscar)}</> : text;
+    return <div key={i} data-linha={i} style={{ ...base, ...extra, transform: tf }}>{body}</div>;
+  };
+  const shift = estilo === 'camera' ? ((linhas.length - 1) / 2 - cursor) * (V ? 90 : 62) : 0;
+  const dest = f >= big;
   return (
-    <AbsoluteFill style={{ transform: shake(f, Number.isFinite(big) ? [big] : [], 16) }}>
+    <AbsoluteFill style={{ transform: shake(f, Number.isFinite(big) ? [big, ...(estilo === 'carimbo' ? linhas.map((_, i) => lineAt(i) + 4) : [])] : estilo === 'carimbo' ? linhas.map((_, i) => lineAt(i) + 4) : [], estilo === 'carimbo' ? 12 : 16) }}>
       {fundo ? <Background kind={fundo} tint={tom} /> : <Stars />}
       <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', textAlign: 'center', padding: V ? 70 : 120, paddingBottom: V ? 380 : 120 }}>
-        {f < big ? linhas.map((line, i) => f >= lineAt(i) && (
-          <div key={i} style={{ fontFamily: ANTON, fontSize: fit(line, W - (V ? 200 : 360), V ? 150 : 130, 2), lineHeight: 1.05, maxWidth: W - (V ? 140 : 300), textTransform: 'uppercase', color: i % 2 ? C.yellow : C.white, background: C.ink, padding: '6px 28px', margin: '10px 0', boxShadow: `10px 10px 0 ${i % 2 ? C.red : C.blue}`, transform: `rotate(${i % 2 ? 2 : -2}deg) scale(${f - lineAt(i) < 1 ? 1.25 : 1})` }}>
-            {riscar && line.includes(riscar) ? <>{line.split(riscar)[0]}<span style={{ position: 'relative' }}>{riscar}<span style={{ position: 'absolute', left: -10, right: -10, top: '52%', height: 12, background: C.red, transform: `scaleX(${slide(f, lineAt(i) + 18, 8)})`, transformOrigin: 'left' }} /></span>{line.split(riscar).slice(1).join(riscar)}</> : line}
-          </div>
-        )) : <div style={{ transform: `scale(${interpolate(f - big, [0, 4, 8, len - big], [1.7, 0.95, 1, 1.08], clamp)})` }}><div style={{ display: 'inline-block', background: fundo && fundo !== 'estrelas' && (fundo !== 'solido' || tom === 'branco') ? C.ink : 'transparent', padding: '14px 36px', boxShadow: fundo && fundo !== 'estrelas' && (fundo !== 'solido' || tom === 'branco') ? `14px 14px 0 ${C.red}` : 'none' }}><Punch size={fit(destaque!, W - 220, V ? 220 : 240, V ? 3 : 2)} color={C.yellow} style={{ textAlign: 'center' }}>{destaque}</Punch></div></div>}
-        {humor && has && f < big && f >= lineAt(linhas.length) + 6 && <div style={{ marginTop: 30, transform: `scale(${pop(f, lineAt(linhas.length) + 6)})`, position: 'relative', width: figW(300), height: 300 }}><Figura humor={humor} height={300} x={0} y={0} /></div>}
+        <div style={{ transform: `translateY(${shift.toFixed(1)}px)`, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          {!dest && linhas.map((line, i) => (estilo === 'camera' ? f >= lineAt(0) : f >= lineAt(i)) && boxed(line, i))}
+        </div>
+        {dest && <div style={{ transform: `scale(${interpolate(f - big, [0, 4, 8, len - big], [1.7, 0.95, 1, 1.08], clamp)})` }}><div style={{ display: 'inline-block', background: fundo && fundo !== 'estrelas' && (fundo !== 'solido' || tom === 'branco') ? C.ink : 'transparent', padding: '14px 36px', boxShadow: fundo && fundo !== 'estrelas' && (fundo !== 'solido' || tom === 'branco') ? `14px 14px 0 ${C.red}` : 'none' }}><Punch size={fit(destaque!, W - 220, V ? 220 : 240, V ? 3 : 2)} color={C.yellow} style={{ textAlign: 'center' }}>{destaque}</Punch></div></div>}
+        {humor && has && !dest && f >= lineAt(linhas.length) + 6 && <div style={{ marginTop: 30, transform: `scale(${pop(f, lineAt(linhas.length) + 6)})`, position: 'relative', width: figW(300), height: 300 }}><Figura humor={humor} height={300} x={0} y={0} /></div>}
       </AbsoluteFill>
+      <LuzCinema de={estilo === 'carimbo' ? 'cima' : 'direita'} luz={estilo === 'camera' ? '#BFD8FF' : '#FFE9C2'} forca={0.8} flashes={[...linhas.map((_, i) => lineAt(i)).slice(1), ...(Number.isFinite(big) ? [big] : [])]} />
     </AbsoluteFill>
   );
 };
@@ -83,6 +88,7 @@ export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; sub
         <div style={{ display: 'inline-block', background: C.ink, padding: '10px 40px', boxShadow: `14px 14px 0 ${C.red}` }}><Punch size={fit(texto, V ? W - 200 : 900, V ? 150 : 190, V ? 3 : 2)} color={C.yellow} split={4}>{texto}</Punch></div>
         {subtexto && f >= Math.min(20, len / 3) && <div style={{ marginTop: 30, transform: `scale(${pop(f, Math.min(20, len / 3))})` }}><Punch size={V ? 100 : 120} color={fundo === 'espiral' ? C.ink : C.white} split={4}>{subtexto}</Punch></div>}
       </div>}
+      <LuzCinema de={right ? 'esquerda' : 'direita'} luz="#9CC8FF" forca={0.85} flashes={poses?.length ? poses.map((_, k) => Math.round(k * len / poses.length)).slice(1) : []} />
     </Camera>
   );
 };
@@ -117,6 +123,7 @@ export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: s
       {reage && <div style={{ position: 'absolute', right: V ? -40 : 20, top: (V ? H * 0.72 : H) - nh * 0.62 * peek, width: figW(nh), height: nh * 0.62, overflow: 'hidden' }}>
         <Figura humor={humor} height={nh} x={0} y={0} tilt={Math.sin(f / 8) * 3} flip />
       </div>}
+      <LuzCinema de="cima" forca={0.7} flashes={[0]} />
     </Camera>
     {fala && <FalaFlutuante spec={fala} posicao={(p, t) => {
       // A âncora é um ponto da mídia: segue a câmera (se houver) e a caixa do painel.
@@ -170,6 +177,7 @@ export const Aparte: React.FC<Base & { midia?: string; inicio?: number; falas: A
           <div style={{ width: 0, height: 0, margin: '0 auto', borderLeft: '26px solid transparent', borderRight: '26px solid transparent', borderTop: `42px solid ${C.ink}` }} />
         </div>
       )}
+      <LuzCinema de={k % 2 ? 'direita' : 'esquerda'} forca={0.8} flashes={Array.from({ length: n }, (_, j) => Math.round(inAt + j * step))} />
     </AbsoluteFill>
   );
 };
@@ -195,33 +203,7 @@ export const Pagina: React.FC<Base & { paineis: Array<{ midia?: string; humor?: 
         </Panel>
       ); })}
       {conclusao && f >= typedAt && <div style={{ position: 'absolute', left: 30, right: 30, top: V ? area.top + area.h + 30 : undefined, bottom: V ? undefined : 70, textAlign: 'center' }}><span style={{ fontFamily: ANTON, fontSize: V ? 88 : 100, color: '#fff', background: C.ink, padding: '6px 34px', boxShadow: `10px 10px 0 ${C.red}` }}>{conclusao.slice(0, chars)}<span style={{ opacity: f % 10 < 5 ? 1 : 0 }}>|</span></span></div>}
-    </Camera>
-  );
-};
-
-/** Número que conta até o valor, com gráfico de linha subindo ou descendo (marcar fonte ou "simulação"). */
-export const Numero: React.FC<Base & { valor: number; de?: number; sufixo?: string; rotulo: string; tendencia?: 'sobe' | 'desce'; fonte?: string; humor?: Mood; marcos?: string[] }> = ({ len, valor, de = 0, sufixo = '', rotulo, tendencia, fonte = 'simulação', humor, marcos = [] }) => {
-  const f = useCurrentFrame(); const { W, H, V } = useStage();
-  const up = tendencia ? tendencia === 'sobe' : valor >= de; const good = up ? C.yellow : C.red;
-  const p = slide(f, 6, Math.max(12, len * 0.7));
-  const shown = de + (valor - de) * p; const digits = Math.abs(valor) < 10 && !Number.isInteger(valor) ? 1 : 0;
-  const cw = V ? W - 120 : humor ? 1100 : 1680; const top = V ? H * 0.12 : 80;
-  const curve = (t: number) => (up ? 520 - t * 380 : 140 + (1 - Math.exp(-t * 3.2)) * 380) + Math.sin(t * 11) * 18;
-  const pts = Array.from({ length: Math.max(2, Math.round(p * 50)) }, (_, i) => [40 + (i / 49) * (cw - 80), curve(i / 49)]);
-  return (
-    <Camera>
-      <AbsoluteFill style={{ background: '#121219' }} />
-      <div style={{ position: 'absolute', left: V ? 60 : 120, right: V ? 60 : undefined, top, fontFamily: ROUND, fontWeight: 800, fontSize: V ? 44 : 40, color: '#9aa0b4' }}>{rotulo}{fonte ? ` · ${fonte}` : ''}</div>
-      <div style={{ position: 'absolute', left: V ? 60 : 120, top: top + (V ? 110 : 60), display: 'flex', alignItems: 'center', gap: 26 }}>
-        <div style={{ width: 120, height: 120, borderRadius: 60, background: good, color: C.ink, fontFamily: ANTON, fontSize: 86, textAlign: 'center', lineHeight: '120px' }}>{up ? '↑' : '↓'}</div>
-        <Punch size={V ? 200 : 180} color={good} split={3}>{shown.toFixed(digits)}{sufixo}</Punch>
-      </div>
-      <svg style={{ position: 'absolute', left: V ? 60 : 100, top: V ? top + 420 : 420 }} width={cw} height={620}>
-        {[0, 1, 2, 3].map(i => <line key={i} x1={40} x2={cw - 40} y1={120 + i * 130} y2={120 + i * 130} stroke="#2a2a36" strokeWidth={2} />)}
-        <polyline points={pts.map(([x, y]) => `${x},${y}`).join(' ')} fill="none" stroke={good} strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" />
-        {marcos.map((label, i) => { const t = (i + 1) / (marcos.length + 1); return p >= t && <g key={label} transform={`translate(${40 + t * (cw - 80)} ${curve(t)}) scale(${pop(f, 6 + t * len * 0.7)})`}><circle r={20} fill={[C.blue, C.yellow, C.red][i % 3]} stroke={C.ink} strokeWidth={6} /><rect x={-140} y={-150} width={280} height={96} fill={C.paper} stroke={C.ink} strokeWidth={7} /><text y={-80} textAnchor="middle" fontFamily="Anton" fontSize={60} fill={C.ink}>{label}</text></g>; })}
-      </svg>
-      {humor && !V && <Figura humor={humor} height={540} x={1460} y={460} tilt={Math.sin(f / 9) * 3} />}
+      <LuzCinema de="cima" forca={0.75} flashes={Array.from({ length: n }, (_, i) => i * gap).slice(1)} />
     </Camera>
   );
 };
@@ -252,6 +234,7 @@ export const Ficha: React.FC<Base & { titulo: string; itens: Array<{ rotulo: str
         })}
         {carimbo && f >= stampAt && <div style={{ position: 'absolute', right: 40, bottom: 30, transform: `rotate(-12deg) scale(${interpolate(f, [stampAt, stampAt + 4, stampAt + 8], [2.4, 0.9, 1], clamp)})`, border: `8px solid ${C.red}`, color: C.red, fontFamily: ANTON, fontSize: 80, padding: '0 26px', background: 'rgba(242,232,213,.85)' }}>{carimbo}</div>}
       </Panel>
+      <LuzCinema de="esquerda" luz="#CFE0FF" forca={0.8} flashes={[stampAt]} />
     </Camera>
   );
 };
@@ -287,6 +270,7 @@ export const Formula: React.FC<Base & { titulo?: string; termos: Array<{ rotulo:
         {!V && f >= flipAt + 8 && f < zoomAt && <Figura humor={humor} height={340} x={interpolate(f, [flipAt + 8, flipAt + 18], [1950, 1560], { ...clamp, easing: ease })} y={720} tilt={-10 + Math.sin(f / 5) * 4} />}
       </AbsoluteFill>
       {f >= zoomAt && <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', paddingBottom: V ? 300 : 0 }}><div style={{ transform: `rotate(-8deg) scale(${interpolate(f, [zoomAt + 8, zoomAt + 12, zoomAt + 16], [2.6, 0.92, 1], clamp)})`, border: `12px solid ${C.red}`, padding: '0 40px', background: 'rgba(11,11,16,.75)', opacity: f >= zoomAt + 8 ? 1 : 0 }}><Punch size={Math.min(V ? 150 : 190, (V ? 1700 : 2600) / Math.max(8, carimbo!.length))} color={C.red} split={5}>{carimbo}</Punch></div></AbsoluteFill>}
+      <LuzCinema de="cima" luz="#FFE9C2" forca={0.8} flashes={[Math.round(len * 0.4), ...(Number.isFinite(zoomAt) ? [zoomAt + 8] : [])]} />
     </Camera>
   );
 };
@@ -318,6 +302,7 @@ export const Lista: React.FC<Base & { titulo: string; subtitulo?: string; prefix
       </div>
       {conclusao && f >= endAt && <div style={{ position: 'absolute', right: V ? 50 : 90, left: V ? 50 : undefined, top: V ? H * 0.25 + n * gap + 60 : 70, textAlign: V ? 'center' : undefined, transform: `scale(${pop(f, endAt)}) rotate(2deg)`, transformOrigin: V ? 'center' : 'right' }}><div style={{ display: 'inline-block', background: C.yellow, border: `6px solid ${C.ink}`, boxShadow: `10px 10px 0 ${C.ink}`, padding: '6px 26px' }}><Punch size={64} color={C.ink} split={2}>{conclusao}</Punch></div></div>}
       {!V && <Figura humor={f >= endAt ? 'feliz' : humor} height={620} x={1340} y={360} squash={itens.slice(0, n).reduce((sum, _, i) => sum + interpolate(f - (14 + i * step), [0, 4, 10], [0, 0.12, 0], clamp), 0)} tilt={Math.sin(f / 14) * 2} />}
+      <LuzCinema de="esquerda" luz="#CFE0FF" forca={0.8} flashes={itens.slice(0, n).map((_, i) => 14 + i * step)} />
     </Camera>
   );
 };
@@ -343,6 +328,7 @@ export const Comparacao: React.FC<Base & { esquerda: { titulo: string; midia?: s
     <AbsoluteFill style={{ background: C.ink, transform: shake(f, [vsAt], 14) }}>
       {side(esquerda, 0)}{side(direita, 1)}
       {f >= vsAt && <div style={{ position: 'absolute', left: W / 2 - 120, top: (V ? H * 0.42 : H / 2) - 120, transform: `scale(${interpolate(f, [vsAt, vsAt + 4, vsAt + 8], [3, 0.9, 1], clamp)}) rotate(-6deg)`, background: C.yellow, border: `10px solid ${C.ink}`, borderRadius: 140, width: 240, height: 240, display: 'flex', justifyContent: 'center', alignItems: 'center' }}><Punch size={130} color={C.ink} split={3}>VS</Punch></div>}
+      <LuzCinema de="cima" forca={0.7} flashes={[vsAt, verdictAt]} />
       {veredito && f >= verdictAt && <div style={{ position: 'absolute', top: V ? H * 0.8 : 40, left: 30, right: 30, textAlign: 'center', transform: `scale(${pop(f, verdictAt)})` }}><span style={{ fontFamily: ANTON, fontSize: 80, background: '#fff', color: C.ink, border: `7px solid ${C.ink}`, padding: '4px 30px', boxShadow: `10px 10px 0 ${C.ink}` }}>{veredito}</span></div>}
     </AbsoluteFill>
   );
@@ -390,6 +376,7 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
         <Figura humor={humor} height={nh} x={fig.x} y={interpolate(f, [0, 10], [H + 50, fig.y], { ...clamp, easing: ease })} tilt={Math.sin(f / 10) * 3} />
         {bubble(V ? { left: figW(nh) - 10, top: H * 0.58, width: W - figW(nh) - 170 } : { left: 90 + figW(nh) - 40, top: H - 300, width: 600 }, V ? 50 : 46, 40, bubbleAt)}
         {botao && f >= Math.min(90, len * 0.5) && <div style={{ position: 'absolute', left: 0, right: 0, top: V ? H * 0.78 : H - 120, textAlign: 'center', transform: `scale(${pop(f, Math.min(90, len * 0.5))})` }}><span style={{ fontFamily: ANTON, fontSize: 56, color: C.ink, background: C.yellow, border: `6px solid ${C.ink}`, padding: '6px 28px', boxShadow: `8px 8px 0 ${C.ink}` }}>{botao}</span></div>}
+        <LuzCinema de="cima" luz="#FFD9C2" forca={0.8} flashes={[thumbAt, videoAt, bubbleAt, Math.min(90, len * 0.5)].map(Math.round)} />
       </AbsoluteFill>
     );
   }
@@ -407,6 +394,7 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
         <div style={{ width: 0, height: 0, marginLeft: V ? W / 2 - 100 : 80, borderLeft: '40px solid transparent', borderRight: '10px solid transparent', borderTop: `60px solid ${C.ink}` }} />
       </div>}
       {f >= Math.min(90, len * 0.5) && <div style={{ position: 'absolute', ...L.button, transform: `scale(${pop(f, Math.min(90, len * 0.5))})` }}><span style={{ fontFamily: ANTON, fontSize: V ? 56 : 60, color: C.ink, background: C.yellow, border: `6px solid ${C.ink}`, padding: '6px 28px', boxShadow: `8px 8px 0 ${C.ink}` }}>{button}</span></div>}
+      <LuzCinema de="cima" luz="#FFD9C2" forca={0.8} flashes={[Math.round(Math.min(40, len * 0.25)), Math.round(Math.min(90, len * 0.5))]} />
     </AbsoluteFill>
   );
 };

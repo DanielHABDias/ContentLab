@@ -86,11 +86,11 @@
   ],
   "cenas": {
     "titulo": {
-      "uso": "Gancho e viradas: palavras gigantes (1 a 5 por beat). modo corte (padrão): uma palavra por vez em cortes secos; modo empilhar: as palavras ficam empilhadas e a cor do fundo muda a cada uma numa cortina circular. entrada queda: as letras caem uma a uma com giro e assentam com overshoot (cor chapada; com fundo gradiente fica laranja)",
+      "uso": "Gancho e viradas: palavras gigantes (1 a 5 por beat), com luz de cinema (halftone, contraluz, vinheta) e clarão em cada troca. modo corte (padrão): uma palavra por vez, com entrada à escolha; modo empilhar: as palavras ficam empilhadas e a cor do fundo muda a cada uma numa cortina circular",
       "props": {
         "palavras": "string[] (obrigatório, até 5)",
         "modo": "corte (padrão) | empilhar",
-        "entrada": "estouro (padrão) | queda (letras caindo uma a uma, só no modo corte)",
+        "entrada": "estouro (padrão: cresce e assenta) | queda (letras caindo uma a uma, com giro e overshoot) | escrito (a palavra é traçada à mão, contorno e depois preenchimento) | abrir (abre do meio para fora, com um fio de luz) | pular (sai de baixo da tela e salta para o lugar, esticando e amassando). Só no modo corte",
         "cores": "string[] opcional (branco, amarelo, vermelho, azul, laranja ou #RRGGBB)",
         "fundo": "fundo (padrão estrelas; empilhar usa meio-tom; solido com tom branco deixa as letras vermelhas)",
         "tom": "cor do fundo",
@@ -108,7 +108,7 @@
       "previa": {
         "segundos": 4
       },
-      "som": "impact quando a palavra bate (na queda, ~0,3 s depois do início da palavra); modo empilhar: whoosh-curto-sintetico na cortina",
+      "som": "impact quando a palavra bate (na queda, ~0,3 s depois do início da palavra; no pular, no pouso, ~0,5 s); escrito: type ou riser curto; abrir: whoosh-curto-sintetico; modo empilhar: whoosh-curto-sintetico na cortina",
       "variantes": {
         "empilhar": {
           "uso": "modo empilhar: as palavras ficam empilhadas e a cor do fundo muda a cada uma numa cortina circular",
@@ -123,18 +123,63 @@
           "previa": {
             "segundos": 4
           }
+        },
+        "escrito": {
+          "uso": "entrada escrito: cada palavra é traçada à mão (contorno com ponta de caneta brilhante) e preenchida logo atrás",
+          "exemplo": {
+            "palavras": [
+              "SEM",
+              "MEDO",
+              "NENHUM"
+            ],
+            "entrada": "escrito",
+            "fundo": "solido"
+          },
+          "previa": {
+            "segundos": 5
+          }
+        },
+        "abrir": {
+          "uso": "entrada abrir: a palavra abre do meio para fora, com um fio de luz que se parte e o espaçamento das letras apertando",
+          "exemplo": {
+            "palavras": [
+              "ABRA",
+              "OS",
+              "OLHOS"
+            ],
+            "entrada": "abrir",
+            "fundo": "gradiente"
+          },
+          "previa": {
+            "segundos": 4
+          }
+        },
+        "pular": {
+          "uso": "entrada pular: a palavra sai de baixo da tela e salta para o lugar (estica na subida, passa do ponto e amassa no pouso), em vez de cair",
+          "exemplo": {
+            "palavras": [
+              "ELE",
+              "VOLTOU"
+            ],
+            "entrada": "pular",
+            "fundo": "quadrinhos"
+          },
+          "previa": {
+            "segundos": 4
+          }
         }
       }
     },
     "frase": {
-      "uso": "Respiro: frase em caixas Anton que estalam linha a linha sobre um fundo que varia; pode riscar uma palavra e fechar com destaque gigante",
+      "uso": "Respiro: frase em caixas Anton com contorno que entram linha a linha sobre um fundo que varia, com luz de cinema; pode riscar uma palavra e fechar com destaque gigante. O estilo troca o jeito de entrar sem perder a caixa e a borda",
       "props": {
         "linhas": "string[] (obrigatório)",
         "riscar": "palavra a riscar",
         "destaque": "frase final gigante",
         "humor": "personagem pequeno reagindo (se houver)",
         "fundo": "estrelas | espiral | meio-tom | solido (cor sólida, padrão preto; o tom escolhe a cor) | papel (amassado facetado) | papel-dobras | halftone (pontilhado em tom de papel) (variar a cada uso)",
-        "tom": "cor do fundo: amarelo, vermelho, azul..."
+        "tom": "cor do fundo: amarelo, vermelho, azul...",
+        "estilo": "caixas (padrão: estalam) | maquina (digitadas, com cursor) | carimbo (descem enormes e batem no lugar com tremor) | camera (todas ficam na tela e a câmera passa de uma para a outra, borrando as demais)"
       },
       "exemplo": {
         "linhas": [
@@ -146,6 +191,51 @@
       },
       "previa": {
         "segundos": 5
+      },
+      "variantes": {
+        "maquina": {
+          "uso": "estilo maquina: as linhas são digitadas letra a letra na caixa, com cursor piscando",
+          "exemplo": {
+            "linhas": [
+              "uma fraqueza",
+              "não diminui o herói."
+            ],
+            "estilo": "maquina",
+            "fundo": "solido"
+          },
+          "previa": {
+            "segundos": 6
+          }
+        },
+        "carimbo": {
+          "uso": "estilo carimbo: cada linha desce enorme e bate no lugar como um carimbo, com tremor de câmera e luz de cima",
+          "exemplo": {
+            "linhas": [
+              "isso muda tudo",
+              "e ninguém viu"
+            ],
+            "estilo": "carimbo",
+            "fundo": "meio-tom"
+          },
+          "previa": {
+            "segundos": 5
+          }
+        },
+        "camera": {
+          "uso": "estilo camera: as linhas ficam empilhadas e a câmera passa de uma para a outra, a ativa cresce e as demais desfocam",
+          "exemplo": {
+            "linhas": [
+              "primeiro, o medo",
+              "depois, a escolha",
+              "por fim, o preço"
+            ],
+            "estilo": "camera",
+            "fundo": "gradiente"
+          },
+          "previa": {
+            "segundos": 7
+          }
+        }
       }
     },
     "personagem": {
@@ -288,16 +378,18 @@
       }
     },
     "numero": {
-      "uso": "Número contando com gráfico subindo ou descendo",
+      "uso": "Número gigante em cena: o valor conta como neon (uma cor, sem caixa) sobre a grade-neon, com push-in de câmera, soco com clarão e tremor quando assenta, partículas de luz e marcos que acendem ao longo da contagem. Dados, porcentagens, valores",
       "props": {
         "valor": "number (obrigatório)",
         "de": "valor inicial",
         "sufixo": "%, mil…",
         "rotulo": "o que é (obrigatório)",
-        "tendencia": "sobe ou desce",
+        "tendencia": "sobe (amarelo ▲) ou desce (vermelho ▼)",
         "fonte": "fonte do dado ou 'simulação'",
-        "marcos": "string[] marcados na curva",
-        "humor": "personagem reagindo (se houver)"
+        "marcos": "até 4 etiquetas neon que acendem durante a contagem",
+        "humor": "personagem reagindo (se houver, só no 16:9)",
+        "fundo": "fundo (padrão grade-neon)",
+        "tom": "cor da luz do neon"
       },
       "exemplo": {
         "valor": 94,
