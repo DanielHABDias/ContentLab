@@ -239,7 +239,7 @@
       }
     },
     "personagem": {
-      "uso": "Reação, dúvida, humor ou explicação do personagem do projeto, com texto de impacto ao lado (precisa de personagem)",
+      "uso": "Reação, dúvida, humor ou explicação do personagem do projeto, com texto de impacto ao lado e luz de cinema (precisa de personagem). O enquadramento muda a câmera: corpo inteiro, do joelho para cima ou close no rosto",
       "props": {
         "humor": "humor (escolhe a pose pelo tom)",
         "texto": "texto curto",
@@ -247,7 +247,9 @@
         "fundo": "fundo (padrão espiral)",
         "tom": "cor do fundo",
         "lado": "direita ou esquerda (onde fica o personagem)",
-        "poses": "lista de { pose, humor }: o personagem troca de pose em stop motion ao longo do beat"
+        "poses": "lista de { pose, humor }: o personagem troca de pose em stop motion ao longo do beat",
+        "enquadramento": "inteiro (padrão) | meio (do joelho para cima) | close (rosto e ombros, push-in mais forte)",
+        "entrada": "pulo (padrão: sobe com antecipação e assenta) | deslizar (entra de lado e passa do ponto)"
       },
       "exemplo": {
         "humor": "piscada",
@@ -256,6 +258,32 @@
       },
       "previa": {
         "segundos": 5
+      },
+      "variantes": {
+        "close": {
+          "uso": "enquadramento close: rosto e ombros enchem o quadro, com push-in lento; reações fortes",
+          "exemplo": {
+            "humor": "surpreso",
+            "texto": "ESPERA...",
+            "subtexto": "O QUÊ?",
+            "enquadramento": "close"
+          },
+          "previa": {
+            "segundos": 5
+          }
+        },
+        "meio": {
+          "uso": "enquadramento meio: do joelho para cima, entrando deslizando de lado",
+          "exemplo": {
+            "humor": "determinado",
+            "texto": "VAMOS LÁ",
+            "enquadramento": "meio",
+            "entrada": "deslizar"
+          },
+          "previa": {
+            "segundos": 5
+          }
+        }
       }
     },
     "evidencia": {
@@ -2160,22 +2188,29 @@
       }
     },
     "paginaDeitada": {
-      "uso": "A mídia (página web, documento, captura) aparece levemente inclinada e a câmera desce por ela; no fim a página escurece e a palavra escrita estala (sem 3D forte)",
+      "uso": "A mídia (página web, documento, captura) fica sobre uma mesa escura, iluminada por uma luminária (poça de luz quente com halftone e vinheta), em perspectiva; a câmera desliza pela página e se ergue. Com marca, o trecho é pintado com marca-texto, contornado em vermelho e a câmera aproxima; no fim a página escurece e a palavra acende em neon",
       "props": {
         "midia": "media:<id> (obrigatório; página, print ou documento)",
         "rotulo": "etiqueta amarela",
-        "palavra": "palavra gigante no fim do voo",
+        "palavra": "palavra neon (uma cor) no fim do voo, sobre a página escurecida",
         "inicio": "vídeo: segundo em que começa",
-        "fundo": "fundo (padrão solido preto)"
+        "fundo": "fundo (padrão solido preto)",
+        "marca": "{ x, y, w, h } em frações da página (0–1): trecho a destacar (marca-texto amarelo, contorno vermelho e aproximação da câmera)"
       },
       "exemplo": {
         "midia": "media:<id>",
         "rotulo": "A PÁGINA",
-        "palavra": "OLHA ISSO"
+        "palavra": "OLHA ISSO",
+        "marca": {
+          "x": 0.12,
+          "y": 0.3,
+          "w": 0.7,
+          "h": 0.08
+        }
       },
       "som": "whoosh-longo-sintetico no deslize; impact na palavra",
       "previa": {
-        "segundos": 5
+        "segundos": 6
       }
     },
     "palavraProfunda": {
@@ -2224,9 +2259,9 @@
       }
     },
     "elencoCinema": {
-      "uso": "Cena cinematográfica num plano contínuo (sem corte seco) com 1 a 4 PNGs de personagens, em 2.5D com câmera virtual (zoom, panorâmica, dolly, inclinação) e parallax. Um roteiro de passos divide o beat: mostra todos, foca um (os outros escurecem, desfocam e recuam), escreve texto brilhante em Anton atrás/ao lado/em cima, dá zoom no texto, desliza para o lado, passa ao próximo e pode voltar a um já mostrado. Introduções de lista ('os 4 mais perigosos') e troca de personagem ou empresa",
+      "uso": "Cena cinematográfica num plano contínuo (sem corte seco) com 1 a 10 PNGs de personagens ou empresas, em 2.5D com câmera virtual (zoom, panorâmica, dolly, inclinação) e parallax. Um roteiro de passos divide o beat: mostra todos, foca um (os outros escurecem, desfocam e recuam), escreve texto brilhante em Anton atrás/ao lado/em cima, dá zoom no texto, desliza para o lado, passa ao próximo e pode voltar a um já mostrado. Introduções de lista ('os 4 mais perigosos') e troca de personagem ou empresa",
       "props": {
-        "personagens": "lista de 1–4 { midia: media:<id> do PNG, nome? (texto padrão quando o passo não tem texto), rotulo? (legenda pequena sob o foco), luz? (cor do contraluz desse personagem) }",
+        "personagens": "lista de 1–10 { midia: media:<id> do PNG (personagem ou empresa), nome? (texto padrão quando o passo não tem texto), rotulo? (legenda pequena sob o foco), luz? (cor do contraluz desse personagem) }. De 5 a 10, eles se escalonam em duas fileiras (a de trás menor e mais alta)",
         "roteiro": "lista de passos que dividem o tempo do beat: { foco: índice (0…) ou 'todos', texto?, subtexto?, posicao: 'atras'|'lado'|'cima'|'baixo'|'cabeca', camera: 'zoom'|'zoom-texto'|'panoramica'|'dolly'|'inclina'|'fixa', intensidade? (0–2, padrão 1), flash? (clarão na troca), duracao? (peso relativo, padrão 1), lado?: 'esquerda'|'direita'|'centro' }. Passo sem texto com o mesmo foco mantém o texto anterior, que acompanha o personagem; um índice pode se repetir para retomar",
         "luz": "cor do contraluz padrão (padrão amarelo)",
         "fundo": "fundo do kit (padrão solido)",
@@ -2313,6 +2348,67 @@
       "som": "whoosh grave na entrada; swish a cada troca de foco; impacto + clarão nos passos com flash; zoom-texto com subida (riser) curta",
       "previa": {
         "segundos": 16
+      },
+      "variantes": {
+        "muitos": {
+          "uso": "elenco grande (até 10 PNGs, personagens ou empresas) em duas fileiras: a câmera mostra todos e depois foca um a um, os demais escurecem e recuam",
+          "exemplo": {
+            "personagens": [
+              {
+                "midia": "media:<a>",
+                "nome": "UM"
+              },
+              {
+                "midia": "media:<b>",
+                "nome": "DOIS"
+              },
+              {
+                "midia": "media:<c>",
+                "nome": "TRÊS"
+              },
+              {
+                "midia": "media:<d>",
+                "nome": "QUATRO"
+              },
+              {
+                "midia": "media:<e>",
+                "nome": "CINCO"
+              },
+              {
+                "midia": "media:<f>",
+                "nome": "SEIS"
+              },
+              {
+                "midia": "media:<g>",
+                "nome": "SETE"
+              },
+              {
+                "midia": "media:<h>",
+                "nome": "OITO"
+              }
+            ],
+            "roteiro": [
+              {
+                "foco": "todos",
+                "texto": "OS 8",
+                "posicao": "cima",
+                "camera": "dolly"
+              },
+              {
+                "foco": 0,
+                "camera": "zoom"
+              },
+              {
+                "foco": 4,
+                "camera": "zoom",
+                "flash": true
+              }
+            ]
+          },
+          "previa": {
+            "segundos": 12
+          }
+        }
       }
     },
     "transicaoLiquida": {
@@ -2361,17 +2457,17 @@
       }
     },
     "apresentacaoPersonagem": {
-      "uso": "Apresentação de personagens em PNG livre. modo atos (padrão): 1 a 3 personagens em atos no mesmo plano (2.5D com parallax, ideal para introduções): em cada ato o herói salta com antecipação e assenta com peso (sombra no chão reage), o título NEON gigante acende ATRÁS dele, o herói desliza para o lado com overshoot e o título/subtítulo acompanham, a descrição acende em neon ao lado da cabeça, a câmera vai até ela com inércia e volta ao herói; na troca tudo gira 180° com luz varrendo, o fundo muda de cor (cortina circular ou fade) e o próximo ato revela outro personagem. Contraluz na cor do ato, faíscas na frente e vinheta de cinema. modo cartaz: abertura de cartaz de cinema com vários PNGs juntos (veja a variante cartaz)",
+      "uso": "Apresentação de personagens em PNG livre. modo atos (padrão): 1 a 10 personagens em atos no mesmo plano (2.5D com parallax, ideal para introduções): em cada ato o herói salta com antecipação e assenta com peso (sombra no chão reage), o título NEON gigante acende ATRÁS dele, o herói desliza para o lado com overshoot e o título/subtítulo acompanham, a descrição acende em neon ao lado da cabeça, a câmera vai até ela com inércia e volta ao herói; na troca tudo gira 180° com luz varrendo, o fundo muda de cor (cortina circular ou fade) e o próximo ato revela outro personagem. Contraluz na cor do ato, faíscas na frente e vinheta de cinema. modo cartaz: abertura de cartaz de cinema com vários PNGs juntos (veja a variante cartaz)",
       "props": {
         "modo": "atos (padrão) | cartaz",
-        "atos": "lista de 1 a 3 atos (divide o tempo do beat): { personagem: media:<id> de PNG transparente (obrigatório), titulo (neon gigante atrás; pode ter quebra de linha), descricao? (texto neon curto ao lado da cabeça; a câmera vai até ele), subtitulo? (linha que anda com o herói), tom? (cor do fundo do ato; padrão azul → vermelho → roxo), luz? (cor do neon, contraluz e faíscas; padrão amarelo → ciano → verde), lado?: esquerda | direita (para onde o herói desliza; padrão alterna) }",
+        "atos": "lista de 1 a 10 atos (divide o tempo do beat): { personagem: media:<id> de PNG transparente (obrigatório), titulo (neon gigante atrás; pode ter quebra de linha), descricao? (texto neon curto ao lado da cabeça; a câmera vai até ele), subtitulo? (linha que anda com o herói), tom? (cor do fundo do ato; padrão azul → vermelho → roxo), luz? (cor do neon, contraluz e faíscas; padrão amarelo → ciano → verde), lado?: esquerda | direita (para onde o herói desliza; padrão alterna) }",
         "fundo": "fundo de todos os atos (padrão solido; o `tom` de cada ato muda a cor)",
         "troca": "cortina (círculo que abre com aro neon, padrão) | fade",
         "flash": "clarão curto na cor da luz em cada troca de ato (padrão false)",
         "vinheta": "força da vinheta escura nas bordas (0–1, padrão 0,88)",
         "sombraBaixo": "força da sombra que sobe de baixo (0–1, padrão 0,85)",
         "cartaz: personagem": "media:<id> do PNG central (à frente, mais claro)",
-        "cartaz: grupo": "lista de até 4 media:<id> de PNGs laterais (menores, mais escuros, andam menos no parallax)",
+        "cartaz: grupo": "lista de até 9 media:<id> de PNGs laterais, com o central são até 10 (menores, mais escuros, andam menos no parallax; a partir de 5 laterais se escalonam em fileiras mais para fora)",
         "cartaz: titulo": "palavra que cai letra a letra ATRÁS do central (cor chapada, Anton, ~95% da largura)",
         "cartaz: cor": "cor do título (padrão laranja #F0901C)",
         "cartaz: tom": "cor do alto do degradê (padrão vermelho #E3001B)",
@@ -2422,7 +2518,7 @@
       },
       "variantes": {
         "cartaz": {
-          "uso": "Abertura em cartaz de cinema: até 5 vilões/heróis em PNG sobre o degradê vermelho→preto, o central à frente; clarão curto, palavra caindo letra a letra atrás do central, aproximação contínua e, no fim, faixas de cinema e mergulho até os olhos. Duração ideal 5–7 s, no gancho",
+          "uso": "Abertura em cartaz de cinema: até 10 vilões/heróis/empresas em PNG sobre o degradê vermelho→preto, o central à frente; clarão curto, palavra caindo letra a letra atrás do central, aproximação contínua e, no fim, faixas de cinema e mergulho até os olhos. Duração ideal 5–7 s, no gancho",
           "exemplo": {
             "modo": "cartaz",
             "personagem": "media:<recorte>",

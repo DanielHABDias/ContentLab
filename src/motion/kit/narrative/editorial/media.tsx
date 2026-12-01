@@ -1,7 +1,7 @@
 import React from 'react';
 import {AbsoluteFill,Freeze,Sequence,useCurrentFrame,useVideoConfig} from 'remotion';
 import {Background,Media,useAsset,fit,color} from '../../stage';
-import {ANTON,C,pop,slide,anticipate} from '../../fx';
+import {ANTON,C,pop,slide,anticipate,LuzCinema} from '../../fx';
 import {SceneLight,Foreground,drift} from '../shared';
 export {ANTON,C,fit,color,pop,slide,anticipate,drift};
 /** Ink outline that keeps text readable over footage without a black box behind it. */
@@ -14,7 +14,7 @@ export const useCanvas=()=>{const f=useCurrentFrame(),{width:W,height:H,fps}=use
 /** 2.5D stage: background drifts slowly behind, directional light, the shot in the middle and fast blurred motes in front. */
 export const Stage:React.FC<Props&{children:React.ReactNode}>=p=>{
  const {f,fps}=useCanvas(),back=drift(f,fps,-.45);
- return <AbsoluteFill style={{overflow:'hidden',background:C.ink}}><AbsoluteFill style={{transform:`translate(${back.x}px,${back.y}px) scale(1.06)`}}><Background kind={p.fundo||'estrelas'} tint={p.tom}/></AbsoluteFill><SceneLight tom={p.tom}/>{p.children}<Foreground tom={p.tom} count={5}/></AbsoluteFill>;
+ return <AbsoluteFill style={{overflow:'hidden',background:C.ink}}><AbsoluteFill style={{transform:`translate(${back.x}px,${back.y}px) scale(1.06)`}}><Background kind={p.fundo||'estrelas'} tint={p.tom}/></AbsoluteFill><SceneLight tom={p.tom}/>{p.children}<Foreground tom={p.tom} count={5}/><LuzCinema de="direita" forca={.7} vinheta={.5} baixo={.4}/></AbsoluteFill>;
 };
 /** Every source stays muted. Playback starts at its own cue; inactive clips retain a real source frame. */
 export const Source:React.FC<{item:Clip;len:number;from?:number;until?:number;frame?:number;fit?:'cover'|'contain';fixa?:boolean}>=({item,len,from=0,until=len,frame,fit:adjust='cover',fixa=false})=>{

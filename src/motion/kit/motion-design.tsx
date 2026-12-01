@@ -1,6 +1,6 @@
 import React from 'react';
 import { AbsoluteFill, Img, interpolate, random, useCurrentFrame } from 'remotion';
-import { ANTON, C, Punch, anticipate, ease, pop, shake } from './fx';
+import { ANTON, C, LuzCinema, Punch, TextoBrilho, anticipate, ease, pop, shake } from './fx';
 import { Background, Base, Bg, Media, clamp, color, fit, useAsset, useStage } from './stage';
 
 /** Cenas de motion design de composição própria: o fundo, a câmera e a tipografia contam a ideia, sem painel de HQ. */
@@ -38,37 +38,55 @@ export const TituloEmpilhado: React.FC<Base & { palavras: string[]; fundo?: Bg; 
 };
 
 /**
- * Página deitada: a mídia (página web, documento, captura) fica estendida no chão do ambiente, em perspectiva; a câmera
- * desliza por ela, ergue e termina diante de uma palavra gigante ao fundo. Serve para “olha o que está escrito aqui”.
+ * Página deitada: a mídia (página web, documento, captura) fica sobre uma mesa escura, iluminada por uma luminária (poça de luz
+ * quente com bordas em meio-tom e vinheta), vista em perspectiva. A câmera desliza pela página de cima para baixo, vai se
+ * erguendo até ficar quase de frente, e com `marca` (um retângulo da página em frações) o destaque é pintado com marca-texto,
+ * contornado em vermelho e a câmera aproxima. O fim pode terminar numa palavra neon sobre a página escurecida.
  */
-export const PaginaDeitada: React.FC<Base & { midia: string; rotulo?: string; palavra?: string; inicio?: number; fundo?: Bg; tom?: string }> = ({ len, midia, rotulo, palavra, inicio, fundo = 'solido', tom }) => {
+export const PaginaDeitada: React.FC<Base & { midia: string; rotulo?: string; palavra?: string; marca?: { x: number; y: number; w: number; h: number }; inicio?: number; fundo?: Bg; tom?: string }> = ({ len, midia, rotulo, palavra, marca, inicio, fundo = 'solido', tom }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const asset = useAsset(midia);
   const fly = Math.max(24, len - (palavra ? 28 : 6));
-  // A câmera só acompanha a página de cima para baixo, com uma inclinação leve (2.5D, sem voo 3D).
   const pan = interpolate(f, [4, fly], [0, 1], { ...clamp, easing: (t: number) => 0.3 * t + 0.7 * ease(t) });
-  const pw = V ? W * 0.86 : W * 0.6; const ph = asset?.w && asset?.h ? pw * (asset.h / asset.w) : pw * 1.5;
-  const travel = Math.max(0, ph - H * 0.72);
+  const pw = V ? W * 0.86 : W * 0.56; const ph = asset?.w && asset?.h ? pw * (asset.h / asset.w) : pw * 1.4;
+  const travel = marca ? 0 : Math.max(0, ph - H * 0.7);
   const enter = anticipate(f, 0, 14);
+  const alvo = marca ? { x: lim01(marca.x + marca.w / 2), y: lim01(marca.y + marca.h / 2) } : { x: 0.5, y: 0.5 };
+  const aproxima = marca ? interpolate(f, [fly * 0.45, fly - 4], [0, 1], { ...clamp, easing: ease }) : 0;
+  const pinta = marca ? interpolate(f, [fly * 0.7, fly + 6], [0, 1], { ...clamp, easing: ease }) : 0;
   const dim = interpolate(f, [fly - 4, fly + 8], [0, 1], { ...clamp, easing: ease });
   const word = palavra ? pop(f, fly, 10) : 0;
+  const rx = 58 - pan * 30 - aproxima * 16; const rz = -5 + pan * 6 - aproxima * 2;
+  const zoom = 1 + 0.18 * pan + aproxima * 0.55;
+  const dx = (0.5 - alvo.x) * pw * aproxima; const dy = (0.5 - alvo.y) * ph * aproxima;
   return (
-    <AbsoluteFill>
+    <AbsoluteFill style={{ overflow: 'hidden' }}>
       <Background kind={fundo} tint={tom} />
-      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 30%, rgba(255,255,255,.12), transparent 60%), linear-gradient(to bottom, rgba(0,0,0,.5), transparent 35%)' }} />
-      <AbsoluteFill style={{ perspective: 1800, perspectiveOrigin: '50% 20%', filter: `blur(${dim * 6}px) brightness(${1 - dim * 0.5})` }}>
-        <div style={{ position: 'absolute', left: W / 2 - pw / 2, top: H * 0.14, width: pw, height: ph, transformOrigin: '50% 0%', transform: `translateY(${(1 - enter) * 300 - pan * travel}px) rotateX(${14 - pan * 6}deg) rotateZ(${-1.6 + pan * 2.2}deg)` }}>
-          <div style={{ position: 'absolute', inset: 0, border: `${pw / 130}px solid ${C.ink}`, background: '#fff', boxShadow: `0 ${pw / 20}px ${pw / 9}px rgba(0,0,0,.7)`, overflow: 'hidden' }}>
+      <AbsoluteFill style={{ background: 'rgba(5,5,10,.72)' }} />
+      {/* Luminária: poça de luz quente sobre a mesa; respira de leve. */}
+      <AbsoluteFill style={{ background: `radial-gradient(ellipse 52% 62% at 50% 46%, rgba(255,222,160,${(0.42 + Math.sin(f / 21) * 0.03).toFixed(3)}), rgba(255,200,120,.14) 48%, transparent 72%)`, mixBlendMode: 'screen' }} />
+      <AbsoluteFill style={{ perspective: 1500, perspectiveOrigin: '50% 30%', filter: `blur(${(dim * 6).toFixed(1)}px) brightness(${(1 - dim * 0.5).toFixed(2)})` }}>
+        <div style={{ position: 'absolute', left: W / 2 - pw / 2, top: H * 0.16, width: pw, height: ph, transformOrigin: '50% 0%', transform: `translateY(${(1 - Math.min(1, Math.max(0, enter))) * 320 - pan * travel * zoom + dy}px) translateX(${dx}px) rotateX(${rx}deg) rotateZ(${rz}deg) scale(${zoom.toFixed(3)})` }}>
+          <div style={{ position: 'absolute', inset: 0, transform: `translate(${pw * 0.03}px, ${pw * 0.05}px)`, background: 'rgba(0,0,0,.8)', filter: `blur(${(pw * 0.03).toFixed(1)}px)` }} />
+          <div style={{ position: 'absolute', inset: 0, border: `${pw / 130}px solid ${C.ink}`, background: '#fff', overflow: 'hidden' }}>
             {asset ? <Media asset={asset} len={len} motion="fixo" inicio={inicio} /> : <div style={{ padding: pw * 0.06, fontFamily: ANTON, fontSize: pw / 14, color: C.ink, textTransform: 'uppercase' }}>{rotulo || 'PÁGINA'}</div>}
-            <AbsoluteFill style={{ background: 'linear-gradient(115deg, rgba(255,255,255,.22), transparent 35%, rgba(0,0,0,.18))' }} />
+            <AbsoluteFill style={{ background: 'linear-gradient(115deg, rgba(255,255,255,.22), transparent 35%, rgba(0,0,0,.2))' }} />
+            {marca && <>
+              <div data-marca style={{ position: 'absolute', left: `${marca.x * 100}%`, top: `${marca.y * 100}%`, width: `${marca.w * 100}%`, height: `${marca.h * 100}%`, background: '#FFE600', mixBlendMode: 'multiply', opacity: 0.85, transformOrigin: 'left', transform: `scaleX(${pinta.toFixed(3)})` }} />
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', left: `${(marca.x - 0.02) * 100}%`, top: `${(marca.y - 0.015) * 100}%`, width: `${(marca.w + 0.04) * 100}%`, height: `${(marca.h + 0.03) * 100}%`, overflow: 'visible' }}>
+                <rect x="1" y="1" width="98" height="98" rx="8" fill="none" stroke="#E63946" strokeWidth={5} vectorEffect="non-scaling-stroke" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - pinta} />
+              </svg>
+            </>}
           </div>
         </div>
       </AbsoluteFill>
       {rotulo && <div style={{ position: 'absolute', left: 0, top: V ? H * 0.06 : 50, background: C.yellow, borderRight: `7px solid ${C.ink}`, borderBottom: `7px solid ${C.ink}`, padding: '8px 24px', fontFamily: ANTON, fontSize: V ? 56 : 52, color: C.ink, transform: `translateX(${(1 - anticipate(f, 3, 12)) * -420}px)` }}>{rotulo}</div>}
-      {palavra && f >= fly && <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', display: 'flex', transform: `scale(${word})` }}><Punch size={fit(palavra, W - 140, V ? 280 : 340, 2)} color={C.yellow} split={6}>{palavra}</Punch></AbsoluteFill>}
+      {palavra && f >= fly && <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', display: 'flex', transform: `scale(${word})` }}><TextoBrilho size={fit(palavra, W - 140, V ? 280 : 340, 2)} luz={C.yellow} brilho={1.1}>{palavra}</TextoBrilho></AbsoluteFill>}
+      <LuzCinema de="cima" luz="#FFE0A8" forca={0.8} vinheta={0.7} baixo={0.6} flashes={palavra ? [fly] : []} />
     </AbsoluteFill>
   );
 };
+const lim01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /**
  * Palavra em profundidade: obra escurecida ao fundo, a palavra gigante com extrusão (camadas de sombra) girando devagar
@@ -95,6 +113,7 @@ export const PalavraProfunda: React.FC<Base & { palavra: string; midia?: string;
         </div>
       </AbsoluteFill>
       {cut && <div style={{ position: 'absolute', left: '50%', bottom: -H * 0.03, height: H * (V ? 0.58 : 0.92), aspectRatio: cut.w && cut.h ? `${cut.w}/${cut.h}` : '0.62', transform: `translateX(calc(-50% + ${drift * 2}px)) translateY(${(1 - rise) * 90}px)`, filter: 'drop-shadow(0 20px 40px rgba(0,0,0,.8))' }}><Img src={cut.src} style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>}
+      <LuzCinema de={girar ? 'cima' : 'esquerda'} luz={color(cor, C.yellow)} forca={0.7} />
     </AbsoluteFill>
   );
 };

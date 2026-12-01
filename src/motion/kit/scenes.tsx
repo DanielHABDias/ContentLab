@@ -68,27 +68,34 @@ export const Frase: React.FC<Base & { linhas: string[]; riscar?: string; destaqu
   );
 };
 
-/** Personagem do projeto em destaque, de corpo inteiro, reagindo, com texto de impacto ao lado (no vertical, texto em cima). */
-export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; subtexto?: string; fundo?: Bg; tom?: string; lado?: 'direita' | 'esquerda'; poses?: Array<{ pose?: string; humor?: Mood }> }> = ({ len, humor = 'feliz', texto, subtexto, fundo = 'espiral', tom, lado = 'direita', poses }) => {
+/**
+ * Personagem do projeto em destaque, reagindo, com texto de impacto ao lado (no vertical, texto em cima).
+ * `enquadramento`: `inteiro` (corpo todo, padrão), `meio` (do joelho para cima) ou `close` (rosto e ombros, com push-in mais forte).
+ * `entrada`: `pulo` (sobe com antecipação e assenta) ou `deslizar` (entra deslizando de lado, passando do ponto).
+ */
+export type EnquadramentoPersonagem = 'inteiro' | 'meio' | 'close';
+export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; subtexto?: string; fundo?: Bg; tom?: string; lado?: 'direita' | 'esquerda'; poses?: Array<{ pose?: string; humor?: Mood }>; enquadramento?: EnquadramentoPersonagem; entrada?: 'pulo' | 'deslizar' }> = ({ len, humor = 'feliz', texto, subtexto, fundo = 'espiral', tom, lado = 'direita', poses, enquadramento = 'inteiro', entrada = 'pulo' }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const right = lado === 'direita';
-  const nh = V ? 900 : 880;
-  const nx = V ? (W - figW(nh)) / 2 + (right ? 60 : -60) : right ? 1160 : 140;
-  const ny = V ? H * 0.68 - nh : 190;
+  const k = enquadramento === 'close' ? 1.9 : enquadramento === 'meio' ? 1.4 : 1;
+  const base = V ? 900 : 880; const nh = base * k;
+  const cx0 = V ? W / 2 + (right ? 60 : -60) : (right ? 1160 : 140) + figW(base) / 2;
+  const nx = cx0 - figW(nh) / 2 + (entrada === 'deslizar' ? (1 - slide(f, 0, 14)) * W * 0.4 * (right ? 1 : -1) : 0);
+  const ny = V ? H * 0.68 - nh * (enquadramento === 'close' ? 0.64 : enquadramento === 'meio' ? 0.8 : 1) : enquadramento === 'close' ? -30 : enquadramento === 'meio' ? 70 : 190;
   const textBox: React.CSSProperties = V
     ? { left: 60, right: 60, top: H * 0.13, textAlign: 'center', transformOrigin: 'center' }
     : { [right ? 'left' : 'right']: 120, top: 300, maxWidth: 1000, transformOrigin: right ? 'left' : 'right', textAlign: right ? 'left' : 'right' };
   return (
-    <Camera>
+    <Camera push={enquadramento === 'close' ? 0.0009 : 0.00035}>
       <Background kind={fundo} tint={tom} />
       {poses?.length
-        ? (() => { const k = Math.min(poses.length - 1, Math.floor(f / Math.max(1, len / poses.length))); const p = poses[k]; return <PersonagemPose pose={p.pose} humor={p.humor || humor} height={nh} cx={nx + figW(nh) / 2} bottom={ny + nh} flip={(V ? !right : false) !== (k % 2 === 1)} seed={`personagem${k}`} />; })()
-        : <Figura humor={humor} height={nh} x={nx} y={ny} flip={V ? !right : false} tilt={Math.sin(f / 6) * 3} squash={interpolate(f, [0, 4, 9], [0.22, -0.07, 0], clamp)} />}
+        ? (() => { const i = Math.min(poses.length - 1, Math.floor(f / Math.max(1, len / poses.length))); const p = poses[i]; return <PersonagemPose pose={p.pose} humor={p.humor || humor} height={nh} cx={nx + figW(nh) / 2} bottom={ny + nh} flip={(V ? !right : false) !== (i % 2 === 1)} seed={`personagem${i}`} />; })()
+        : <Figura humor={humor} height={nh} x={nx} y={ny} flip={V ? !right : false} tilt={Math.sin(f / 6) * 3} squash={entrada === 'pulo' ? interpolate(f, [0, 4, 9], [0.22, -0.07, 0], clamp) : 0} />}
       {texto && <div style={{ position: 'absolute', ...textBox, transform: `scale(${pop(f, 6)}) rotate(${right ? -4 : 4}deg)` }}>
         <div style={{ display: 'inline-block', background: C.ink, padding: '10px 40px', boxShadow: `14px 14px 0 ${C.red}` }}><Punch size={fit(texto, V ? W - 200 : 900, V ? 150 : 190, V ? 3 : 2)} color={C.yellow} split={4}>{texto}</Punch></div>
         {subtexto && f >= Math.min(20, len / 3) && <div style={{ marginTop: 30, transform: `scale(${pop(f, Math.min(20, len / 3))})` }}><Punch size={V ? 100 : 120} color={fundo === 'espiral' ? C.ink : C.white} split={4}>{subtexto}</Punch></div>}
       </div>}
-      <LuzCinema de={right ? 'esquerda' : 'direita'} luz="#9CC8FF" forca={0.85} flashes={poses?.length ? poses.map((_, k) => Math.round(k * len / poses.length)).slice(1) : []} />
+      <LuzCinema de={right ? 'esquerda' : 'direita'} luz="#9CC8FF" forca={0.85} flashes={poses?.length ? poses.map((_, i) => Math.round(i * len / poses.length)).slice(1) : []} />
     </Camera>
   );
 };

@@ -2,6 +2,7 @@ import React from 'react';
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ANTON, C, Punch, pop, slide, shake, anticipate } from '../fx';
 import { Background, Camera, Media, useAsset, color, fit } from '../stage';
+import { LuzCinema } from '../fx';
 import { atFrame, clamp01, linear } from './choreography';
 
 export { C, Punch, pop, slide, shake, anticipate, Media, useAsset, color, linear, clamp01 };
@@ -62,6 +63,7 @@ export const Board: React.FC<Common & { children:React.ReactNode; impactos?:numb
       </div>
     </AbsoluteFill>
     <Foreground tom={tom}/>
+    <LuzCinema de="esquerda" forca={.7} vinheta={.45} baixo={.4} flashes={impactos.map(t=>hit(len,t))}/>
   </Camera>;
 };
 

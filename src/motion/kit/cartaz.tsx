@@ -14,7 +14,7 @@ export type CartazProps = Base & {
 };
 
 /**
- * Abertura em cartaz de cinema (`apresentacaoPersonagem` com modo "cartaz"): até 5 PNGs sobre o degradê vermelho→preto,
+ * Abertura em cartaz de cinema (`apresentacaoPersonagem` com modo "cartaz"): até 10 PNGs sobre o degradê vermelho→preto,
  * o central à frente e mais claro. Clarão de exposição que cai em ~0,4 s; a palavra cai letra a letra ATRÁS do personagem
  * central (cor chapada, sem neon); a câmera se aproxima sem parar (parallax: laterais andam menos). Perto do fim a palavra
  * escurece e desce, as faixas de cinema entram e a câmera acelera até os olhos do central.
@@ -22,7 +22,7 @@ export type CartazProps = Base & {
 export const ApresentacaoCartaz: React.FC<CartazProps> = ({ len, personagem, grupo = [], titulo = '', cor, tom, fundo = 'gradiente', foco = { x: 0.5, y: 0.16 }, aproximacao = true, faixas = true, flash = true, atrasoLetra = 0.08, vinheta = 0.8 }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig(); const { W, H, V } = useStage();
   const central = useAsset(personagem);
-  const lados = grupo.slice(0, 4);
+  const lados = grupo.slice(0, 9);
   // Tempos em fração do beat (a referência tem ~6,6 s): título em 22%, saída em 68%, mergulho até o fim.
   const tTitulo = Math.round(len * 0.22); const tSaida = Math.round(len * 0.68); const tFaixa = Math.round(len * 0.7);
   const push = interpolate(f, [0, tTitulo, tSaida], [1, 1.04, 1.15], { ...clamp, easing: Easing.inOut(Easing.sin) });
@@ -73,9 +73,10 @@ const Lateral: React.FC<{ ref_: string; i: number; n: number; W: number; H: numb
   const png = useAsset(ref_);
   if (!png) return null;
   // Posições alternadas: esquerda, direita, mais para fora à esquerda, mais para fora à direita.
-  const lado = i % 2 ? 1 : -1; const fila = Math.floor(i / 2);
-  const h = H * (V ? 0.48 : 0.74) * (1 - fila * 0.1); const w = h * (png.w && png.h ? png.w / png.h : 0.62);
-  const cx = W / 2 + lado * W * (V ? 0.26 + fila * 0.14 : 0.22 + fila * 0.16);
+  const lado = i % 2 ? 1 : -1; const fila = Math.floor(i / 2); const filas = Math.max(1, Math.ceil(n / 2) - 1);
+  const passo = Math.min(V ? 0.14 : 0.16, ((V ? 0.42 : 0.46) - (V ? 0.26 : 0.22)) / filas);
+  const h = H * (V ? 0.48 : 0.74) * (1 - fila * Math.min(0.1, 0.34 / filas)); const w = h * (png.w && png.h ? png.w / png.h : 0.62);
+  const cx = W / 2 + lado * W * ((V ? 0.26 : 0.22) + fila * passo);
   const base = H * (V ? 0.84 : 1.02) - fila * H * 0.03;
   return (
     <div style={estilo}>

@@ -78,10 +78,11 @@ test('TextoBrilho is neon: one flat color with stacked glow, no metallic gradien
   expect(render(<TextoBrilho size={100} luz="#3FE0FF" nucleo="cor" piscar={false}>X</TextoBrilho>).container.querySelector('[data-neon]').style.color).toBe('rgb(63, 224, 255)');
 });
 
-test('prepararAtos keeps up to 3 acts and alternates side/tone/light', () => {
+test('prepararAtos keeps up to 10 acts and alternates side/tone/light', () => {
   const atos = prepararAtos({ atos: [{ personagem: 'media:a', titulo: 'A' }, { personagem: 'media:b', titulo: 'B' }, { personagem: 'media:c', titulo: 'C' }, { personagem: 'media:d', titulo: 'D' }] });
-  expect(atos).toHaveLength(3);
-  expect(atos.map(a => a.lado)).toEqual(['esquerda', 'direita', 'esquerda']);
+  expect(atos).toHaveLength(4);
+  expect(prepararAtos({ atos: Array.from({ length: 12 }, (_, i) => ({ personagem: 'media:a', titulo: `T${i}` })) })).toHaveLength(10);
+  expect(atos.slice(0, 3).map(a => a.lado)).toEqual(['esquerda', 'direita', 'esquerda']);
   expect(new Set(atos.map(a => a.tom)).size).toBe(3);
   expect(prepararAtos({})).toEqual([]);
 });

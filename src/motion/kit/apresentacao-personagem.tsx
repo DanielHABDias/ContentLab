@@ -20,14 +20,14 @@ const clip = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v)
 /** Ida com assentamento: passa ~4% do destino e volta (inércia). */
 const settle = (t: number, at: number, len: number) => interpolate(t - at, [0, len * 0.62, len * 0.84, len], [0, 1.04, 0.99, 1], { ...clamp, easing: Easing.inOut(Easing.cubic) });
 
-/** Normaliza `atos` (1–3); tom, luz e lado alternam quando omitidos. */
+/** Normaliza `atos` (1–10); tom, luz e lado alternam quando omitidos. */
 export const prepararAtos = (p: Props): AtoPronto[] => {
   const lista: AtoPersonagem[] = Array.isArray(p.atos) ? p.atos : [];
-  return lista.slice(0, 3).map((a, i) => ({ ...a, titulo: a.titulo || '', personagem: a.personagem || '', tom: a.tom || TONS[i % 3], luz: a.luz || LUZES[i % 3], lado: a.lado || (i % 2 ? 'direita' : 'esquerda') }));
+  return lista.slice(0, 10).map((a, i) => ({ ...a, titulo: a.titulo || '', personagem: a.personagem || '', tom: a.tom || TONS[i % 3], luz: a.luz || LUZES[i % 3], lado: a.lado || (i % 2 ? 'direita' : 'esquerda') }));
 };
 
 /**
- * Apresentação de personagens. Modo "atos" (padrão): personagens em atos (1–3), no mesmo plano, em 2.5D com parallax (fundo lento, título, herói, faíscas rápidas na frente).
+ * Apresentação de personagens. Modo "atos" (padrão): personagens em atos (1–10), no mesmo plano, em 2.5D com parallax (fundo lento, título, herói, faíscas rápidas na frente).
  * Cada ato: o herói salta com antecipação e assenta com peso (sombra no chão reage), o título neon gigante acende ATRÁS dele; o herói desliza
  * para o lado com overshoot e o título/subtítulo acompanham; acende ao lado da cabeça a `descricao` em neon; a câmera vai até ela com inércia
  * (inclina na direção da viagem, desfoca e escurece o herói) e volta ao herói. Na troca, tudo gira 180° em Y com uma luz varrendo,

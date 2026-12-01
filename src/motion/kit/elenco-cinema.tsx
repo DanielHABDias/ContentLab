@@ -24,6 +24,8 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const lim = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const easeIn = (u: number) => interpolate(u, [0, 1], [0, 1], { ...clamp, easing: ease });
 const RATIO = 0.6;
+/** Até 10 PNGs (personagens ou empresas): a partir de 5 eles se escalonam em duas fileiras, a de trás menor e mais alta. */
+export const MAX_ELENCO = 10;
 
 /** Normaliza o roteiro: índices válidos, pesos de duração em quadros e herança de texto quando o foco continua no mesmo personagem. */
 export const prepararRoteiro = (roteiro: PassoCinema[] | undefined, personagens: PersonagemCinema[], len: number): Passo[] => {
@@ -52,8 +54,9 @@ const ladoX = (g: Geo, lado: Lado) => lado === 'esquerda' ? g.W * (g.V ? 0.36 : 
 /** Onde cada personagem fica num passo: todos lado a lado (os de dentro um pouco atrás), ou um em foco e os outros recuados. */
 const estados = (g: Geo, p: Passo): Estado[] => Array.from({ length: g.n }, (_, i) => {
   if (p.foco < 0) {
-    const s = g.n === 1 ? 0.9 : g.n === 2 ? 0.82 : 0.7; const inner = g.n >= 3 && i > 0 && i < g.n - 1;
-    return { x: todosX(g, i), floor: g.floorY - (inner ? g.baseH * 0.05 : 0), s: inner ? s * 0.9 : s, lit: 1 };
+    const many = g.n > 4; const s = g.n === 1 ? 0.9 : g.n === 2 ? 0.82 : g.n <= 4 ? 0.7 : g.n <= 6 ? 0.6 : 0.5;
+    const inner = !many && g.n >= 3 && i > 0 && i < g.n - 1; const back = many && i % 2 === 1;
+    return { x: todosX(g, i), floor: g.floorY - (inner ? g.baseH * 0.05 : 0) - (back ? g.baseH * 0.17 : 0), s: (inner ? s * 0.9 : s) * (back ? 0.86 : 1), lit: 1 };
   }
   const fx = ladoX(g, p.lado);
   if (i === p.foco) return { x: fx, floor: g.floorY, s: 1, lit: 1 };
@@ -133,8 +136,8 @@ const Ator: React.FC<{ personagem: PersonagemCinema; e: Estado; g: Geo; light: s
 
 export const ElencoCinema: React.FC<Base & { personagens: PersonagemCinema[]; roteiro?: PassoCinema[]; fundo?: Bg; tom?: string; luz?: string; vinheta?: number; sombraBaixo?: number }> = ({ len, personagens = [], roteiro, fundo = 'solido', tom, luz, vinheta = 0.9, sombraBaixo = 0.85 }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage();
-  const list = (personagens || []).slice(0, 4); const n = Math.max(1, list.length);
-  const g: Geo = { W, H, V, n, m: W * (V ? 0.08 : 0.06), floorY: V ? H * 0.8 : H * 0.95, baseH: H * (V ? 0.5 : 0.78), spread: V ? W * 0.6 : W * 0.66 };
+  const list = (personagens || []).slice(0, MAX_ELENCO); const n = Math.max(1, list.length);
+  const g: Geo = { W, H, V, n, m: W * (V ? 0.08 : 0.06), floorY: V ? H * 0.8 : H * 0.95, baseH: H * (V ? 0.5 : 0.78), spread: n > 4 ? W * (V ? 0.84 : 0.88) : V ? W * 0.6 : W * 0.66 };
   const passos = prepararRoteiro(roteiro, list, len);
   let k = 0; passos.forEach((p, i) => { if (f >= p.start) k = i; });
   const p = passos[k]; const prev = passos[Math.max(0, k - 1)];
