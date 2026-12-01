@@ -128,7 +128,7 @@ export function timeSentences(windows, words = []) {
  * quando é citada; frases longas viram dois beats; o mesmo tipo de cena não se repete 3 vezes seguidas.
  * `poses`: catálogo do personagem do projeto (pose → { tons }); sem ele não há aparte, cena `personagem` nem humor.
  */
-export function planMotion({ windows, words = [], media = [], title = '', question = '', end = null, vertical = false, poses = null, report = {} }) {
+export function planMotion({ windows, words = [], media = [], title = '', question = '', end = null, vertical = false, poses = null, report = {}, transicoes = 'empurrar' }) {
   const timed = timeSentences(windows, words);
   // Diversidade dentro do contexto: poses especiais exigem um gatilho textual; não há cota de catálogo.
   const catalog = Object.fromEntries(Object.entries(poses || {}).map(([name, entry]) => [name, Array.isArray(entry) ? entry : entry?.tons || []]));
@@ -234,6 +234,20 @@ export function planMotion({ windows, words = [], media = [], title = '', questi
     if (toneOf(text) !== 'piada' && toneOf(text) !== 'erro') continue;
     const meme = beat.at - lastMeme >= 90; if (meme) lastMeme = beat.at;
     beat.sfx = [...(beat.sfx || []).filter(cue => cue.name !== 'pop'), { name: meme ? 'tapa-eco' : 'tapa', at: 0.45, volume: meme ? 0.6 : 0.55 }];
+  }
+  // Transições entre beats: frase com estilo alternado (caixas / mask reveal) e, entre cenas de tipos diferentes,
+  // o empurrão (wipe) no mesmo plano; título do gancho vira janela para a cena da obra; erro ou discordância em glitch.
+  let frases = 0; for (const beat of beats) if (beat.scene === 'frase' && !beat.props.estilo && frases++ % 2) beat.props.estilo = 'mascara';
+  if (transicoes === 'empurrar') {
+    const base = vertical ? 'cima' : 'esquerda'; let lastGlitch = -Infinity;
+    beats.forEach((beat, i) => {
+      const prev = beats[i - 1]; if (!prev || beat.scene === 'aparte' || prev.scene === 'aparte') return;
+      if (beat.duration < 0.9 || prev.duration < 0.9) return;
+      const text = timed.find(item => beat.at >= item.start - 0.05 && beat.at < item.end)?.text || '';
+      if (prev.scene === 'titulo' && i === 1 && beat.scene === 'evidencia') { beat.transicao = 'janela'; return; }
+      if (['erro', 'discordancia'].includes(toneOf(text)) && beat.at - lastGlitch >= 20) { beat.transicao = 'glitch'; lastGlitch = beat.at; (beat.sfx ||= []).push({ name: 'glitch', at: 0, volume: 0.35 }); return; }
+      if (beat.scene !== prev.scene) { beat.transicao = 'empurrar'; beat.direcao = beat.scene === 'cta' ? 'cima' : base; }
+    });
   }
   report.posesUsadas = [...used].filter(([, count]) => count > 0).map(([name]) => name);
   report.posesFaltando = [...used].filter(([, count]) => count === 0).map(([name]) => name);

@@ -121,11 +121,16 @@ export const BackgroundLayer: React.FC<{ kind?: Bg; tint?: string }> = ({ kind =
 /** Camada de fundo do beat: quando existe, o `Background` se desenha nela (e não dentro da cena), para o fundo poder ficar enquanto os elementos saem. */
 export const BackgroundSlot = createContext<HTMLElement | null>(null);
 
+/** Deslocamento acumulado do fundo em quadros: linear no começo, satura suavemente perto de 300 (nunca para de repente). */
+export const deriva = (f: number) => 300 * (1 - Math.exp(-Math.max(0, f) / 300));
+
 /** Fundo por nome, em um plano próprio: anda devagar contra o conteúdo (parallax 2.5D) e fica um pouco maior que o quadro para não mostrar borda. */
 export const Background: React.FC<{ kind?: Bg; tint?: string }> = ({ kind = 'estrelas', tint }) => {
   const f = useCurrentFrame();
   const slot = useContext(BackgroundSlot);
-  const layer = <AbsoluteFill style={{ transform: `translate(${-Math.min(f, 300) * 0.16}px, ${Math.min(f, 300) * 0.07}px) scale(1.1)` }}><BackgroundLayer kind={kind} tint={tint} /></AbsoluteFill>;
+  // Deriva com ease-out: começa na velocidade de antes e desacelera aos poucos, sem parar seco.
+  const d = deriva(f);
+  const layer = <AbsoluteFill style={{ transform: `translate(${(-d * 0.16).toFixed(2)}px, ${(d * 0.07).toFixed(2)}px) scale(1.1)` }}><BackgroundLayer kind={kind} tint={tint} /></AbsoluteFill>;
   return slot ? createPortal(layer, slot) : layer;
 };
 
@@ -143,7 +148,8 @@ export const Camera: React.FC<{ children: React.ReactNode; push?: number; from?:
 export const Media: React.FC<{ asset: Asset | null; len: number; motion?: 'entrar' | 'sair' | 'panoramica' | 'fixo'; fit?: 'cover' | 'contain'; style?: React.CSSProperties; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string }> = ({ asset, len, motion = 'entrar', fit = 'cover', style: extra, inicio = 0, som = false, volume = 1, zoom = 1, foco }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig(); const beat = useObra();
   if (!asset) return <AbsoluteFill style={{ background: C.ink }} />;
-  const t = f / Math.max(1, len);
+  // Ken Burns com easy in/out leve: metade linear (não para) e metade senoidal (acelera e freia).
+  const lin = Math.max(0, Math.min(1, f / Math.max(1, len))); const t = 0.5 * lin + 0.5 * (0.5 - 0.5 * Math.cos(Math.PI * lin));
   const scale = (motion === 'fixo' ? 1 : fit === 'contain' ? (motion === 'sair' ? 0.98 - 0.04 * t : 0.94 + 0.04 * t) : (motion === 'sair' ? 1.18 - 0.14 * t : 1.04 + 0.14 * t)) * zoom;
   const x = motion === 'panoramica' ? interpolate(t, [0, 1], [-4, 4]) : 0;
   // `foco` (object-position) escolhe a parte que fica no quadro quando a mídia é cortada (ex.: '50% 20%' = rosto no alto).

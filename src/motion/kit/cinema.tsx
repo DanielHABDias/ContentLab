@@ -1,6 +1,7 @@
 import interBlack from '@fontsource/inter/files/inter-latin-900-normal.woff2';
 import React, { useEffect, useState } from 'react';
 import { AbsoluteFill, Easing, continueRender, delayRender, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Rastro } from './movimento';
 
 /**
  * Recursos de cinema do kit (referência SBJRUVkdHyA): câmera com pontos-chave sobre a mídia (zoom do rosto à cena
@@ -196,9 +197,11 @@ export const LetrasQueda: React.FC<{ texto: string; size: number; cor: string; a
       {letras.map((ch, i) => {
         const local = f - at - i * atraso;
         const giro = (((i * 7919) % 31) / 15 - 1) * 15;
-        const y = interpolate(local, [0, dur * 0.6, dur * 0.8, dur], [-size * 1.7, size * 0.08, -size * 0.02, 0], { ...clamp, easing: Easing.in(Easing.quad) });
-        const r = interpolate(local, [0, dur * 0.6, dur], [giro, -giro * 0.12, 0], clamp);
-        return <span key={i} style={{ display: 'inline-block', opacity: local < 0 ? 0 : 1, transform: `translateY(${y.toFixed(1)}px) rotate(${r.toFixed(2)}deg)`, textShadow: `0 ${(size * 0.05).toFixed(1)}px 0 rgba(0,0,0,.35)` }}>{ch}</span>;
+        const queda = (q: number) => interpolate(q, [0, dur * 0.6, dur * 0.8, dur], [-size * 1.7, size * 0.08, -size * 0.02, 0], { ...clamp, easing: Easing.in(Easing.quad) });
+        const y = queda(local);
+        const r = interpolate(local, [0, dur * 0.6, dur], [giro, -giro * 0.12, 0], { ...clamp, easing: Easing.out(Easing.quad) });
+        // Rastro vertical enquanto a letra cai (motion blur proporcional à velocidade).
+        return <Rastro key={i} dy={local >= 0 ? y - queda(local - 1) : 0} forca={0.35} style={{ display: 'inline-block', opacity: local < 0 ? 0 : 1, transform: `translateY(${y.toFixed(1)}px) rotate(${r.toFixed(2)}deg)`, textShadow: `0 ${(size * 0.05).toFixed(1)}px 0 rgba(0,0,0,.35)` }}>{ch}</Rastro>;
       })}
     </div>
   );

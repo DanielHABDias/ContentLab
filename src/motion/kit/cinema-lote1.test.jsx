@@ -28,7 +28,7 @@ test('LuzCinema draws the key light, the halftone shadow, the vignette and flash
 
 test('every titulo entrada renders its word with the cinema light', () => {
   const Titulo = SCENES.titulo;
-  const marks = { estouro: null, queda: '[data-queda]', escrito: '[data-escrito]', abrir: '[data-abrir]', pular: '[data-pular]' };
+  const marks = { estouro: null, queda: '[data-queda]', escrito: '[data-escrito]', abrir: '[data-abrir]', pular: '[data-pular]', mascara: '[data-mascara]' };
   expect(ENTRADAS_TITULO.sort()).toEqual(Object.keys(marks).sort());
   ENTRADAS_TITULO.forEach(entrada => {
     clock.frame = 30;

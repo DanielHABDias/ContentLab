@@ -1,49 +1,24 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { AbsoluteFill, Audio, Composition, Sequence, staticFile, useCurrentFrame, CalculateMetadataFunction } from 'remotion';
-import { ANTON, C, Film, Flash, resolvePublic, useAnton } from './fx';
+import { ANTON, C, Film, resolvePublic, useAnton } from './fx';
 import { Thumbnail, calculateThumb } from './Thumbnail';
 import { SCENES_3D } from './three';
-import { Extra, Extras } from './overlays';
-import { FaixasBeat } from './cinema';
 import { Character, PersonagemCtx } from './Personagem';
 import { Asset, Assets, SCENES } from './scenes';
-import { BackgroundSlot } from './stage';
 import { TelaFinal } from './telafinal';
 import { narrationSegments, narrationToVideo, pauseWindows } from './pausas.js';
-import { InicioBeat, NarracaoCtx } from './onda-sonora';
-import { Moldura, MolduraObra, molduraDoBeat } from './moldura';
-import { ObraCtx } from './stage';
+import { NarracaoCtx } from './onda-sonora';
+import { Textura, TexturaAnalogica, balancoProjetor } from './movimento';
+import { Beat, CamadaBeats } from './passagens';
+export type { Beat, Direcao, Transicao } from './passagens';
 
 /**
  * Composição única do roteiro em beats (contrato `contentlab-motion-v1`).
  * Tempos em segundos; o editor resolve `media:<id>` em `assets` (caminhos da pasta pública).
  */
-/** Quadros em que o beat anterior continua visível por baixo do próximo (fusão fluida). */
-const FLUID_TAIL = 10;
-/**
- * Fusão fluida entre beats: os elementos do beat que sai somem rápido e só o fundo fica; um fundo novo cruza por cima e,
- * logo depois, os elementos do beat seguinte entram. Sem corte seco, sem flash e sem rush.
- */
-const Fluida: React.FC<{ len: number; tail: number; fluidIn: boolean; children: React.ReactNode }> = ({ len, tail, fluidIn, children }) => {
-  const f = useCurrentFrame();
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const bgIn = fluidIn ? Math.min(1, f / 8) : 1;
-  const fgIn = fluidIn ? Math.max(0, Math.min(1, (f - 4) / 6)) : 1;
-  const fgOut = tail ? Math.max(0, Math.min(1, (f - len) / 5)) : 0;
-  return (
-    <AbsoluteFill>
-      <AbsoluteFill ref={setSlot} style={{ opacity: bgIn }} />
-      <BackgroundSlot.Provider value={slot}>
-        {slot && <AbsoluteFill style={{ opacity: fgIn * (1 - fgOut), transform: `scale(${(0.96 + 0.04 * fgIn) * (1 - fgOut * 0.06)})`, filter: fgOut > 0 ? `blur(${fgOut * 6}px)` : undefined }}>{children}</AbsoluteFill>}
-      </BackgroundSlot.Provider>
-    </AbsoluteFill>
-  );
-};
-
-export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; transicao?: 'fluida' | 'corte'; legenda?: boolean; extras?: Extra[]; faixas?: 'cinema' | 'ornamento'; obra?: string; espelhar?: boolean; moldura?: boolean | Moldura };
 export type Word = { start: number; end: number; text: string };
 export type MotionProps = {
-  plan: { fps: number; width: number; height: number; duration: number; beats: Beat[]; captions?: boolean; musicVolume?: number; duck?: number; pausas?: Array<{ em: number; duracao: number }>; musicPause?: number; musicFade?: number; musicStart?: number; musicParts?: Array<{ at: number; inicio?: number; duracao?: number }>; voiceVolume?: number };
+  plan: { fps: number; width: number; height: number; duration: number; beats: Beat[]; captions?: boolean; musicVolume?: number; duck?: number; pausas?: Array<{ em: number; duracao: number }>; musicPause?: number; musicFade?: number; musicStart?: number; musicParts?: Array<{ at: number; inicio?: number; duracao?: number }>; voiceVolume?: number; textura?: Textura };
   assets: Record<string, Asset>;
   narration?: string | null; music?: string | null; words?: Word[];
   /** Personagem do projeto: arquivo da pose → PNG pronto (`pose` = nome sem o sufixo da variante) e os tons de cada pose. */
@@ -80,7 +55,7 @@ const Captions: React.FC<{ words: Word[]; fps: number; hidden: (t: number) => bo
 export const MotionVideo: React.FC<MotionProps> = (raw) => {
   useAnton();
   const { plan, assets, narration, music, words: spoken = [], personagem = { poses: {} } } = resolvePublic(raw) as MotionProps;
-  const { fps, beats } = plan;
+  const { fps, beats } = plan; const textura = plan.textura ?? 'filme'; const quadro = useCurrentFrame();
   const frames = (s: number) => Math.max(0, Math.round(s * fps));
   // Pausas na narração (trechos com o áudio original da obra): a voz e as palavras andam para frente no vídeo.
   const pausas = plan.pausas || [];
@@ -110,17 +85,9 @@ export const MotionVideo: React.FC<MotionProps> = (raw) => {
       <PersonagemCtx.Provider value={personagem}>
       <NarracaoCtx.Provider value={{ src: narration || null, words: spoken, pausas }}>
       <AbsoluteFill style={{ background: '#000' }}>
-        {beats.map(beat => {
-          const Scene = ALL_SCENES[beat.scene];
-          const len = Math.max(1, frames(beat.duration));
-          const index = beats.indexOf(beat); const next = beats[index + 1];
-          const fluidIn = index > 0 && (beat.transicao ?? 'fluida') === 'fluida';
-          // O beat que sai fica montado alguns quadros por baixo do próximo, que entra com fusão: o fundo e as formas se transformam sem corte seco.
-          const tail = next && Math.abs(frames(next.at) - (frames(beat.at) + len)) <= 1 && (next.transicao ?? 'fluida') === 'fluida' ? FLUID_TAIL : 0;
-          return Scene ? <Sequence key={beat.id} from={frames(beat.at)} durationInFrames={len + tail} style={{ isolation: 'isolate', zIndex: 0 }}><InicioBeat.Provider value={frames(beat.at)}><ObraCtx.Provider value={{ obra: beat.obra, espelhar: beat.espelhar }}><Fluida len={len} tail={tail} fluidIn={fluidIn}><Scene len={len} {...(beat.props || {})} />{beat.extras?.length ? <Extras extras={beat.extras} fps={fps} beatLen={len} /> : null}{beat.faixas ? <FaixasBeat tipo={beat.faixas} /> : null}{(() => { const m = molduraDoBeat(beat); return m ? <MolduraObra moldura={m} len={len} /> : null; })()}</Fluida></ObraCtx.Provider></InicioBeat.Provider></Sequence> : null;
-        })}
-        {beats.filter(b => b.flash !== false && b.transicao === 'corte' && b.at > 0).map(b => <Flash key={`f${b.id}`} at={frames(b.at)} length={5} />)}
+        <AbsoluteFill style={textura === 'nenhuma' ? undefined : { transform: `${balancoProjetor(quadro, plan.width)} scale(1.003)` }}><CamadaBeats beats={beats} fps={fps} cenas={ALL_SCENES} /></AbsoluteFill>
         <Film />
+        <TexturaAnalogica tipo={textura} />
         {plan.captions !== false && words.length > 0 && <Captions words={words} fps={fps} hidden={captionHidden} vertical={plan.height > plan.width} />}
         {narration && narrationSegments(pausas).map(seg => (
           <Sequence key={`voz-${seg.from}`} from={frames(seg.at)} durationInFrames={seg.to === null ? undefined : Math.max(1, frames(seg.to - seg.from))}><Audio src={narration} trimBefore={frames(seg.from)} volume={plan.voiceVolume ?? 1} /></Sequence>

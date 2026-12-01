@@ -16,6 +16,10 @@ import { TelaFinal } from '../motion/kit/telafinal';
 import { Extras } from '../motion/kit/overlays';
 import { MolduraObra, molduraDoBeat } from '../motion/kit/moldura';
 import { ObraCtx } from '../motion/kit/stage';
+import { CamadaBeats } from '../motion/kit/passagens';
+
+/** Prévia de transição: os beats do exemplo (durações em segundos) ficam contíguos, como no plano. */
+export const beatsDaPrevia = beats => { let at = 0; return (beats || []).map((beat, i) => { const item = { id: `p${i + 1}`, ...beat, at }; at += beat.duration; return item; }); };
 
 /** Prévias ao vivo do kit no navegador (@remotion/player): as mesmas cenas e fundos do render. */
 const FPS = 30;
@@ -34,6 +38,7 @@ function SceneDemo({ scene, props: raw, len }) {
   const demoAssets = { demo0: { src: quadro1, kind: 'image', w: 1600, h: 900 }, demo1: { src: quadro2, kind: 'image', w: 1600, h: 900 }, demo2: { src: quadro3, kind: 'image', w: 1600, h: 900 }, demoRecorte: { src: demoFigure, kind: 'image', w: 620, h: 1000 }, ...(NARRATIVE_SCENES[scene] ? { demo0: { src: shield, kind: 'image', w: 1000, h: 1000 }, demo1: { src: lamp, kind: 'image', w: 1000, h: 1000 }, demo2: { src: scale, kind: 'image', w: 1000, h: 1000 } } : {}) };
   const demo = (value, index = 0, nested = false) => Array.isArray(value) ? value.map((item, i) => demo(item, i, true)) : value && typeof value === 'object' ? { ...Object.fromEntries(Object.entries(value).map(([key, item]) => [key, demo(item, index, true)])), ...(nested && 'titulo' in value ? { midia: `media:demo${index % 3}` } : {}) } : value;
   const input = NARRATIVE_SCENES[scene] ? { ...demo(props), ...(scene === 'lupaEvidencia' ? { midia: 'media:demo0' } : {}) } : props;
+  if (scene === 'transicao') return <PersonagemCtx.Provider value={DEMO_CHARACTER}><Assets.Provider value={demoAssets}><AbsoluteFill style={{ background: '#000' }}><CamadaBeats beats={beatsDaPrevia(props.beats)} fps={FPS} cenas={SCENES}/><Film/></AbsoluteFill></Assets.Provider></PersonagemCtx.Provider>;
   const view = <Assets.Provider value={demoAssets}><AbsoluteFill style={{ background: '#000' }}><React.Suspense fallback={null}>{Scene ? <Scene len={len} {...input}/> : null}</React.Suspense>{extras?.length ? <Extras extras={extras} fps={FPS} beatLen={len}/> : null}{moldura ? <MolduraObra moldura={moldura} len={len}/> : null}<Film/></AbsoluteFill></Assets.Provider>;
   return <PersonagemCtx.Provider value={DEMO_CHARACTER}><ObraCtx.Provider value={{ obra, espelhar }}>{view}</ObraCtx.Provider></PersonagemCtx.Provider>;
 }

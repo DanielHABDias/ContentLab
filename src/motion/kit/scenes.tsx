@@ -4,6 +4,7 @@ import { Img } from './stage';
 import { ANTON, C, Halftone, LuzCinema, TextoBrilho, Panel, Punch, ROUND, Espiral, Stars, TelaTV, NivelTV, anticipate, ease, pop, shake, slide, tvFilter } from './fx';
 import { Figura, Mood, PersonagemPose, figW, useHasPersonagem } from './Personagem';
 import { IconArt } from './icons';
+import { MascaraSobe, useTemposFala } from './movimento';
 import { CameraQuadro, CameraSpec, FalaFlutuante, FalaSpec, LetrasQueda, estadoCamera, pontoNaTela, resolverCamera } from './cinema';
 
 /**
@@ -37,13 +38,16 @@ export const Titulo: React.FC<Base & { palavras: string[]; cores?: string[]; fun
 /**
  * Frases em caixas Anton com contorno, linha a linha, sobre um fundo que varia; pode riscar uma palavra e fechar com destaque gigante.
  * `estilo` troca o jeito de entrar mantendo a caixa e a borda: `caixas` (estalam), `maquina` (digitadas, com cursor),
- * `carimbo` (descem enormes e batem no lugar com tremor) e `camera` (todas ficam na tela e a câmera passa de uma para a outra).
+ * `carimbo` (descem enormes e batem no lugar com tremor), `camera` (todas ficam na tela e a câmera passa de uma para a outra)
+ * e `mascara` (mask reveal: cada caixa sobe de trás de uma linha de luz).
+ * Split text: com transcrição, cada linha entra quando a primeira palavra dela é falada (ou em `tempos`, segundos no beat).
  */
-export type EstiloFrase = 'caixas' | 'maquina' | 'carimbo' | 'camera';
-export const Frase: React.FC<Base & { linhas: string[]; riscar?: string; destaque?: string; humor?: Mood; fundo?: Bg; tom?: string; estilo?: EstiloFrase }> = ({ len, linhas, riscar, destaque, humor, fundo, tom, estilo = 'caixas' }) => {
+export type EstiloFrase = 'caixas' | 'maquina' | 'carimbo' | 'camera' | 'mascara';
+export const Frase: React.FC<Base & { linhas: string[]; riscar?: string; destaque?: string; humor?: Mood; fundo?: Bg; tom?: string; estilo?: EstiloFrase; tempos?: number[] }> = ({ len, linhas, riscar, destaque, humor, fundo, tom, estilo = 'caixas', tempos }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage(); const has = useHasPersonagem();
   const gapLinha = estilo === 'maquina' ? Math.min(34, (len * 0.5) / Math.max(1, linhas.length)) : Math.min(16, (len * 0.45) / Math.max(1, linhas.length));
-  const lineAt = (i: number) => Math.round(i * gapLinha);
+  const falado = useTemposFala(linhas, len, tempos);
+  const lineAt = (i: number) => falado ? (falado[i] ?? falado[falado.length - 1]) : Math.round(i * gapLinha);
   const big = destaque ? Math.round(len * 0.55) : Infinity;
   const cursor = estilo === 'camera' ? interpolate(f, linhas.map((_, i) => lineAt(i)), linhas.map((_, i) => i), { ...clamp, easing: Easing.inOut(Easing.cubic) }) : 0;
   const boxed = (line: string, i: number) => {
@@ -54,8 +58,10 @@ export const Frase: React.FC<Base & { linhas: string[]; riscar?: string; destaqu
     if (estilo === 'maquina') { const n = Math.max(0, Math.floor(local / 1.1)); text = <>{line.slice(0, n)}<span style={{ opacity: n < line.length && f % 8 < 5 ? 1 : n >= line.length ? 0 : 0.2 }}>▌</span></>; tf = `rotate(${girar * 0.4}deg)`; }
     if (estilo === 'carimbo') { const s = interpolate(local, [0, 4, 7, 10], [2.6, 0.92, 1.04, 1], { ...clamp, easing: Easing.in(Easing.quad) }); tf = `rotate(${girar * 1.6}deg) scale(${s})`; extra.opacity = interpolate(local, [0, 2], [0, 1], clamp); }
     if (estilo === 'camera') { const d = Math.abs(i - cursor); const foco = 1 - Math.min(1, d); tf = `rotate(${girar}deg) scale(${(0.86 + 0.2 * foco).toFixed(3)})`; extra.opacity = 0.42 + 0.58 * foco; extra.filter = foco < 0.5 ? `blur(${((1 - foco * 2) * 2.5).toFixed(1)}px)` : undefined; }
+    if (estilo === 'mascara') tf = `rotate(${girar * 0.5}deg)`;
     const body = riscar && line.includes(riscar) && estilo !== 'maquina' ? <>{line.split(riscar)[0]}<span style={{ position: 'relative' }}>{riscar}<span style={{ position: 'absolute', left: -10, right: -10, top: '52%', height: 12, background: C.red, transform: `scaleX(${slide(f, lineAt(i) + 18, 8)})`, transformOrigin: 'left' }} /></span>{line.split(riscar).slice(1).join(riscar)}</> : text;
-    return <div key={i} data-linha={i} style={{ ...base, ...extra, transform: tf }}>{body}</div>;
+    const caixa = <div key={i} data-linha={i} style={{ ...base, ...extra, transform: tf }}>{body}</div>;
+    return estilo === 'mascara' ? <div key={i} style={{ margin: '4px 0' }}><MascaraSobe local={local} size={size} cor={i % 2 ? C.red : C.blue} atraso={2}>{caixa}</MascaraSobe></div> : caixa;
   };
   const shift = estilo === 'camera' ? ((linhas.length - 1) / 2 - cursor) * (V ? 90 : 62) : 0;
   const dest = f >= big;

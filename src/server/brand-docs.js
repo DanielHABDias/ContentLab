@@ -90,6 +90,11 @@ const extraPreviews = kit => Object.entries(kit.extras || {}).flatMap(([tipo, ex
   id: `${tipo}:${name}`, scene: EXTRA_HOST.scene, use: extra.regra || '', example: { ...withDemoMedia(EXTRA_HOST.example), extras: [{ tipo, ...withDemoMedia(variant.exemplo) }] }, ...(variant.previa?.segundos > 0 ? { seconds: Number(variant.previa.segundos) } : {}),
 })));
 
+/** Transições entre beats com `variantes` aparecem como `transicao:<variante>`: dois ou três beats do exemplo, contíguos. */
+const transicaoPreviews = kit => Object.entries(kit.transicoes?.tipos || {}).flatMap(([, tipo]) => Object.entries(tipo?.variantes || {}).map(([name, variant]) => ({
+  id: `transicao:${name}`, scene: 'transicao', use: variant.uso || tipo.uso || '', example: { beats: withDemoMedia(variant.exemplo?.beats || []) }, seconds: Number(variant.previa?.segundos) || (variant.exemplo?.beats || []).reduce((sum, beat) => sum + beat.duration, 0),
+})));
+
 export class BrandDocs {
   constructor({ root = KIT_ROOT, kit = MOTION_KIT } = {}) { this.root = root; this.kit = kit; }
 
@@ -98,7 +103,7 @@ export class BrandDocs {
     return {
       schema: 'contentlab-brand-docs-v2',
       // Cada cena entra uma vez; as variantes (`variantes` no catálogo: outro modo da mesma cena) entram como `cena:variante`.
-      scenes: [...Object.entries(this.kit.cenas || {}).flatMap(([id, scene]) => [[id, scene, id], ...Object.entries(scene.variantes || {}).map(([name, variant]) => [`${id}:${name}`, variant, id])]).map(([id, scene, component]) => ({ id, ...(component !== id ? { scene: component } : {}), use: scene.uso, ...(NO_PREVIEW.has(component) || !scene.exemplo ? {} : { example: withDemoMedia(scene.exemplo) }), ...(scene.previa?.segundos > 0 ? { seconds: Number(scene.previa.segundos) } : {}) })), ...extraPreviews(this.kit)],
+      scenes: [...Object.entries(this.kit.cenas || {}).flatMap(([id, scene]) => [[id, scene, id], ...Object.entries(scene.variantes || {}).map(([name, variant]) => [`${id}:${name}`, variant, id])]).map(([id, scene, component]) => ({ id, ...(component !== id ? { scene: component } : {}), use: scene.uso, ...(NO_PREVIEW.has(component) || !scene.exemplo ? {} : { example: withDemoMedia(scene.exemplo) }), ...(scene.previa?.segundos > 0 ? { seconds: Number(scene.previa.segundos) } : {}) })), ...extraPreviews(this.kit), ...transicaoPreviews(this.kit)],
       moods: this.kit.humores || [],
       backgrounds: this.kit.fundos || [],
       colors: ['amarelo', 'vermelho', 'azul', 'branco', 'tinta'],

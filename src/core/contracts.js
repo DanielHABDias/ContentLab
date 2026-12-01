@@ -167,8 +167,14 @@ export const motionBeatSchema = z.object({
   props: z.record(z.string().max(64), motionValue).default({}),
   sfx: z.array(z.object({ name: z.enum(MOTION_SFX), at: z.number().min(-2).max(120).default(0), volume: z.number().min(0).max(1).default(0.5) })).max(16).default([]),
   flash: z.boolean().default(true),
-  // `fluida` (padrão): o beat anterior se dissolve por baixo do novo e o fundo se transforma sem cortar; `corte`: troca seca, com flash opcional.
-  transicao: z.enum(['fluida', 'corte']).default('fluida'),
+  // Como este beat ENTRA: `fluida` (padrão: o anterior se dissolve por baixo e o fundo se transforma), `corte` (troca seca, flash
+  // opcional), `empurrar` (wipe: a cena nova empurra a anterior no mesmo plano, com overshoot e rastro), `glitch` (falha nas
+  // cores do Nox) e `janela` (track match: a palavra do beat anterior vira janela para esta cena).
+  transicao: z.enum(['fluida', 'corte', 'empurrar', 'glitch', 'janela']).default('fluida'),
+  // Para onde o conteúdo anda no `empurrar` (a cena nova vem do lado oposto).
+  direcao: z.enum(['esquerda', 'direita', 'cima', 'baixo']).optional(),
+  // Texto da janela no `janela` (padrão: a última palavra do título ou o destaque do beat anterior).
+  janela: z.string().min(1).max(40).optional(),
   legenda: z.boolean().optional(),
   // Por cima da cena: caixinhas HQ de lembrete e recortes PNG do que está sendo falado (tempos relativos ao beat).
   extras: z.array(z.discriminatedUnion('tipo', [
@@ -204,6 +210,9 @@ export const motionPlanSchema = z.object({
   // Ganho da narração na mixagem (1 = original) e alvo de loudness do render final (padrão −14 LUFS).
   voz: z.object({ volume: z.number().min(0).max(2).default(1) }).optional(),
   loudness: z.number().min(-20).max(-10).optional(),
+  // Textura analógica por cima do vídeo inteiro (tira a cara de digital): filme (padrão: poeira, risco, exposição e
+  // oscilação de projetor), papel (soma a fibra de papel) ou nenhuma.
+  textura: z.enum(['filme', 'papel', 'nenhuma']).optional(),
   source: z.enum(['auto', 'agent', 'user']).default('agent'),
 }).superRefine((plan, ctx) => {
   const ids = new Set();
