@@ -60,6 +60,11 @@ export const FACE_PROFILES = [
     models: [...FACE_MODELS, XSEG], occlusion: true,
   },
   {
+    id: 'hyperswap-1a-512', level: 'Alta qualidade', name: 'HyperSwap 1a 512 + XSeg',
+    description: 'Combina quatro passagens do HyperSwap para compor o rosto em 512 px. Indicado para close, com maior custo por quadro.',
+    models: [...FACE_MODELS, XSEG], occlusion: true, cropSize: 512,
+  },
+  {
     id: 'hyperswap-1b-xseg', level: 'Avançado', name: 'HyperSwap 1b + XSeg',
     description: 'Modelo alternativo de 256 px com máscara de oclusão. Compare com o 1a no mesmo vídeo.',
     models: [HYPERSWAP_1B, ...FACE_MODELS.slice(1), XSEG], occlusion: true,

@@ -37,8 +37,8 @@ def unit(vector):
     return flat / length
 
 
-def border_mask():
-    size, blur = 256, .3
+def border_mask(size):
+    blur = .3
     sigma = int(size * .5 * blur) / 4
     edge = max(int(size * .5 * blur) // 2, 1)
     mask = np.zeros((size, size), np.float32)
@@ -47,7 +47,7 @@ def border_mask():
 
 
 class NeuralVision:
-    def __init__(self, models, report=lambda *args: None, runtime=None, *, swapper='hyperswap_1a_256', occlusion=False):
+    def __init__(self, models, report=lambda *args: None, runtime=None, *, swapper='hyperswap_1a_256', occlusion=False, crop_size=256):
         if runtime is None:
             import onnxruntime as runtime
         # Called before provider discovery, session creation, or any inference.
@@ -56,7 +56,8 @@ class NeuralVision:
         available = runtime.get_available_providers()
         self.providers = ['CUDAExecutionProvider', 'CPUExecutionProvider'] if 'CUDAExecutionProvider' in available else ['CPUExecutionProvider']
         self.sessions = {}
-        self.mask = border_mask()
+        self.crop_size = crop_size
+        self.mask = border_mask(crop_size)
         self.source_identity = None
         self.swapper = swapper
         self.occlusion = occlusion
@@ -157,11 +158,21 @@ class NeuralVision:
         return np.clip((generated[0].transpose(1,2,0) * .5 + .5), 0, 1)[..., ::-1] * 255
 
     def occlusion_mask(self, crop):
-        visible = self.infer('xseg_1', {'input': crop[None].astype(np.float32) / 255})[0]
+        sample = cv.resize(crop, (256, 256), interpolation=cv.INTER_AREA)
+        visible = self.infer('xseg_1', {'input': sample[None].astype(np.float32) / 255})[0]
         if visible.shape != (1, 256, 256, 1):
             raise RuntimeError('Saída XSeg incompatível com a máscara de oclusão.')
         soft = cv.GaussianBlur(np.clip(visible[0, :, :, 0], 0, 1), (0, 0), 5)
-        return np.clip((soft - .5) * 2, 0, 1)
+        return cv.resize(np.clip((soft - .5) * 2, 0, 1), (self.crop_size, self.crop_size))
+
+    def synthesize_crop(self, crop, identity):
+        stride = self.crop_size // 256
+        # Each pass sees the entire aligned face on a distinct pixel grid.
+        output = np.empty(crop.shape, np.float32)
+        for y in range(stride):
+            for x in range(stride):
+                output[y::stride, x::stride] = self.synthesize(crop[y::stride, x::stride], identity)
+        return output
 
     def check(self):
         crop = np.zeros((256, 256, 3), np.uint8)
@@ -169,15 +180,16 @@ class NeuralVision:
         self.faces(crop)
         self.refine(crop, np.float32([0, 0, 255, 255]), points)
         identity = self.feature(crop, {'points': points}).reshape(1, 512)
-        self.synthesize(crop, identity)
+        aligned_crop = np.zeros((self.crop_size, self.crop_size, 3), np.uint8)
+        self.synthesize_crop(aligned_crop, identity)
         if self.occlusion:
-            self.occlusion_mask(crop)
+            self.occlusion_mask(aligned_crop)
 
     def swap(self, photo, source_face, frame, face):
         if self.source_identity is None:
             self.prepare_source(photo, source_face)
-        crop, matrix = aligned(frame, face['points'], SYNTHESIS_POINTS, 256)
-        pixels = self.synthesize(crop, self.source_identity)
+        crop, matrix = aligned(frame, face['points'], SYNTHESIS_POINTS, self.crop_size)
+        pixels = self.synthesize_crop(crop, self.source_identity)
         mask = np.minimum(self.mask, self.occlusion_mask(crop)) if self.occlusion else self.mask
         inverse = cv.invertAffineTransform(matrix)
         dimensions = (frame.shape[1], frame.shape[0])

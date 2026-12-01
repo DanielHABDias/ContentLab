@@ -55,4 +55,11 @@ output = advanced.swap(frame, face, frame, face)
 assert output[32, 25].mean() == 30, 'XSeg should preserve the occluded pixels'
 assert output[32, 40].mean() > 200, 'visible pixels should still use the synthesized face'
 assert any(name == 'hyperswap_1b_256' for name, _ in FakeRuntime.calls)
+
+detail = neural.NeuralVision('/fixture', runtime=FakeRuntime, crop_size=512)
+crop = np.zeros((512, 512, 3), np.uint8)
+for y, x in np.ndindex(2, 2):
+    crop[y::2, x::2] = y * 100 + x * 50
+detail.synthesize = lambda grid, identity: grid.astype(np.float32)
+assert np.array_equal(detail.synthesize_crop(crop, identity), crop), 'four pixel grids must reassemble in place'
 print('NEURAL_CONTRACT_OK: identity512, normalization, neural output, CPU fallback, telemetry disabled before sessions')

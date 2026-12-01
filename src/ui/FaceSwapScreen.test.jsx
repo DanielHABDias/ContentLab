@@ -36,18 +36,29 @@ test('user entry: sidebar opens independent tab, selects paths through native AP
   await waitFor(() => expect(localApi.faceSwapStart).toHaveBeenCalledWith({ sourceId: 'photo', targetId: 'video', filename: undefined, outputDirectory: '/fixture/Downloads', modelId: 'hyperswap-1a' }));
   expect(screen.getByText(/Trabalho enviado à fila/)).toBeInTheDocument();
 });
-test('lets users select verified profiles and explains unavailable options without Python controls', async () => {
+test('previews an unavailable profile, explains its issue and blocks sending even with both inputs', async () => {
   localApi.faceSwapConfigure.mockResolvedValue({ ...config, modelId: 'hyperswap-1a-xseg' });
+  localApi.faceSwapSelect.mockResolvedValueOnce({ id: 'photo', path: '/fixture/photo.png', url: '/photo' }).mockResolvedValueOnce({ id: 'video', path: '/fixture/video.mp4', url: '/video' });
   render(<FaceSwapScreen onOpenQueue={vi.fn()}/>);
-  const selector = await screen.findByRole('combobox', { name: 'Modelo' });
-  await screen.findByRole('option', { name: 'Médio · HyperSwap 1a' });
-  expect(screen.getByRole('option', { name: /1b.*indisponível/ })).toBeDisabled();
+  const blocked = await screen.findByRole('button', { name: 'HyperSwap 1b + XSeg, Avançado' });
+  expect(blocked).toBeEnabled();
+  expect(screen.queryByRole('combobox')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Escolher Python' })).toBeNull();
-  fireEvent.click(screen.getByText('Modelos indisponíveis'));
-  expect(screen.getByText(/Peso 1b ausente/)).toBeVisible();
-  fireEvent.change(selector, { target: { value: 'hyperswap-1a-xseg' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Escolher foto' })); await screen.findByText('/fixture/photo.png');
+  fireEvent.click(screen.getByRole('button', { name: 'Escolher vídeo' })); await screen.findByText('/fixture/video.mp4');
+  const send = screen.getByRole('button', { name: /Enviar troca de rosto/ });
+  expect(send).toBeEnabled();
+  fireEvent.click(blocked);
+  expect(blocked).toHaveAttribute('aria-pressed', 'true');
+  expect(send).toBeDisabled();
+  expect(send).toHaveAccessibleDescription('Peso 1b ausente');
+  expect(localApi.faceSwapConfigure).not.toHaveBeenCalled();
+  fireEvent.submit(send.closest('form'));
+  expect(localApi.faceSwapStart).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'HyperSwap 1a + XSeg, Avançado' }));
   expect(await screen.findByText('Máscara de oclusão')).toBeVisible();
   expect(localApi.faceSwapConfigure).toHaveBeenCalledWith({ modelId: 'hyperswap-1a-xseg' });
+  await waitFor(() => expect(send).toBeEnabled());
 });
 test('native dialog cancellation preserves paths; destination persists and server errors remain visible', async () => {
   render(<FaceSwapScreen onOpenQueue={vi.fn()}/>); await screen.findByText('/fixture/Downloads');

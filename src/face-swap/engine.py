@@ -167,6 +167,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--models', required=True)
     parser.add_argument('--swapper', choices=['hyperswap_1a_256', 'hyperswap_1b_256'], default='hyperswap_1a_256')
+    parser.add_argument('--crop-size', type=int, choices=[256, 512], default=256)
     parser.add_argument('--occlusion', action='store_true')
     parser.add_argument('--check', action='store_true')
     for name in ['source', 'target', 'output', 'workspace']:
@@ -178,7 +179,7 @@ def main():
     spec = importlib.util.spec_from_file_location('contentlab_neural', Path(__file__).with_name('neural.py'))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    vision = module.NeuralVision(args.models, report, swapper=args.swapper, occlusion=args.occlusion)
+    vision = module.NeuralVision(args.models, report, swapper=args.swapper, occlusion=args.occlusion, crop_size=args.crop_size)
     if args.check:
         vision.check()
         return
@@ -190,6 +191,11 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        message = str(error) if isinstance(error, RuntimeError) else 'Confira NumPy/OpenCV, modelos locais e codecs; o motor não conseguiu processar.'
+        if isinstance(error, ModuleNotFoundError):
+            message = f'Dependência Python ausente no runtime do Content Lab: {error.name}.'
+        elif isinstance(error, MemoryError) or any(reason in str(error).lower() for reason in ('bad_alloc', 'out of memory', 'cannot allocate memory', 'failed to allocate memory')):
+            message = 'O runtime ficou sem memória durante a inferência.'
+        else:
+            message = str(error) if isinstance(error, RuntimeError) else 'Confira NumPy/OpenCV, modelos locais e codecs; o motor não conseguiu processar.'
         print('CONTENTLAB ' + json.dumps({'error': message, 'code': getattr(error, 'code', 'FACE_ENGINE_PROCESS')}), flush=True)
         sys.exit(1)

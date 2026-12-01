@@ -624,8 +624,30 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 /* Standalone local face tool, using the application's existing controls and queue. */
 .face-swap-screen { max-width: 1160px; }
 .face-swap-screen h1, .face-swap-card h2 { display: flex; align-items: center; gap: 10px; }
-.face-swap-install { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 22px; border: 1px solid var(--line, #ddd); border-radius: 16px; margin-bottom: 24px; }
-.face-swap-install h2, .face-swap-card h2 { margin: 8px 0 12px; }
+.face-swap-install { display: grid; gap: 16px; padding: clamp(16px, 3vw, 26px); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; margin-bottom: 24px; }
+.face-swap-card h2 { margin: 8px 0 12px; }
+.face-engine-heading { display: flex; align-items: center; gap: 10px; }
+.face-engine-heading > svg { color: var(--blue); flex: none; }
+.face-engine-heading h2 { margin: 0; font-size: 1.2rem; }
+.face-profile-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 12px; }
+.face-profile-card { display: grid; grid-template-rows: auto auto 1fr auto; gap: 7px; text-align: left; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); color: var(--ink); font: inherit; cursor: pointer; }
+.face-profile-card:hover { border-color: var(--muted); }
+.face-profile-card[aria-pressed=true] { border-color: var(--blue); background: color-mix(in srgb, var(--panel-2) 90%, var(--blue)); }
+.face-profile-card:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.face-profile-card:disabled { cursor: wait; }
+.face-profile-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.face-profile-icon { display: grid; place-items: center; width: 35px; height: 35px; border-radius: 8px; color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, var(--panel)); }
+.face-profile-check { color: var(--blue); }
+.face-profile-card strong { line-height: 1.3; }
+.face-profile-card .eyebrow, .face-profile-state { font-size: .72rem; }
+.face-profile-state.ready { color: var(--lime); }
+.face-profile-state.blocked, .face-profile-warning { color: #ffc18a; }
+.face-profile-detail { border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); }
+.face-profile-detail p, .face-swap-submit p { margin: 0; }
+.face-profile-warning { display: flex; align-items: flex-start; gap: 8px; font-size: .875rem; }
+.face-profile-warning svg { margin-top: 3px; flex: none; }
+.face-profile-detail .face-profile-warning { margin-top: 8px; }
+.face-swap-submit { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .face-swap-form { display: grid; gap: 20px; margin-bottom: 36px; }
 .face-swap-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .face-swap-card { border: 1px solid var(--line, #ddd); border-radius: 16px; padding: 24px; min-width: 0; }
@@ -634,16 +656,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .face-path { overflow-wrap: anywhere; font-size: .87rem; opacity: .8; }
 .face-output-folder { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .processing-job.face-swap-job { border-left: 4px solid var(--blue); }
-@media (max-width: 760px) { .face-swap-inputs { grid-template-columns: 1fr; } .face-swap-install, .face-output-folder { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 760px) { .face-swap-inputs { grid-template-columns: 1fr; } .face-output-folder { align-items: flex-start; flex-direction: column; } }
 
 .face-swap-card input:not([type=checkbox]) { min-height: 44px; padding: 10px 12px; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
 .face-input-preview, .face-result-preview { display: block; width: 100%; max-height: 320px; object-fit: contain; border-radius: 10px; background: #0b0b10; margin: 16px 0 0; }
 .face-result-preview { max-width: 680px; max-height: 400px; }
-.face-swap-install > div { width: 100%; }
-.face-swap-install summary { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 10px 0; }
-.face-swap-install label { display: block; margin-bottom: 8px; }
-.face-swap-install select { width: min(100%, 28rem); }
-.face-swap-install ul { margin: 0; padding-inline-start: 22px; color: var(--muted); }
 .face-stage-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
 .face-stage-progress progress { accent-color: var(--blue); width: min(400px, 100%); }
 

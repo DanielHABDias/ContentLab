@@ -40,7 +40,7 @@ export class FaceSwapEngine {
     for (const model of profile.models) {
       const file = path.join(directory, model.file);
       const info = await stat(file).catch(() => null);
-      if (!info?.isFile()) throw fail('MODELS_MISSING', `Modelo local ausente: ${model.file} (${model.license}).`);
+      if (!info?.isFile()) throw fail('MODELS_MISSING', `Falta o arquivo ${model.file} na pasta de modelos do Content Lab.`);
       files.push({ file, info, model });
     }
     return { directory, files };
@@ -63,7 +63,8 @@ export class FaceSwapEngine {
   }
   #args(python, directory, profile, workspace) {
     return ['--unshare-net', '--unshare-pid', '--die-with-parent', '--new-session', '--bind', '/', '/', '--dev-bind', '/dev', '/dev', '--proc', '/proc', '--chdir', workspace,
-      python, '-B', '-I', runner, '--models', directory, '--swapper', path.basename(profile.models[0].file, '.onnx'), ...(profile.occlusion ? ['--occlusion'] : [])];
+      python, '-B', '-I', runner, '--models', directory, '--swapper', path.basename(profile.models[0].file, '.onnx'),
+      ...(profile.occlusion ? ['--occlusion'] : []), ...(profile.cropSize ? ['--crop-size', String(profile.cropSize)] : [])];
   }
   async check({ python, modelsDirectory, modelId }) {
     const profile = faceProfile(modelId);
@@ -78,8 +79,21 @@ export class FaceSwapEngine {
       await this.#verify(files);
       try {
         await this.probe(this.sandbox, [...this.#args(python, directory, profile, directory), '--check'], { timeout: 60_000, maxBuffer: 64 * 1024, env: environment() });
-      } catch {
-        throw fail('MODEL_RUNTIME_UNAVAILABLE', 'O teste local de inferência não concluiu. Confira o ambiente do motor e os recursos disponíveis.');
+      } catch (error) {
+        const stderr = String(error.stderr || '');
+        if (error.code === 'EPERM' || error.code === 'EACCES' || /(?:^|\n)bwrap:/i.test(stderr)) {
+          throw fail('ISOLATION_UNAVAILABLE', 'O bubblewrap não conseguiu iniciar o ambiente isolado do Content Lab. Confira a instalação e a permissão para criar namespaces no Linux.');
+        }
+        if (error.killed) throw fail('MODEL_TEST_TIMEOUT', 'O teste local levou mais de 60 segundos. Tente novamente quando o PC estiver livre.');
+        const event = String(error.stdout || '').split('\n').reverse().find(line => line.startsWith('CONTENTLAB {"error":'));
+        let detail = '';
+        if (event) {
+          try { detail = JSON.parse(event.slice(11)).error; } catch { /* saída incompleta */ }
+        }
+        if (/bad_alloc|out of memory|cannot allocate memory|failed to allocate memory|sem memória/i.test(`${detail} ${stderr}`)) {
+          throw fail('MODEL_MEMORY', 'O runtime ficou sem memória no teste deste perfil. Libere memória e reabra a tela para conferir novamente.');
+        }
+        throw fail('MODEL_RUNTIME_UNAVAILABLE', detail || 'O teste local de inferência falhou. Confira a instalação do runtime do Content Lab.');
       }
       return { version: 'contentlab-hyperswap-research-v2' };
     })();

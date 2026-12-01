@@ -10,15 +10,16 @@ O ambiente independente já foi preparado offline em `.tools/venvs/face-swap/bin
 
 Abra **Troca de rosto**, selecione uma foto frontal nítida e o vídeo pelos diálogos nativos, confira as prévias e envie à fila. O maior rosto do primeiro quadro é a referência de identidade. O resultado aparece como player MP4, com controles e seek. Downloads do sistema é a pasta inicial (incluindo `XDG_DOWNLOAD_DIR`); pode ser alterada e persistida. Arquivos existentes nunca são sobrescritos. Sem nome informado, é gerado um nome único.
 
-No seletor **Modelo**, escolha o perfil do próximo trabalho. O Content Lab usa o runtime e a pasta de modelos da instalação. Configurações locais explícitas de Python, modelos e saída continuam compatíveis; as configurações antigas de FaceFusion e YuNet/SFace são migradas. A escolha do perfil é persistida, e cada trabalho guarda o perfil que recebeu ao entrar na fila.
+Na seção **Motor de troca de rosto**, escolha o perfil do próximo trabalho. O Content Lab usa o runtime e a pasta de modelos da instalação. Configurações locais explícitas de Python, modelos e saída continuam compatíveis; as configurações antigas de FaceFusion e YuNet/SFace são migradas. A escolha de um perfil disponível é persistida, e cada trabalho guarda o perfil que recebeu ao entrar na fila.
 
 | Nível | Modelo | Quando usar |
 | --- | --- | --- |
 | Médio | HyperSwap 1a | Padrão em 256 px para rostos bem visíveis. |
 | Avançado | HyperSwap 1a + XSeg | Usa uma máscara extra para preservar oclusões na imagem original. |
+| Alta qualidade | HyperSwap 1a 512 + XSeg | Compõe o rosto em 512 px com quatro inferências de 256 px por face e por quadro. Usa os mesmos pesos do perfil 1a + XSeg. |
 | Avançado | HyperSwap 1b + XSeg | Variante de síntese em 256 px para comparação, com a mesma máscara extra. |
 
-O seletor só habilita perfis com pesos que passam na verificação de integridade e numa inferência sintética pelo runtime isolado local. O teste verifica compatibilidade básica, sem estimar o tempo de um vídeo inteiro. Os pesos opcionais `xseg_1.onnx` e `hyperswap_1b_256.onnx` seguem no diretório local de modelos. O app informa quando algum arquivo está ausente.
+A interface permite inspecionar qualquer perfil. Somente perfis com pesos verificados e com inferência sintética bem-sucedida pelo runtime isolado local podem ser enviados à fila. O teste verifica compatibilidade básica, sem estimar o tempo de um vídeo inteiro. Os pesos opcionais `xseg_1.onnx` e `hyperswap_1b_256.onnx` seguem no diretório local de modelos. O app mostra o motivo do bloqueio observado no teste.
 
 ## Runtime e isolamento
 
