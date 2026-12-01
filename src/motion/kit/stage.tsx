@@ -1,17 +1,49 @@
 import quadrinhosHq from '../../../assets/kit/backgrounds/quadrinhos-hq.png';
 import React, { createContext, useContext } from 'react';
 import { createPortal } from 'react-dom';
-import { AbsoluteFill, Img, OffthreadVideo, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Img as RImg, OffthreadVideo, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import { C, Halftone, Espiral, Stars, ease } from './fx';
 import { PapelDobrasReal, PapelFacetado } from './papel';
 
 export const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
-export type Asset = { src: string; kind: 'image' | 'video'; w?: number; h?: number };
+export type Asset = { src: string; kind: 'image' | 'video'; w?: number; h?: number; obra?: string };
 /** Imagem bem mais alta que larga (capa de HQ, pôster). */
 export const isPortrait = (asset?: Asset | null) => Boolean(asset && asset.kind === 'image' && asset.w && asset.h && asset.h > asset.w * 1.1);
 export const Assets = createContext<Record<string, Asset>>({});
 export const useAsset = (ref?: string): Asset | null => { const assets = useContext(Assets); if (!ref) return null; const id = ref.startsWith('media:') ? ref.slice(6) : ref; return assets[id] || null; };
 export type Base = { len: number };
+
+/**
+ * Regra das obras: mídia de filme, desenho ou série sai ESPELHADA (flip horizontal) e com filtro de TV forte por padrão;
+ * jogo e HQ não. O tipo vem do beat (`obra`, `espelhar`) ou da própria mídia (`obra` na importação). Só a mídia espelha:
+ * textos, legendas e logos por cima continuam legíveis.
+ */
+export const OBRAS_ESPELHADAS = new Set(['filme', 'desenho', 'serie']);
+export type ObraBeat = { obra?: string; espelhar?: boolean };
+export const ObraCtx = createContext<ObraBeat>({});
+export const useObra = () => useContext(ObraCtx);
+/** A mídia `asset` deve sair espelhada neste beat? */
+export const deveEspelhar = (beat: ObraBeat, asset?: Partial<Asset> | null) => beat.espelhar ?? OBRAS_ESPELHADAS.has(beat.obra || asset?.obra || '');
+/** Tipo efetivo da obra (beat primeiro, depois a mídia). */
+export const tipoObra = (beat: ObraBeat, asset?: Partial<Asset> | null) => beat.obra || asset?.obra;
+/**
+ * Estilo espelhado sem mudar o enquadramento: espelha o resultado em torno do centro do elemento, mesmo quando a mídia
+ * tem `transformOrigin` fora do centro (foco no rosto): a origem é espelhada e um translate compensa a diferença.
+ */
+export const estiloEspelhado = (style: React.CSSProperties = {}): React.CSSProperties => {
+  const origem = String(style.transformOrigin || '50% 50%').trim().split(/\s+/);
+  const x = /%$/.test(origem[0]) ? parseFloat(origem[0]) : origem[0] === 'left' ? 0 : origem[0] === 'right' ? 100 : 50;
+  const resto = origem.slice(1).join(' ') || '50%';
+  const ajuste = Math.abs(x - 50) > 0.01 ? ` translateX(${(100 - 2 * x).toFixed(2)}%)` : '';
+  return { ...style, transformOrigin: `${100 - x}% ${resto}`, transform: `scaleX(-1) ${style.transform || ''}${ajuste}`.trim() };
+};
+/** `Img` do kit: igual ao do Remotion, mas espelha sozinho as mídias da obra que devem sair espelhadas (pela regra acima). */
+export const Img: React.FC<React.ComponentProps<typeof RImg>> = props => {
+  const assets = useContext(Assets); const beat = useObra();
+  const asset = Object.values(assets).find(a => a.src === props.src);
+  const flip = asset ? deveEspelhar(beat, asset) : false;
+  return <RImg {...props} data-espelhada={flip ? '1' : undefined} style={flip ? estiloEspelhado(props.style) : props.style} />;
+};
 export type Bg = 'estrelas' | 'espiral' | 'meio-tom' | 'solido' | 'gradiente' | 'grade-neon' | 'papel' | 'papel-dobras' | 'halftone' | 'quadrinhos';
 /** Cores nomeadas (fundos e textos): as três da HQ mais uma paleta moderna e sólida para o fundo `solido`. */
 export const COLORS: Record<string, string> = { branco: '#FFFFFF', preto: '#0E0E12', cinza: '#2B2D35', 'cinza-claro': '#D9DCE3', amarelo: '#FFD21F', vermelho: '#FF3B4E', azul: '#2F6BFF', verde: '#19C37D', roxo: '#7B5CFF', laranja: '#FF8A1F', tinta: C.ink };
@@ -109,7 +141,7 @@ export const Camera: React.FC<{ children: React.ReactNode; push?: number; from?:
 
 /** Mídia (imagem ou vídeo sem áudio) cobrindo a caixa, com Ken Burns: entrar, sair ou panorâmica. */
 export const Media: React.FC<{ asset: Asset | null; len: number; motion?: 'entrar' | 'sair' | 'panoramica' | 'fixo'; fit?: 'cover' | 'contain'; style?: React.CSSProperties; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string }> = ({ asset, len, motion = 'entrar', fit = 'cover', style: extra, inicio = 0, som = false, volume = 1, zoom = 1, foco }) => {
-  const f = useCurrentFrame(); const { fps } = useVideoConfig();
+  const f = useCurrentFrame(); const { fps } = useVideoConfig(); const beat = useObra();
   if (!asset) return <AbsoluteFill style={{ background: C.ink }} />;
   const t = f / Math.max(1, len);
   const scale = (motion === 'fixo' ? 1 : fit === 'contain' ? (motion === 'sair' ? 0.98 - 0.04 * t : 0.94 + 0.04 * t) : (motion === 'sair' ? 1.18 - 0.14 * t : 1.04 + 0.14 * t)) * zoom;
@@ -117,5 +149,7 @@ export const Media: React.FC<{ asset: Asset | null; len: number; motion?: 'entra
   // `foco` (object-position) escolhe a parte que fica no quadro quando a mídia é cortada (ex.: '50% 20%' = rosto no alto).
   const style: React.CSSProperties = { width: '100%', height: '100%', objectFit: fit, objectPosition: foco, transform: `scale(${scale}) translateX(${x}%)`, transformOrigin: foco, ...extra };
   // Vídeo: `inicio` escolhe o trecho da fonte; `som` deixa ouvir o áudio original (trecho com pausa na narração).
-  return asset.kind === 'video' ? <OffthreadVideo src={asset.src} muted={!som} volume={som ? volume : 0} trimBefore={Math.max(0, Math.round(inicio * fps))} style={style} /> : <Img src={asset.src} style={style} />;
+  if (asset.kind !== 'video') return <Img src={asset.src} style={style} />;
+  const flip = deveEspelhar(beat, asset);
+  return <OffthreadVideo src={asset.src} muted={!som} volume={som ? volume : 0} trimBefore={Math.max(0, Math.round(inicio * fps))} style={flip ? estiloEspelhado(style) : style} data-espelhada={flip ? '1' : undefined} />;
 };

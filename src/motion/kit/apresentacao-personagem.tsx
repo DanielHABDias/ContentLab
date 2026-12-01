@@ -1,5 +1,6 @@
 import React from 'react';
-import { AbsoluteFill, Easing, Img, interpolate, random, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Easing, interpolate, random, useCurrentFrame } from 'remotion';
+import { Img } from './stage';
 import { C, Flash, TextoBrilho, VinhetaCinema, anticipate, ease, pop, shake } from './fx';
 import { Background, BackgroundLayer, Base, Bg, color, fit, useAsset, useStage } from './stage';
 import { ApresentacaoCartaz, CartazProps } from './cartaz';

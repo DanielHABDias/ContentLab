@@ -195,31 +195,40 @@ export const Panel: React.FC<{ x: number; y: number; w: number; h: number; rotat
   <div style={{ position: 'absolute', left: x, top: y, width: w, height: h, background: bg, border: `8px solid ${C.ink}`, boxShadow: `14px 14px 0 ${C.ink}`, transform: `rotate(${rotate}deg)`, overflow: 'hidden', ...style }}>{children}</div>
 );
 
-/** Mídia vista numa TV: `forte` (cenas de filme) escurece, dessatura e borra a imagem, e as camadas de {@link TelaTV} deixam as linhas, a máscara e o ruído bem visíveis. */
-export const tvFilter = (nivel: 'normal' | 'forte') => nivel === 'forte' ? 'contrast(1.22) saturate(.78) brightness(.9) blur(.7px)' : undefined;
+/** Intensidade do filtro de TV: `leve` (0,35), `forte` (1) ou um número 0–1; `true` vale leve. */
+export type NivelTV = boolean | 'leve' | 'normal' | 'forte' | number;
+export const intensidadeTV = (nivel: NivelTV | undefined) => nivel === true || nivel === 'leve' || nivel === 'normal' ? 0.35 : nivel === 'forte' ? 1 : typeof nivel === 'number' ? Math.max(0, Math.min(1, nivel)) : 0;
+/** Filtro de cor da mídia na TV (só a mídia): contraste, saturação de tubo e um leve borrão proporcional ao quadro. */
+export const tvFilter = (nivel: NivelTV | undefined, menor = 1080) => { const k = intensidadeTV(nivel); return k > 0 ? `contrast(${(1 + 0.28 * k).toFixed(2)}) saturate(${(1 + 0.12 * k).toFixed(2)}) brightness(${(1 - 0.08 * k).toFixed(2)}) blur(${(0.45 * k * menor / 1080).toFixed(2)}px)` : undefined; };
 
 /**
- * Efeito de TV de tubo por cima da mídia. `normal` = linhas leves e vinheta (padrão do kit).
- * `forte` = linhas marcadas, máscara RGB, aberração cromática nas bordas, banda de varredura rolando,
- * oscilação de brilho e ruído novo a cada quadro: serve para trechos de filme, série e gravações antigas.
+ * TV de tubo por cima da mídia, aplicada UMA vez e proporcional à menor dimensão do quadro (igual em 16:9 e 9:16):
+ * linhas de varredura suaves (gradiente senoidal, sem degrau duro que vira moiré quando a prévia reduz o vídeo), máscara
+ * RGB de fósforo, borda curva escura com aberração colorida, banda de varredura que rola, ruído novo a cada quadro e
+ * oscilação de brilho. `nivel`: `leve`, `forte` (cenas de filme, desenho e série) ou número 0–1.
  */
-export const TelaTV: React.FC<{ nivel?: 'normal' | 'forte' }> = ({ nivel = 'normal' }) => {
-  const f = useCurrentFrame();
-  if (nivel === 'normal') return <AbsoluteFill style={{ background: 'repeating-linear-gradient(to bottom, rgba(0,0,0,.18) 0 2px, transparent 2px 5px)', boxShadow: 'inset 0 0 120px rgba(0,0,0,.8)' }} />;
-  const flicker = 0.05 + 0.05 * random(`tv-flicker-${f}`);
-  const band = ((f * 6) % 1400) - 200;
+export const TelaTV: React.FC<{ nivel?: NivelTV }> = ({ nivel = 'leve' }) => {
+  const f = useCurrentFrame(); const { width: W, height: H } = useVideoConfig();
+  const k = intensidadeTV(nivel); if (k <= 0) return null;
+  const u = Math.min(W, H) / 1080;
+  const periodo = Math.max(3, Math.round(5 * u)); const fosforo = periodo * 1.5;
+  const linhas = (0.22 + 0.34 * k).toFixed(3);
+  const flicker = (0.03 + 0.05 * random(`tv-flicker-${f}`)) * k;
+  const banda = ((f * 0.012) % 1.3 - 0.15) * H; const bandaH = H * 0.14;
   const seed = Math.floor(random(`tv-noise-${f}`) * 997);
+  const borda = Math.min(W, H) * (0.08 + 0.1 * k);
   return (
-    <AbsoluteFill style={{ pointerEvents: 'none' }}>
-      <AbsoluteFill style={{ background: 'repeating-linear-gradient(to bottom, rgba(0,0,0,.42) 0 2px, transparent 2px 4px)' }} />
-      <AbsoluteFill style={{ background: 'repeating-linear-gradient(to right, rgba(255,0,0,.09) 0 1px, rgba(0,255,0,.09) 1px 2px, rgba(0,80,255,.09) 2px 3px)', mixBlendMode: 'screen' }} />
-      <AbsoluteFill style={{ boxShadow: 'inset 12px 0 26px rgba(255,0,60,.28), inset -12px 0 26px rgba(0,200,255,.28), inset 0 0 190px rgba(0,0,0,.92)' }} />
-      <div style={{ position: 'absolute', left: 0, right: 0, top: band, height: 140, background: 'linear-gradient(to bottom, transparent, rgba(255,255,255,.1), transparent)' }} />
-      <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0, opacity: 0.2, mixBlendMode: 'overlay' }}>
-        <filter id={`tv-ruido-${seed}`}><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed={seed} /><feColorMatrix type="saturate" values="0" /></filter>
+    <AbsoluteFill data-tela-tv={k.toFixed(2)} style={{ pointerEvents: 'none', overflow: 'hidden' }}>
+      <AbsoluteFill style={{ backgroundImage: `repeating-linear-gradient(to bottom, rgba(0,0,0,${linhas}) 0px, rgba(0,0,0,0) ${periodo * 0.5}px, rgba(0,0,0,${linhas}) ${periodo}px)` }} />
+      <AbsoluteFill style={{ backgroundImage: `repeating-linear-gradient(to right, rgba(255,40,40,${(0.1 * k).toFixed(3)}) 0px, rgba(40,255,90,${(0.1 * k).toFixed(3)}) ${fosforo / 3}px, rgba(40,90,255,${(0.1 * k).toFixed(3)}) ${(fosforo * 2) / 3}px, rgba(255,40,40,${(0.1 * k).toFixed(3)}) ${fosforo}px)`, mixBlendMode: 'screen' }} />
+      <div style={{ position: 'absolute', left: 0, right: 0, top: banda, height: bandaH, background: `linear-gradient(to bottom, transparent, rgba(255,255,255,${(0.05 + 0.08 * k).toFixed(3)}), transparent)` }} />
+      <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0, opacity: 0.1 + 0.16 * k, mixBlendMode: 'overlay' }}>
+        <filter id={`tv-ruido-${seed}`}><feTurbulence type="fractalNoise" baseFrequency={(0.9 / Math.max(0.5, u)).toFixed(3)} numOctaves="2" seed={seed} /><feColorMatrix type="saturate" values="0" /></filter>
         <rect width="100%" height="100%" filter={`url(#tv-ruido-${seed})`} />
       </svg>
-      <AbsoluteFill style={{ background: `rgba(255,255,255,${flicker})`, mixBlendMode: 'soft-light' }} />
+      <AbsoluteFill style={{ boxShadow: `inset ${(borda * 0.1).toFixed(1)}px 0 ${(borda * 0.22).toFixed(1)}px rgba(255,0,60,${(0.3 * k).toFixed(2)}), inset ${(-borda * 0.1).toFixed(1)}px 0 ${(borda * 0.22).toFixed(1)}px rgba(0,200,255,${(0.3 * k).toFixed(2)})` }} />
+      <AbsoluteFill style={{ background: `radial-gradient(ellipse 75% 70% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,${(0.35 + 0.4 * k).toFixed(2)}) 100%)` }} />
+      <AbsoluteFill style={{ background: `rgba(255,255,255,${flicker.toFixed(3)})`, mixBlendMode: 'soft-light' }} />
     </AbsoluteFill>
   );
 };

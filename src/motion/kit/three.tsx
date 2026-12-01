@@ -5,6 +5,7 @@ import { AbsoluteFill, continueRender, delayRender, interpolate, useCurrentFrame
 import * as THREE from 'three';
 import { ANTON, C, Punch, pop, slide } from './fx';
 import { Assets, Background } from './scenes';
+import { deveEspelhar, useObra } from './stage';
 
 /*
  * Cenas 3D do kit (Three.js via @remotion/three). O render precisa de WebGL: o editor usa
@@ -38,7 +39,10 @@ const useImageTexture = (src?: string) => {
 };
 
 type PanelProps = { position: [number, number, number]; rotation: [number, number, number]; tint: string };
-const PanelMesh: React.FC<PanelProps & { texture: THREE.Texture | null; aspect: number }> = ({ texture, aspect, position, rotation, tint }) => {
+/** Regra das obras: textura de filme/desenho/série espelhada (u → 1 − u), sem mudar o painel. */
+const espelharTextura = (texture: THREE.Texture | null, flip: boolean) => { if (texture) { texture.repeat.x = flip ? -1 : 1; texture.offset.x = flip ? 1 : 0; } };
+const PanelMesh: React.FC<PanelProps & { texture: THREE.Texture | null; aspect: number; flip?: boolean }> = ({ texture, aspect, position, rotation, tint, flip = false }) => {
+  espelharTextura(texture, flip);
   const h = 2.6; const w = Math.min(4.8, h * aspect);
   return (
     <group position={position} rotation={rotation}>
@@ -48,13 +52,13 @@ const PanelMesh: React.FC<PanelProps & { texture: THREE.Texture | null; aspect: 
     </group>
   );
 };
-const ImagePanel: React.FC<PanelProps & { src?: string }> = ({ src, ...rest }) => {
+const ImagePanel: React.FC<PanelProps & { src?: string; flip?: boolean }> = ({ src, ...rest }) => {
   const texture = useImageTexture(src);
   const image = texture?.image as HTMLImageElement | undefined;
   return <PanelMesh texture={texture} aspect={image?.width ? image.width / image.height : 16 / 9} {...rest} />;
 };
 /** Vídeo da obra como textura, quadro a quadro (o painel antes ficava vazio com vídeo). */
-const VideoPanel: React.FC<PanelProps & { src: string; w?: number; h?: number }> = ({ src, w, h, ...rest }) => {
+const VideoPanel: React.FC<PanelProps & { src: string; w?: number; h?: number; flip?: boolean }> = ({ src, w, h, ...rest }) => {
   const texture = useOffthreadVideoTexture({ src });
   const advance = useThree(state => state.advance);
   if (texture) texture.colorSpace = THREE.SRGBColorSpace;
@@ -62,8 +66,9 @@ const VideoPanel: React.FC<PanelProps & { src: string; w?: number; h?: number }>
   React.useLayoutEffect(() => { if (texture) advance(performance.now()); }, [texture, advance]);
   return <PanelMesh texture={texture} aspect={w && h ? w / h : 16 / 9} {...rest} />;
 };
-const Panel3D: React.FC<PanelProps & { asset?: { src: string; kind: 'image' | 'video'; w?: number; h?: number } }> = ({ asset, ...rest }) =>
-  asset?.kind === 'video' ? <VideoPanel src={asset.src} w={asset.w} h={asset.h} {...rest} /> : <ImagePanel src={asset?.src} {...rest} />;
+const Panel3D: React.FC<PanelProps & { asset?: { src: string; kind: 'image' | 'video'; w?: number; h?: number; obra?: string }; flip?: boolean }> = ({ asset, flip = false, ...rest }) => {
+  return asset?.kind === 'video' ? <VideoPanel src={asset.src} w={asset.w} h={asset.h} flip={flip} {...rest} /> : <ImagePanel src={asset?.src} flip={flip} {...rest} />;
+};
 
 /**
  * Voo de câmera por painéis HQ no espaço: cada painel é uma mídia da obra, em zigue-zague e
@@ -71,7 +76,7 @@ const Panel3D: React.FC<PanelProps & { asset?: { src: string; kind: 'image' | 'v
  */
 export const Paineis3D: React.FC<Base & { paineis: Array<{ midia?: string; rotulo?: string }>; conclusao?: string; fundo?: 'estrelas' | 'meio-tom' | 'solido'; tom?: string }> = ({ len, paineis, conclusao, fundo = 'estrelas', tom }) => {
   const frame = useCurrentFrame(); const { width, height } = useVideoConfig();
-  const assets = useContext(Assets);
+  const assets = useContext(Assets); const obra = useObra();
   const n = Math.max(1, paineis.length);
   const gap = 7; const tints = [C.yellow, C.red, C.blue];
   const place = (i: number): [number, number, number] => [(i % 2 ? 1 : -1) * 1.5, (i % 3 - 1) * 0.35, -i * gap];
@@ -90,7 +95,7 @@ export const Paineis3D: React.FC<Base & { paineis: Array<{ midia?: string; rotul
         <Rig position={cam} target={[cam[0] * 0.9, cam[1], cam[2] - 6]} />
         {paineis.map((panel, k) => {
           const id = panel.midia?.startsWith('media:') ? panel.midia.slice(6) : panel.midia;
-          return <Panel3D key={k} asset={id ? assets[id] : undefined} position={place(k)} rotation={[0, (k % 2 ? -1 : 1) * 0.22, (k % 2 ? 1 : -1) * 0.04]} tint={tints[k % 3]} />;
+          return <Panel3D key={k} asset={id ? assets[id] : undefined} flip={id ? deveEspelhar(obra, assets[id]) : false} position={place(k)} rotation={[0, (k % 2 ? -1 : 1) * 0.22, (k % 2 ? 1 : -1) * 0.04]} tint={tints[k % 3]} />;
         })}
       </ThreeCanvas>
       {current?.rotulo && local > step * 0.3 && (

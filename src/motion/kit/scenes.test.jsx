@@ -17,16 +17,17 @@ test('kinetic type on a yellow background turns white instead of using a black b
   expect(screen.getByText('CHANCE?').style.color).toBe('rgb(255, 255, 255)');
 });
 
-test('the strong TV filter adds visible scanlines, a rolling band and noise; the normal one stays light', async () => {
+test('the TV filter is applied once, proportional to the smaller side: strong is clearly heavier than light', async () => {
   const { TelaTV, tvFilter } = await import('./fx');
   const { container: strong } = render(<TelaTV nivel="forte"/>);
+  expect(strong.querySelectorAll('[data-tela-tv]').length).toBe(1);
   expect(strong.querySelector('svg feTurbulence')).not.toBeNull();
-  expect(strong.innerHTML).toContain('rgba(0, 0, 0, 0.42)');
-  const { container: light } = render(<TelaTV/>);
-  expect(light.querySelector('svg')).toBeNull();
-  expect(light.innerHTML).toContain('rgba(0, 0, 0, 0.18)');
-  expect(tvFilter('normal')).toBeUndefined();
-  expect(tvFilter('forte')).toContain('contrast');
+  expect(strong.innerHTML).toMatch(/rgba\(0, 0, 0, 0\.56\)/);
+  const { container: light } = render(<TelaTV nivel="leve"/>);
+  expect(light.querySelector('[data-tela-tv]').getAttribute('data-tela-tv')).toBe('0.35');
+  expect(render(<TelaTV nivel={false}/>).container.querySelector('[data-tela-tv]')).toBeNull();
+  expect(tvFilter(false)).toBeUndefined();
+  expect(tvFilter('forte')).toContain('contrast(1.28)');
 });
 
 test('animation helpers anticipate, overshoot and settle', async () => {

@@ -16,7 +16,9 @@
     "Legenda palavra a palavra: nos Shorts (9:16) o tempo todo; no vídeo longo (16:9) só em trechos — o gancho dos primeiros segundos e os apartes do personagem — com legenda: false nos outros beats.",
     "Trecho com o áudio original da obra: o plano ganha pausas [{ em, duracao }] (em = segundo da narração montada, entre duas palavras); durante a pausa a voz para, a trilha abaixa e o beat é evidencia com som:true e inicio no trecho. Os beats seguintes andam duracao segundos para frente.",
     "Vídeo longo termina com telafinal (5–20 s) depois da última fala; a trilha continua até o fim e sai em fade (music.fade).",
-    "Use imagem grande (pelo menos ~1000 px no lado maior) quando ela ocupa a tela; capa vertical entra em painel em pé (evidencia sem cheia) ou em tela cheia com foco no rosto."
+    "Use imagem grande (pelo menos ~1000 px no lado maior) quando ela ocupa a tela; capa vertical entra em painel em pé (evidencia sem cheia) ou em tela cheia com foco no rosto.",
+    "Mídia de filme, desenho ou série sai sempre ESPELHADA (flip horizontal) em qualquer cena, extra ou thumbnail do kit, e com filtro de TV forte na evidência; jogo e HQ não. Marque o tipo na importação (`obra`) ou no beat (`obra`; `espelhar: false` desliga). Texto, legenda, logo e o personagem do canal nunca espelham",
+    "Cena da obra CRUA em tela cheia (evidencia com cheia, sem câmera, fala flutuante ou reação) leva a moldura: marca d'água do canal em cima e caixinha com o nome da obra (`moldura: { obra, subtitulo }` no beat). Mídia dentro de cena do kit não leva moldura"
   ],
   "humores": [
     "bravo",
@@ -311,7 +313,7 @@
         "humor": "reação do personagem no canto (só a parte de cima); usar pouco",
         "movimento": "entrar, sair, panoramica ou fixo (sem movimento de câmera ou zoom animado; vídeo continua tocando)",
         "fundo": "fundo (padrão halftone)",
-        "tela": "true = moldura de TV com linhas leves (uso geral); \"forte\" = TV de tubo marcada (linhas, máscara RGB, aberração, banda rolando, ruído e imagem mais escura/dessaturada): use em trechos de filme, série e gravação antiga",
+        "tela": "filtro de TV: 'leve' (ou true) | 'forte' | número 0–1. Padrão: 'forte' quando a obra do beat (ou da mídia) é filme, desenho ou série; nenhum nos outros casos. Forte = linhas de varredura, máscara RGB, borda curva com aberração, banda que rola e ruído, proporcional à menor dimensão do quadro (igual em 16:9 e 9:16)",
         "cheia": "true = a mídia ocupa a tela inteira (sem painel)",
         "inicio": "vídeo: segundo da fonte em que o trecho começa (evita abrir no logo do estúdio)",
         "som": "vídeo: true toca o áudio original (use junto de uma pausa na narração, campo pausas do plano)",
@@ -393,6 +395,66 @@
           },
           "previa": {
             "segundos": 4
+          }
+        },
+        "tv": {
+          "uso": "cena de filme, desenho ou série (campo do beat `obra: 'filme'`): mídia ESPELHADA, filtro de TV forte e, por ser mídia crua em tela cheia, a moldura (marca d'água do canal em cima e caixinha com o nome da obra que abre do meio). `obra`, `espelhar` e `moldura` são campos do beat, não props da cena",
+          "exemplo": {
+            "midia": "media:<id-a>",
+            "cheia": true,
+            "obra": "filme",
+            "moldura": {
+              "obra": "NOME DA OBRA",
+              "subtitulo": "1989 · A CENA DO PORTÃO"
+            }
+          },
+          "previa": {
+            "segundos": 5
+          }
+        },
+        "jogo": {
+          "uso": "cena de jogo (`obra: 'jogo'`): sem espelhar e sem TV; como é mídia crua em tela cheia, recebe a moldura padrão",
+          "exemplo": {
+            "midia": "media:<id-a>",
+            "cheia": true,
+            "obra": "jogo",
+            "moldura": {
+              "obra": "NOME DO JOGO"
+            }
+          },
+          "previa": {
+            "segundos": 5
+          }
+        },
+        "molduraCinema": {
+          "uso": "moldura estilo cinema: faixas pretas finas com a marca d'água em cima e o nome da obra em neon embaixo",
+          "exemplo": {
+            "midia": "media:<id-a>",
+            "cheia": true,
+            "obra": "serie",
+            "moldura": {
+              "obra": "NOME DA SÉRIE",
+              "subtitulo": "T2 · EP. 5",
+              "estilo": "cinema"
+            }
+          },
+          "previa": {
+            "segundos": 5
+          }
+        },
+        "molduraCantos": {
+          "uso": "moldura estilo cantos: cantoneiras de tinta e amarelo, nome da obra em neon",
+          "exemplo": {
+            "midia": "media:<id-a>",
+            "cheia": true,
+            "obra": "desenho",
+            "moldura": {
+              "obra": "NOME DO DESENHO",
+              "estilo": "cantos"
+            }
+          },
+          "previa": {
+            "segundos": 5
           }
         }
       }

@@ -1,5 +1,6 @@
 import React, { createContext, useContext } from 'react';
-import { AbsoluteFill, Img, interpolate, random, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, interpolate, random, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Img } from './stage';
 import { useWindowedAudioData, visualizeAudio } from '@remotion/media-utils';
 import { C, LuzCinema, TextoBrilho, anticipate, ease, pop } from './fx';
 import { PersonagemPose, useHasPersonagem } from './Personagem';

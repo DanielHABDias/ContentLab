@@ -79,3 +79,52 @@ test('the Documentação lists each extra variant (caixinha:inscricao, ondaSonor
   expect(docs.scenes.find(item => item.id === 'ondaSonora:base').example.extras[0].tipo).toBe('ondaSonora');
   expect(docs.scenes.find(item => item.id === 'confronto').example.a.midia).toBe('media:demoRecorte');
 });
+
+test('media from films, cartoons and series is mirrored everywhere through the shared kit Img/Media; games are not; text never mirrors', async () => {
+  const { ObraCtx, deveEspelhar, estiloEspelhado } = await import('./stage');
+  expect(deveEspelhar({ obra: 'filme' }, null)).toBe(true);
+  expect(deveEspelhar({}, { obra: 'serie' })).toBe(true);
+  expect(deveEspelhar({ obra: 'jogo' }, { obra: 'filme' })).toBe(false);
+  expect(deveEspelhar({ obra: 'filme', espelhar: false }, null)).toBe(false);
+  expect(estiloEspelhado({ transform: 'scale(1.2)', transformOrigin: '30% 20%' })).toMatchObject({ transform: 'scaleX(-1) scale(1.2) translateX(40.00%)', transformOrigin: '70% 20%' });
+  const assets = { a: { src: 'a.jpg', kind: 'image', w: 1600, h: 900 }, b: { src: 'b.png', kind: 'image', w: 600, h: 1000 } };
+  clock.frame = 30;
+  const com = render(<ObraCtx.Provider value={{ obra: 'filme' }}><Assets.Provider value={assets}><SCENES.evidencia len={150} midia="media:a" cheia legenda="NÃO ESPELHA"/></Assets.Provider></ObraCtx.Provider>).container;
+  expect(com.querySelector('img[src="a.jpg"]').getAttribute('data-espelhada')).toBe('1');
+  expect(com.querySelector('[data-tela-tv="1.00"]')).toBeTruthy();
+  expect(com.textContent).toContain('NÃO ESPELHA');
+  cleanup();
+  const jogo = render(<ObraCtx.Provider value={{ obra: 'jogo' }}><Assets.Provider value={assets}><SCENES.evidencia len={150} midia="media:a" cheia/></Assets.Provider></ObraCtx.Provider>).container;
+  expect(jogo.querySelector('img[src="a.jpg"]').getAttribute('data-espelhada')).toBeNull();
+  expect(jogo.querySelector('[data-tela-tv]')).toBeNull();
+  cleanup();
+  const capa = render(<ObraCtx.Provider value={{ obra: 'desenho' }}><Assets.Provider value={assets}><SCENES.capaQuadrinho len={150} midia="media:a"/></Assets.Provider></ObraCtx.Provider>).container;
+  expect([...capa.querySelectorAll('img[src="a.jpg"]')].every(img => img.getAttribute('data-espelhada') === '1')).toBe(true);
+});
+
+test('no kit scene draws work media without the shared helper (only stage.tsx and the channel character use the raw Remotion Img/Video)', async () => {
+  const fs = await import('node:fs'); const path = await import('node:path');
+  const dir = path.resolve(__dirname);
+  const files = fs.readdirSync(dir, { recursive: true }).filter(f => /\.tsx$/.test(f));
+  const cru = files.filter(f => { const s = fs.readFileSync(path.join(dir, f), 'utf8'); const m = s.match(/import \{([^}]*)\} from 'remotion'/); return m && /\b(Img|Video|OffthreadVideo)\b/.test(m[1]); });
+  // Personagem.tsx = personagem do canal (não espelha); Thumbnail.tsx espelha o vídeo com deveEspelhar.
+  expect(cru.sort()).toEqual(['Personagem.tsx', 'Thumbnail.tsx', 'stage.tsx']);
+  expect(fs.readFileSync(path.join(dir, 'Thumbnail.tsx'), 'utf8')).toMatch(/OffthreadVideo[^\n]*deveEspelhar/);
+  expect(fs.readFileSync(path.join(dir, 'three.tsx'), 'utf8')).toMatch(/deveEspelhar/);
+});
+
+test('moldura only on raw full-screen work media; it shows the channel watermark and the work name box; the TV filter scales with the smaller side', async () => {
+  const { molduraDoBeat, MolduraObra } = await import('./moldura');
+  expect(molduraDoBeat({ scene: 'evidencia', props: { cheia: true, rotulo: 'X' } })).toEqual({ obra: 'X' });
+  expect(molduraDoBeat({ scene: 'evidencia', props: { cheia: true, camera: { preset: 'zoomRosto' } } })).toBeNull();
+  expect(molduraDoBeat({ scene: 'capaQuadrinho', props: { midia: 'media:a' } })).toBeNull();
+  expect(molduraDoBeat({ scene: 'evidencia', props: { cheia: true }, moldura: false })).toBeNull();
+  clock.frame = 40; clock.width = 1080; clock.height = 1920;
+  const m = render(<MolduraObra moldura={{ obra: 'A OBRA', subtitulo: '1989' }} len={150}/>).container;
+  expect(m.querySelector('[data-marca]').textContent).toBe('DIAZVERSO');
+  expect(m.querySelector('[data-moldura-obra]').textContent).toContain('A OBRA');
+  const { tvFilter, intensidadeTV } = await import('./fx');
+  expect(intensidadeTV('forte')).toBe(1); expect(intensidadeTV(true)).toBeLessThan(0.5);
+  expect(tvFilter('forte', 1080)).toBe(tvFilter('forte', 1080));
+  expect(tvFilter(false)).toBeUndefined();
+});

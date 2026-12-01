@@ -1,5 +1,6 @@
 import React, { useContext } from 'react';
-import { AbsoluteFill, Img, OffthreadVideo, CalculateMetadataFunction } from 'remotion';
+import { AbsoluteFill, OffthreadVideo, CalculateMetadataFunction } from 'remotion';
+import { Img, deveEspelhar, estiloEspelhado } from './stage';
 import { ANTON, C, Halftone, Espiral, resolvePublic, useAnton } from './fx';
 import { Figura, Mood, PersonagemCtx, Character, figW } from './Personagem';
 import { Asset, Assets, Background } from './scenes';
@@ -155,7 +156,7 @@ const Subject: React.FC<{ id?: string; style?: React.CSSProperties; fit?: 'cover
   const asset = id ? assets[id.startsWith('media:') ? id.slice(6) : id] : null;
   const css: React.CSSProperties = { width: '100%', height: '100%', objectFit: fit, objectPosition: foco, transform: zoom !== 1 ? `scale(${zoom})` : undefined, transformOrigin: foco, filter: 'contrast(1.12) saturate(1.2)', ...style };
   if (!asset) return <Espiral bg={C.ink} color="#1d1d28" />;
-  return asset.kind === 'video' ? <OffthreadVideo src={asset.src} muted style={css} /> : <Img src={asset.src} style={css} />;
+  return asset.kind === 'video' ? <OffthreadVideo src={asset.src} muted style={deveEspelhar({}, asset) ? estiloEspelhado(css) : css} /> : <Img src={asset.src} style={css} />;
 };
 
 /** Texto com contorno grosso, sombra sólida e deslocamento vermelho/azul; *palavra* fica amarela. */

@@ -1,6 +1,7 @@
 import React, { createContext, useContext } from 'react';
-import { AbsoluteFill, Img, OffthreadVideo, interpolate, random, useCurrentFrame, useVideoConfig, Easing } from 'remotion';
-import { ANTON, C, Halftone, LuzCinema, TextoBrilho, Panel, Punch, ROUND, Espiral, Stars, TelaTV, anticipate, ease, pop, shake, slide, tvFilter } from './fx';
+import { AbsoluteFill, interpolate, random, useCurrentFrame, useVideoConfig, Easing } from 'remotion';
+import { Img } from './stage';
+import { ANTON, C, Halftone, LuzCinema, TextoBrilho, Panel, Punch, ROUND, Espiral, Stars, TelaTV, NivelTV, anticipate, ease, pop, shake, slide, tvFilter } from './fx';
 import { Figura, Mood, PersonagemPose, figW, useHasPersonagem } from './Personagem';
 import { IconArt } from './icons';
 import { CameraQuadro, CameraSpec, FalaFlutuante, FalaSpec, LetrasQueda, estadoCamera, pontoNaTela, resolverCamera } from './cinema';
@@ -11,7 +12,7 @@ import { CameraQuadro, CameraSpec, FalaFlutuante, FalaSpec, LetrasQueda, estadoC
  * Todas as cenas são diagramadas para 16:9 (1920×1080) e para 9:16 (1080×1920, Shorts): no vertical,
  * o conteúdo fica entre 12% e 72% da altura, fora da faixa da interface do Shorts e da legenda.
  */
-import { Assets, Background, Camera, Media, isPortrait, useAsset, useStage, color, fit, clamp, Base, Bg } from './stage';
+import { Assets, Background, Camera, Media, OBRAS_ESPELHADAS, isPortrait, tipoObra, useAsset, useObra, useStage, color, fit, clamp, Base, Bg } from './stage';
 export { Assets, Background, Camera, Media, isPortrait, useStage } from './stage';
 export type { Asset } from './stage';
 import { NARRATIVE_SCENES } from './narrative';
@@ -117,9 +118,12 @@ export const PersonagemCena: React.FC<Base & { humor?: Mood; texto?: string; sub
 
 /** Evidência da obra: imagem/vídeo num painel HQ com Ken Burns, etiqueta, legenda e reação opcional do personagem (só a parte de cima, num canto). */
 /** Evidência: com `camera` a mídia segue pontos-chave (zoomRosto abre do rosto para a cena); `fala` põe palavras flutuantes ao lado da cabeça. */
-export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: string; rotulo?: string; legenda?: string; humor?: Mood; movimento?: 'entrar' | 'sair' | 'panoramica' | 'fixo'; fundo?: Bg; tom?: string; tela?: boolean | 'forte'; cheia?: boolean; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string; camera?: CameraSpec; fala?: FalaSpec }> = ({ len, midia, rotulo, legenda, humor, ajuste = 'cover', movimento = 'entrar', fundo = 'halftone', tom, tela = false, cheia, inicio, som, volume, zoom, foco, camera, fala }) => {
+export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: string; rotulo?: string; legenda?: string; humor?: Mood; movimento?: 'entrar' | 'sair' | 'panoramica' | 'fixo'; fundo?: Bg; tom?: string; tela?: NivelTV; cheia?: boolean; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string; camera?: CameraSpec; fala?: FalaSpec }> = ({ len, midia, rotulo, legenda, humor, ajuste = 'cover', movimento = 'entrar', fundo = 'halftone', tom, tela: telaProp, cheia, inicio, som, volume, zoom, foco, camera, fala }) => {
   const f = useCurrentFrame(); const { W, H, V } = useStage(); const { fps } = useVideoConfig();
   const asset = useAsset(midia);
+  // Filme, desenho e série: TV forte por padrão (a mídia já sai espelhada pelo Img/Media do kit).
+  const tela: NivelTV = telaProp ?? (OBRAS_ESPELHADAS.has(tipoObra(useObra(), asset) || '') ? 'forte' : false);
+  const tvMidia = tvFilter(tela, Math.min(W, H));
   const full = cheia ?? false;
   const reage = Boolean(humor) && useHasPersonagem();
   // Capa/pôster vertical no 16:9: painel em pé, do tamanho da proporção da imagem, para não cortar o rosto.
@@ -136,9 +140,9 @@ export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: s
       <Background kind={fundo} tint={tom} />
       {tall && <AbsoluteFill style={{ opacity: 0.6 }}><Media asset={asset} len={len} motion={movimento === 'fixo' ? 'fixo' : 'panoramica'} style={{ filter: 'blur(26px) brightness(.5) saturate(1.2)' }} /></AbsoluteFill>}
       <Panel x={box.x} y={box.y} w={box.w} h={box.h} rotate={full ? 0 : -1.2} bg={C.ink} style={tela ? { borderRadius: 30 } : full ? { border: 'none', boxShadow: 'none' } : undefined}>
-        {camera ? <CameraQuadro spec={camera} len={len}><Media asset={asset} len={len} fit={ajuste} motion="fixo" inicio={inicio} som={som} volume={volume} zoom={zoom} foco={focus} style={tela === 'forte' ? { filter: tvFilter('forte') } : undefined} /></CameraQuadro>
-          : <Media asset={asset} len={len} fit={ajuste} motion={movimento} inicio={inicio} som={som} volume={volume} zoom={zoom} foco={focus} style={tela === 'forte' ? { filter: tvFilter('forte') } : undefined} />}
-        {tela && <TelaTV nivel={tela === 'forte' ? 'forte' : 'normal'} />}
+        {camera ? <CameraQuadro spec={camera} len={len}><Media asset={asset} len={len} fit={ajuste} motion="fixo" inicio={inicio} som={som} volume={volume} zoom={zoom} foco={focus} style={tvMidia ? { filter: tvMidia } : undefined} /></CameraQuadro>
+          : <Media asset={asset} len={len} fit={ajuste} motion={movimento} inicio={inicio} som={som} volume={volume} zoom={zoom} foco={focus} style={tvMidia ? { filter: tvMidia } : undefined} />}
+        {tela ? <TelaTV nivel={tela} /> : null}
         {rotulo && <div style={{ position: 'absolute', left: 0, top: 0, background: C.yellow, borderRight: `7px solid ${C.ink}`, borderBottom: `7px solid ${C.ink}`, padding: '8px 22px', fontFamily: ANTON, fontSize: V ? 56 : 52, color: C.ink, transform: `translateX(${(1 - anticipate(f, 3, 12)) * -400}px)` }}>{rotulo}</div>}
       </Panel>
       {legenda && f >= 10 && <div style={{ position: 'absolute', left: V ? 50 : reage ? 140 : 260, right: V ? 50 : undefined, top: V ? box.y + box.h + 50 : undefined, bottom: V ? undefined : 70, textAlign: V ? 'center' : 'left', transform: `scale(${pop(f, 10)}) rotate(-1.5deg)`, transformOrigin: V ? 'center' : 'left' }}><span style={{ fontFamily: ANTON, fontSize: V ? 80 : 74, lineHeight: 1.3, color: '#fff', background: C.ink, padding: '4px 26px', boxShadow: `10px 10px 0 ${C.red}`, boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}>{legenda}</span></div>}

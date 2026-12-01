@@ -1,5 +1,6 @@
 import React, { useContext } from 'react';
-import { Easing, Img, interpolate, random, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Easing, interpolate, random, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Img } from './stage';
 import { ANTON, C, anticipate } from './fx';
 import { ExtraOnda, OndaExtra } from './onda-sonora';
 

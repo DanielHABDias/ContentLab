@@ -84,6 +84,8 @@ export const mediaRefSchema = z.object({
   name: z.string().max(255).optional(),
   source: z.object({ type: z.enum(['file', 'url', 'upload', 'generated']), value: z.string().max(4096) }).optional(),
   role: z.enum(['content', 'thumbnail', 'slide', 'narration', 'music', 'sfx', 'background', 'character']).optional(),
+  // Tipo da obra de onde a mídia veio: filme, desenho e série saem espelhados e com filtro de TV forte por padrão; jogo e HQ não.
+  obra: z.enum(['filme', 'desenho', 'serie', 'jogo', 'hq', 'outro']).optional(),
   importedAt: z.string().optional(),
   metadata: z.object({
     durationSeconds: z.number().nonnegative().nullable(),
@@ -179,6 +181,12 @@ export const motionBeatSchema = z.object({
     // Onda sonora quadrada que reage à narração (áudio real no render; palavras ou envelope sintético sem áudio).
     z.object({ tipo: z.literal('ondaSonora'), posicao: z.enum(['base', 'topo', 'canto-inferior-esquerdo', 'canto-inferior-direito']).optional(), estilo: z.enum(['barras', 'espelhada', 'blocos', 'degraus']).optional(), cor: z.string().max(20).optional(), tamanho: z.number().min(0.5).max(2).optional(), barras: z.number().int().min(4).max(64).optional(), at: z.number().min(0).max(120).default(0), duracao: z.number().min(0.5).max(120).optional() }),
   ])).max(6).optional(),
+  // Tipo da obra mostrada no beat (vale para as mídias dele): filme/desenho/série = espelhada e TV forte por padrão.
+  obra: z.enum(['filme', 'desenho', 'serie', 'jogo', 'hq', 'outro']).optional(),
+  // Espelhar as mídias da obra (sobrepõe o padrão do tipo); textos, legendas e logos nunca espelham.
+  espelhar: z.boolean().optional(),
+  // Moldura de cena inteira da obra: marca d'água do canal em cima e caixinha com o nome da obra embaixo.
+  moldura: z.union([z.boolean(), z.object({ obra: z.string().max(60).optional(), subtitulo: z.string().max(60).optional(), estilo: z.enum(['hq', 'cinema', 'cantos']).optional(), marca: z.union([z.boolean(), z.string().max(30)]).optional(), at: z.number().min(0).max(120).optional() })]).optional(),
   // Faixas de cinema (letterbox) ou ornamentais (trechos de filme) durante o beat inteiro.
   faixas: z.enum(['cinema', 'ornamento']).optional(),
 });

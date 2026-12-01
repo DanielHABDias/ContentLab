@@ -1,5 +1,6 @@
 import React from 'react';
-import { AbsoluteFill, Img, interpolate, random, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, interpolate, random, useCurrentFrame } from 'remotion';
+import { Img } from './stage';
 import { C, TextoBrilho, VinhetaCinema, anticipate, ease, pop, slide } from './fx';
 import { Background, Base, Bg, clamp, color, fit, useAsset, useStage } from './stage';
 import { rimLight } from './personagens-png';

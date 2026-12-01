@@ -11,6 +11,8 @@ import { BackgroundSlot } from './stage';
 import { TelaFinal } from './telafinal';
 import { narrationSegments, narrationToVideo, pauseWindows } from './pausas.js';
 import { InicioBeat, NarracaoCtx } from './onda-sonora';
+import { Moldura, MolduraObra, molduraDoBeat } from './moldura';
+import { ObraCtx } from './stage';
 
 /**
  * Composição única do roteiro em beats (contrato `contentlab-motion-v1`).
@@ -38,7 +40,7 @@ const Fluida: React.FC<{ len: number; tail: number; fluidIn: boolean; children: 
   );
 };
 
-export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; transicao?: 'fluida' | 'corte'; legenda?: boolean; extras?: Extra[]; faixas?: 'cinema' | 'ornamento' };
+export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; transicao?: 'fluida' | 'corte'; legenda?: boolean; extras?: Extra[]; faixas?: 'cinema' | 'ornamento'; obra?: string; espelhar?: boolean; moldura?: boolean | Moldura };
 export type Word = { start: number; end: number; text: string };
 export type MotionProps = {
   plan: { fps: number; width: number; height: number; duration: number; beats: Beat[]; captions?: boolean; musicVolume?: number; duck?: number; pausas?: Array<{ em: number; duracao: number }>; musicPause?: number; musicFade?: number; musicStart?: number; musicParts?: Array<{ at: number; inicio?: number; duracao?: number }>; voiceVolume?: number };
@@ -115,7 +117,7 @@ export const MotionVideo: React.FC<MotionProps> = (raw) => {
           const fluidIn = index > 0 && (beat.transicao ?? 'fluida') === 'fluida';
           // O beat que sai fica montado alguns quadros por baixo do próximo, que entra com fusão: o fundo e as formas se transformam sem corte seco.
           const tail = next && Math.abs(frames(next.at) - (frames(beat.at) + len)) <= 1 && (next.transicao ?? 'fluida') === 'fluida' ? FLUID_TAIL : 0;
-          return Scene ? <Sequence key={beat.id} from={frames(beat.at)} durationInFrames={len + tail} style={{ isolation: 'isolate', zIndex: 0 }}><InicioBeat.Provider value={frames(beat.at)}><Fluida len={len} tail={tail} fluidIn={fluidIn}><Scene len={len} {...(beat.props || {})} />{beat.extras?.length ? <Extras extras={beat.extras} fps={fps} beatLen={len} /> : null}{beat.faixas ? <FaixasBeat tipo={beat.faixas} /> : null}</Fluida></InicioBeat.Provider></Sequence> : null;
+          return Scene ? <Sequence key={beat.id} from={frames(beat.at)} durationInFrames={len + tail} style={{ isolation: 'isolate', zIndex: 0 }}><InicioBeat.Provider value={frames(beat.at)}><ObraCtx.Provider value={{ obra: beat.obra, espelhar: beat.espelhar }}><Fluida len={len} tail={tail} fluidIn={fluidIn}><Scene len={len} {...(beat.props || {})} />{beat.extras?.length ? <Extras extras={beat.extras} fps={fps} beatLen={len} /> : null}{beat.faixas ? <FaixasBeat tipo={beat.faixas} /> : null}{(() => { const m = molduraDoBeat(beat); return m ? <MolduraObra moldura={m} len={len} /> : null; })()}</Fluida></ObraCtx.Provider></InicioBeat.Provider></Sequence> : null;
         })}
         {beats.filter(b => b.flash !== false && b.transicao === 'corte' && b.at > 0).map(b => <Flash key={`f${b.id}`} at={frames(b.at)} length={5} />)}
         <Film />

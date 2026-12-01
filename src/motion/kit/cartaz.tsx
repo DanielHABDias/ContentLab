@@ -1,5 +1,6 @@
 import React from 'react';
-import { AbsoluteFill, Easing, Img, interpolate, random, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Easing, interpolate, random, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Img } from './stage';
 import { VinhetaCinema } from './fx';
 import { Faixas, LetrasQueda } from './cinema';
 import { Background, Base, Bg, color, fit, useAsset, useStage } from './stage';

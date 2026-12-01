@@ -1,5 +1,6 @@
 import React from 'react';
-import { AbsoluteFill, Easing, Img, interpolate, random, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Easing, interpolate, random, useCurrentFrame } from 'remotion';
+import { Img } from './stage';
 import { ANTON, C, LuzCinema, TextoBrilho, anticipate, ease, pop, shake } from './fx';
 import { Faixas } from './cinema';
 import { Background, Base, Bg, Media, clamp, color, fit, useAsset, useStage } from './stage';

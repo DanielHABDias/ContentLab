@@ -112,7 +112,7 @@ export class MotionRenderer {
       const file = `media/${id}${path.extname(item.uri).toLowerCase()}`; await place(item.uri, path.join(publicDir, file));
       // Largura e altura deixam a cena enquadrar imagem vertical sem cortar o rosto.
       const { width, height } = item.metadata || {};
-      assets[id] = { src: `public:${file}`, kind: item.kind === 'video' ? 'video' : 'image', ...(width && height ? { w: width, h: height } : {}) };
+      assets[id] = { src: `public:${file}`, kind: item.kind === 'video' ? 'video' : 'image', ...(width && height ? { w: width, h: height } : {}), ...(item.obra ? { obra: item.obra } : {}) };
     }
     return assets;
   }

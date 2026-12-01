@@ -16,6 +16,9 @@ const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'];
 const MAX_UPLOAD = 4 * 1024 ** 3;
 
 /** Operações de mídia (F16), sempre pelo núcleo versionado do projeto. */
+/** Tipos de obra aceitos na importação (filme, desenho e série saem espelhados e com TV forte no kit). */
+const OBRAS = new Set(['filme', 'desenho', 'serie', 'jogo', 'hq', 'outro']);
+
 export class MediaOperations {
   constructor(app, { transcriber = null } = {}) {
     this.app = app;
@@ -24,16 +27,16 @@ export class MediaOperations {
   }
 
   /** Vincula um arquivo já no cache ao projeto, sem duplicar o mesmo conteúdo. */
-  async attach(directory, imported, { rights = 'pending', source, name, role }) {
+  async attach(directory, imported, { rights = 'pending', source, name, role, obra }) {
     const project = await readProjectDirectory(directory);
     const duplicate = project.media.find(item => item.sha256 === imported.hash);
     if (duplicate) return { status: 'duplicate', mediaId: duplicate.id, name: duplicate.name || path.basename(duplicate.uri) };
-    const media = { id: imported.id, kind: kindOf(imported), uri: imported.path, sha256: imported.hash, rights, name: name || path.basename(source?.value || imported.path), source, ...(role ? { role } : {}), importedAt: new Date().toISOString(), metadata: summarize(imported.metadata), cuts: [], transcript: null };
+    const media = { id: imported.id, kind: kindOf(imported), uri: imported.path, sha256: imported.hash, rights, name: name || path.basename(source?.value || imported.path), source, ...(role ? { role } : {}), ...(OBRAS.has(obra) ? { obra } : {}), importedAt: new Date().toISOString(), metadata: summarize(imported.metadata), cuts: [], transcript: null };
     await this.app.runProjectAction({ path: directory, baseRevision: project.revision, action: { type: 'media.add', media } });
     return { status: 'imported', mediaId: media.id, name: media.name };
   }
 
-  async importFiles({ path: directory, sources = [], rights = 'pending', role }) {
+  async importFiles({ path: directory, sources = [], rights = 'pending', role, obra }) {
     if (role !== undefined && !['content', 'music', 'sfx'].includes(role)) throw new Error('Papel inválido: use content, music ou sfx');
     if (!Array.isArray(sources) || !sources.length || sources.length > 200 || sources.some(source => typeof source !== 'string')) throw new Error('Escolha de 1 a 200 arquivos');
     await this.app.requireFeature('media.import');
@@ -44,7 +47,7 @@ export class MediaOperations {
       for (const [index, source] of sources.entries()) {
         if (combined.aborted) throw abortError();
         progress({ done: index, total: sources.length, phase: `Importando ${path.basename(source)}` });
-        try { results.push({ source, ...(await this.attach(directory, await this.app.media.importFile(source), { rights, role, source: { type: 'file', value: path.resolve(source) } })) }); }
+        try { results.push({ source, ...(await this.attach(directory, await this.app.media.importFile(source), { rights, role, obra, source: { type: 'file', value: path.resolve(source) } })) }); }
         catch (error) { results.push({ source, status: 'failed', error: error.message }); }
       }
       progress({ done: sources.length, total: sources.length });
