@@ -53,7 +53,7 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
       if (request.method === 'POST' && url.pathname === '/api/v1/projects/action') return json(response, 200, await application.runProjectAction(await readJson(request)));
       if (request.method === 'GET' && url.pathname === '/api/v1/setup/status') return json(response, 200, await application.setupStatus());
       if (request.method === 'GET' && url.pathname === '/api/v1/setup/jobs') return json(response, 200, application.setupJobs());
-      const setupRoutes = { install: 'setupInstall', pause: 'setupPause', resume: 'setupResume', cancel: 'setupCancel', onboarding: 'setupOnboarding' };
+      const setupRoutes = { automatic: 'setupAutomatic', install: 'setupInstall', pause: 'setupPause', resume: 'setupResume', cancel: 'setupCancel', onboarding: 'setupOnboarding' };
       const setupMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/setup\/([a-z]+)$/);
       if (setupMatch && setupRoutes[setupMatch[1]]) return json(response, 200, await application[setupRoutes[setupMatch[1]]](await readJson(request)));
       if (request.method === 'GET' && url.pathname === '/api/v1/media/file') return await serveAudioOrMedia(request, response, await application.mediaFile({ path: url.searchParams.get('path'), mediaId: url.searchParams.get('media'), cutId: url.searchParams.get('cut') || undefined }));
@@ -86,7 +86,7 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
       if (request.method === 'POST' && url.pathname === '/api/v1/system/close-app') return json(response, 200, await application.systemCloseApp(await readJson(request)));
       if (request.method === 'GET' && url.pathname === '/api/v1/face-swap/media') return await serveMedia(request, response, await application.faceSwapMedia({ selection: url.searchParams.get('selection'), jobId: url.searchParams.get('job') }));
       if (request.method === 'GET' && url.pathname === '/api/v1/face-swap') return json(response, 200, await application.faceSwapStatus());
-      const faceSwapRoutes = { select: 'faceSwapSelect', configure: 'faceSwapConfigure', start: 'faceSwapStart', reveal: 'faceSwapReveal' };
+      const faceSwapRoutes = { install: 'faceSwapInstall', select: 'faceSwapSelect', configure: 'faceSwapConfigure', start: 'faceSwapStart', reveal: 'faceSwapReveal' };
       const faceSwapMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/face-swap\/([a-z]+)$/);
       if (faceSwapMatch && faceSwapRoutes[faceSwapMatch[1]]) return json(response, 200, await application[faceSwapRoutes[faceSwapMatch[1]]](await readJson(request)));
       if (request.method === 'GET' && url.pathname === '/api/v1/queue') return json(response, 200, await application.processingQueue());

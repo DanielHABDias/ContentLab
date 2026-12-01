@@ -1,3 +1,4 @@
+import { faceModelCatalog } from '../face-swap/models.js';
 /**
  * Catálogo único de dependências, compartilhado por `npm run doctor`, pela API
  * local e pelo assistente de primeira execução. Versões e checksums foram
@@ -12,7 +13,7 @@
  *             PyTorch escolhido pelo hardware e pesos numa revisão fixada do Hugging Face.
  */
 
-export const CATALOG_VERSION = 1;
+export const CATALOG_VERSION = 2;
 
 const ffmpegCommands = {
   apt: 'sudo apt install ffmpeg',
@@ -25,6 +26,7 @@ const ffmpegCommands = {
 
 export function defaultCatalog() {
   return [
+    ...faceModelCatalog(),
     {
       id: 'node', label: 'Node.js', group: 'essential', kind: 'runtime', required: true,
       description: 'Executa o Content Lab.', minimumMajor: 22,

@@ -2,7 +2,7 @@
 
 O Content Lab executa código próprio em Python/ONNX Runtime com **HyperSwap 1a 256 + ArcFace w600k_r50**, detecção YOLO Face e refinamento de landmarks. Não importa, chama, instala ou empacota o aplicativo FaceFusion. O compositor fotográfico anterior foi retirado do caminho de produção e permanece somente em fixtures de comparação, excluídas do pacote.
 
-Este perfil é destinado a **pesquisa não comercial**, conforme a finalidade declarada pelo usuário, que também relata autorização verbal para aproveitar os arquivos locais. Isso registra o escopo desta instalação, não constitui concessão geral de uso ou redistribuição para outros usuários. Os pesos permanecem locais e fora do Git. Não há download automático nem checkbox de confirmação. O aviso curto de uso de mídias e rostos próprios/autorizados permanece na aba.
+Este perfil é destinado a **pesquisa não comercial**, conforme a finalidade declarada pelo usuário, que também relata autorização verbal para aproveitar os arquivos locais. Isso registra o escopo desta instalação, não constitui concessão geral de uso ou redistribuição para outros usuários. Os pesos permanecem locais e fora do Git. Os downloads opcionais são autorizados pelo botão **Baixar e instalar** ou pela seleção explícita em **Configurações → Modelos opcionais de troca de rosto**. O modo automático vem desligado. O aviso curto de uso de mídias e rostos próprios/autorizados permanece na aba.
 
 ## Usar nesta instalação
 
@@ -108,3 +108,44 @@ Por solicitação explícita do usuário, o motor não inclui classificadores se
 Detecção de rostos, limiares de correspondência de identidade, alinhamento, máscara de mesclagem, validação de arquivos/saída e isolamento local continuam sendo requisitos técnicos do processamento. Não são filtros semânticos de conteúdo. A ausência de rosto ou um erro de codec/caminho continua podendo falhar com mensagem técnica.
 
 A regressão de pipeline usa fixtures que falham se qualquer interface antiga de classificação for chamada; o processamento passa sem chamá-las. O QA neural explícito também pode ser executado com uma pasta contendo apenas os cinco modelos ativos, sem nenhum classificador. Os arquivos antigos de classificação no cache não são executados. Jobs encerrados antes da mudança preservam suas mensagens históricas. A escolha de uso e permissões das mídias continua sendo do usuário.
+
+
+## Instalação opcional dos modelos
+
+O catálogo versionado em `src/face-swap/models.js`, integrado a `src/setup`, fixa
+URLs por commit do repositório oficial, tamanhos, SHA-256 e licenças declaradas.
+HyperSwap 1b tem 402.742.682 bytes. Nenhum peso entra no Git ou no contêiner leve.
+O destino padrão é `.tools/models/face-swap-neural/`; a raiz de ferramentas e a
+pasta personalizada da tela Troca de rosto são respeitadas.
+
+Na tela Troca de rosto, selecione um perfil indisponível e use **Baixar e instalar**.
+O botão autoriza os pesos necessários do perfil. O progresso, erro e **Tentar
+novamente** aparecem ali e na tela Dependências. Arquivos existentes passam por
+SHA-256 e são reaproveitados. A versão anterior permanece no destino até a
+verificação do novo arquivo e a publicação atômica. Downloads interrompidos
+podem ser retomados; checksum inválido descarta somente o parcial.
+
+Em Configurações, selecione os pesos e habilite a instalação/atualização automática.
+A preferência fica no estado do setup, dentro da raiz de ferramentas. Ao iniciar
+o app e a cada minuto, ele reconcilia a seleção com o catálogo da versão instalada,
+sem buscar versões arbitrárias na internet. Desligar a opção impede novos ciclos;
+instalações já iniciadas podem ser pausadas/canceladas em Dependências.
+
+A instalação aguarda a fila ficar livre: tanto a preparação quanto a publicação
+recusam alterar modelos quando há trabalhos ativos/aguardando. O automático
+retenta no próximo ciclo livre; sob demanda exibe o motivo e permite retentar.
+Novas trocas de rosto aguardam os downloads/verificações em andamento.
+A pasta não pode ser alterada durante uma instalação de modelos.
+
+Após a instalação, os perfis completos que usam aquele peso passam pelo `--check`
+local isolado (inferência real, incluindo XSeg). O cartão e o envio à fila só são
+liberados com sucesso; runtime ausente, isolamento, memória e outros erros continuam
+visíveis. Uma instalação limpa também lista todos os pesos ausentes, além de
+Python/NumPy/OpenCV/ONNX Runtime, FFmpeg/FFprobe e bubblewrap. Esses pacotes não são
+instalados automaticamente por este fluxo de pesos; veja a preparação acima.
+
+Validação isolada: `npx vitest run src/setup/optional-models.test.js` cobre os
+endpoints HTTP reais em portas temporárias. `node scripts/qa-optional-face-models.mjs`
+baixa o peso oficial para um diretório novo em `.contentlab`, reaproveita os
+pesos auxiliares locais somente para leitura e executa inferência isolada em CPU,
+sem conectar ao servidor/fila em uso. Requer a preparação local documentada.

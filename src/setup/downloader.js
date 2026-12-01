@@ -15,7 +15,7 @@ const SPACE_MARGIN = 64 * 1024 * 1024;
  * só então promove com rename atômico. Cancelamento preserva o parcial para
  * retomada; checksum incorreto apaga o parcial.
  */
-export async function downloadVerified({ url, destination, sha256, size, executable = false, signal, onProgress = () => {}, fetchImpl = fetch, statfsImpl = statfs, allowHttpHosts = [] }) {
+export async function downloadVerified({ url, destination, sha256, size, executable = false, signal, onProgress = () => {}, fetchImpl = fetch, statfsImpl = statfs, allowHttpHosts = [], beforePublish = async () => {} }) {
   const parsed = new URL(url);
   if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && allowHttpHosts.includes(parsed.hostname))) throw new SetupError('INSECURE_URL', 'Somente downloads HTTPS são permitidos');
   if (!/^[a-f0-9]{64}$/.test(sha256 || '') || !Number.isInteger(size) || size <= 0) throw new SetupError('INVALID_ARTIFACT', 'Artefato sem tamanho e SHA-256 fixados');
@@ -44,7 +44,7 @@ export async function downloadVerified({ url, destination, sha256, size, executa
       // Servidor ignorou o Range: recomeça do zero em vez de concatenar dados errados.
       await response.body?.cancel().catch(() => {});
       await rm(partial, { force: true });
-      return await downloadVerified({ url, destination, sha256, size, executable, signal, onProgress, fetchImpl, statfsImpl, allowHttpHosts });
+      return await downloadVerified({ url, destination, sha256, size, executable, signal, onProgress, fetchImpl, statfsImpl, allowHttpHosts, beforePublish });
     }
     if (!(response.status === 200 || response.status === 206)) throw new SetupError('NETWORK', `Download recusado pelo servidor (HTTP ${response.status})`, { resumable: offset > 0, received: offset });
     const handle = await open(partial, offset ? 'a' : 'w', 0o600);
@@ -70,6 +70,8 @@ export async function downloadVerified({ url, destination, sha256, size, executa
   const digest = hash.digest('hex');
   if (digest !== sha256) { await rm(partial, { force: true }); throw new SetupError('CHECKSUM_MISMATCH', 'O arquivo baixado não confere com o SHA-256 fixado e foi descartado', { expected: sha256, actual: digest }); }
   if (executable) await chmod(partial, 0o755);
+  await beforePublish();
+  signal?.throwIfAborted();
   await rename(partial, target);
   return { status: 'installed', path: target, size };
 }

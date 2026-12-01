@@ -19,6 +19,13 @@ export function FaceSwapScreen({ onOpenQueue }) {
     load(); const timer = window.setInterval(load, 1500);
     return () => { live = false; window.clearInterval(timer); };
   }, []);
+  const installing = config?.installJobs?.some(job => ['running', 'queued'].includes(job.state));
+  useEffect(() => {
+    if (!installing) return;
+    let live = true;
+    const timer = window.setInterval(() => localApi.faceSwapStatus().then(value => { if (live) setConfig(value); }).catch(issue => { if (live) setError(issue.message); }), 1500);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [installing]);
   const act = async task => { setBusy(true); setError(''); setNotice(''); try { await task(); } catch (issue) { setError(issue.message); } finally { setBusy(false); } };
   const pick = (kind, setter) => act(async () => { const result = await localApi.faceSwapSelect(kind); if (result.id) setter(result); });
   const configure = input => localApi.faceSwapConfigure(input).then(setConfig);
@@ -33,7 +40,7 @@ export function FaceSwapScreen({ onOpenQueue }) {
     const result = await localApi.chooseDirectory('Escolher pasta do vídeo final');
     if (result.path) await configure({ outputDirectory: result.path });
   });
-  const submit = event => { event.preventDefault(); if (busy || !selectedProfile?.available || !source || !target) return; act(async () => {
+  const submit = event => { event.preventDefault(); if (busy || installing || !selectedProfile?.available || !source || !target) return; act(async () => {
     await localApi.faceSwapStart({ sourceId: source.id, targetId: target.id, filename: filename.trim() || undefined, outputDirectory: config.outputDirectory, modelId: selectedProfile.id });
     setNotice('Trabalho enviado à fila. Você pode continuar usando o Content Lab.'); setJobs(facesOnly(await localApi.processingQueue()));
   }); };
@@ -58,6 +65,10 @@ export function FaceSwapScreen({ onOpenQueue }) {
       {selectedProfile && <div className="face-profile-detail" aria-live="polite">
         <p>{selectedProfile.description}</p>
         {unavailable && <p className="face-profile-warning"><CircleAlert size={16} aria-hidden="true"/>{selectedProfile.issue}</p>}
+        {unavailable && selectedProfile.missingModels?.length > 0 && <p>Pesos ausentes: {selectedProfile.missingModels.join(', ')}</p>}
+        {unavailable && config.requirements && <p className="hint">Requer: {config.requirements.join('; ')}.</p>}
+        {unavailable && selectedProfile.installable && <><p className="hint">Pesos oficiais opcionais para pesquisa não comercial. HyperSwap: ResearchRAIL; XSeg: GPL-3.0. HyperSwap 1b: cerca de 403 MB. O botão autoriza o download dos pesos deste perfil.</p><button type="button" className="button quiet" disabled={busy || installing} onClick={() => act(async () => { await localApi.faceSwapInstall({ modelId: selectedProfile.id }); setConfig(await localApi.faceSwapStatus()); })}>Baixar e instalar</button></>}
+        {config.installJobs?.map(job => <div key={job.id} role="status"><span>{job.label}: {job.phase} {job.total ? `${Math.round(job.received / job.total * 100)}%` : ''} {job.error}</span>{['failed', 'paused', 'cancelled'].includes(job.state) && <button type="button" className="mini-button" onClick={() => act(async () => { await localApi.setupResume({ jobId: job.id }); setConfig(await localApi.faceSwapStatus()); })}>Tentar novamente</button>}</div>)}
       </div>}
     </section>
     <form onSubmit={submit} className="face-swap-form">
@@ -66,7 +77,7 @@ export function FaceSwapScreen({ onOpenQueue }) {
         <section className="face-swap-card" aria-labelledby="face-target-title"><span className="eyebrow">Passo 2</span><h2 id="face-target-title"><Film size={21}/> Vídeo de destino</h2><p>O maior rosto do primeiro quadro será a referência. Prefira vídeos com uma pessoa, de frente, sem grandes oclusões.</p><button type="button" className="button quiet" disabled={busy} onClick={() => pick('video', setTarget)}>Escolher vídeo</button><p className="face-path">{target?.path || 'Nenhum vídeo selecionado'}</p>{target && <video className="face-input-preview" aria-label="Vídeo de entrada selecionado" controls preload="metadata" src={target.url} onError={() => setError('Prévia indisponível neste navegador. O motor verifica os codecs ao processar.')}/>}</section>
       </div>
       <section className="face-swap-card" aria-labelledby="face-output-title"><span className="eyebrow">Passo 3</span><h2 id="face-output-title">Salvar vídeo</h2><p>O destino inicial é Downloads do sistema. Arquivos existentes são preservados.</p><div className="face-output-folder"><span className="face-path">{config?.outputDirectory || 'Carregando destino…'}</span><button type="button" className="button quiet" disabled={busy || !config} onClick={chooseOutputFolder}>Alterar pasta</button></div><label>Nome do arquivo (opcional)<input value={filename} onChange={event => setFilename(event.target.value)} placeholder="Nome automático único .mp4" maxLength={184}/></label></section>
-      <div className="face-swap-submit"><button className="button primary" type="submit" disabled={busy || !selectedProfile?.available || !source || !target}
+      <div className="face-swap-submit"><button className="button primary" type="submit" disabled={busy || installing || !selectedProfile?.available || !source || !target}
         aria-describedby={unavailable ? 'face-submit-reason' : undefined}><ScanFace size={18}/> {busy ? 'Aguarde…' : 'Enviar troca de rosto à fila'}</button>
         {unavailable && <p id="face-submit-reason" className="face-profile-warning"><CircleAlert size={16} aria-hidden="true"/>{selectedProfile.issue}</p>}
       </div>

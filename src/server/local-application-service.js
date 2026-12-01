@@ -72,7 +72,23 @@ export class LocalApplicationService {
   }
 
   /** Carrega as configurações uma vez e aplica as raízes aos serviços. */
-  ready() { this.readyPromise ||= this.settingsStore.read().then(async settings => { this.#apply(settings); await this.#prepareComponents(); this.google.start(); await this.mediaOps.jobs.restore(); await this.renderQueue.restore(); for (const job of this.renderQueue.jobs) if (job.payload?.options?.output) this.renderOutputReservations.add(job.payload.options.output); return this.settings; }); return this.readyPromise; }
+  ready() {
+    this.readyPromise ||= this.settingsStore.read().then(async settings => {
+      this.#apply(settings); await this.#prepareComponents(); this.google.start();
+      await this.mediaOps.jobs.restore(); await this.renderQueue.restore();
+      for (const job of this.renderQueue.jobs) if (job.payload?.options?.output) this.renderOutputReservations.add(job.payload.options.output);
+      if (!this.optionalModelsTimer && this.setup.reconcileOptionalModels) {
+        const reconcile = () => {
+          if (!this.workScheduler.active && !this.workScheduler.pending.length) void this.setup.reconcileOptionalModels().catch(() => {});
+        };
+        this.optionalModelsTimer = setInterval(reconcile, 60_000);
+        this.optionalModelsTimer.unref?.();
+        setImmediate(reconcile);
+      }
+      return this.settings;
+    });
+    return this.readyPromise;
+  }
 
   /** Registra (ou atualiza, se a fonte mudou) as cenas embutidas do catálogo. */
   async #prepareComponents() {
@@ -93,6 +109,9 @@ export class LocalApplicationService {
     if (!this.injected.renderer) { this.componentRuntime = new RemotionComponentRuntime(settings.roots.renderCache, this.components); this.renderer = new FfmpegRenderer(settings.roots.renderCache, { componentRuntime: this.componentRuntime }); }
     if (!this.injected.setup && this.setup.toolsDirectory !== settings.roots.tools) this.setup = new SetupService({ toolsDirectory: settings.roots.tools });
     this.setup.voiceMode = this.settings.voice.mode;
+    this.setup.faceModelsDirectory = async () => (await this.faceSwap.config()).modelsDirectory;
+    this.setup.beforeModelPublish = item => { if (item.runtime === 'face-model') this.faceSwap.assertIdle(); };
+    this.setup.afterModelInstall = item => this.faceSwap.verifyInstalled(item);
     return this.settings;
   }
 
@@ -545,6 +564,7 @@ export class LocalApplicationService {
 
   /** Cancela o que está rodando para que os processos filhos (FFmpeg, voz, downloads) terminem junto. */
   async prepareShutdown() {
+    clearInterval(this.optionalModelsTimer);
     this.google.close();
     for (const job of this.mediaOps.jobs.list()) if (['queued', 'running'].includes(job.state)) { try { this.mediaOps.jobs.cancel(job.id); } catch { /* já terminou */ } }
     for (const job of this.setup.jobs()) if (['running', 'downloading'].includes(job.state)) { try { this.setup.cancel(job.id); } catch { /* já terminou */ } }
@@ -561,6 +581,7 @@ export class LocalApplicationService {
   }
 
   async setupStatus() { await this.ready(); return this.setup.status(); }
+  async setupAutomatic(input) { await this.ready(); const result = await this.setup.configureOptionalModels(input); if (!this.workScheduler.active && !this.workScheduler.pending.length) await this.setup.reconcileOptionalModels(); return result; }
   async setupInstall(input) { await this.ready(); return this.setup.install(input); }
   setupJobs() { return { jobs: this.setup.jobs() }; }
   setupPause({ jobId }) { return this.setup.pause(jobId); }
@@ -602,6 +623,7 @@ export class LocalApplicationService {
 
   faceSwapSelect(input) { return this.faceSwap.select(input); }
   faceSwapMedia(input) { return this.faceSwap.mediaFile(input); }
+  faceSwapInstall(input) { return this.faceSwap.install(input); }
   faceSwapStatus() { return this.faceSwap.status(); }
   faceSwapConfigure(input) { return this.faceSwap.configure(input); }
   faceSwapStart(input) { return this.faceSwap.start(input); }

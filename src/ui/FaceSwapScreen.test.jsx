@@ -8,7 +8,7 @@ vi.mock('./KitPreview.jsx', () => ({ ScenePlayer: () => null, BackgroundPlayer: 
 vi.mock('./local-api.js', () => ({ OFFLINE_EVENT: 'contentlab:connection', localApi: {
   listProjects: vi.fn(async () => ({ projects: [] })), googleStatus: vi.fn(async () => ({ connected: false })),
   setupStatus: vi.fn(async () => ({ onboarding: { completedAt: 'now' }, essentialsReady: true, items: [] })),
-  faceSwapSelect: vi.fn(), faceSwapMediaUrl: id => `/api/v1/face-swap/media?job=${id}`, faceSwapStatus: vi.fn(), faceSwapConfigure: vi.fn(), faceSwapStart: vi.fn(), faceSwapReveal: vi.fn(),
+  faceSwapInstall: vi.fn(), setupResume: vi.fn(), faceSwapSelect: vi.fn(), faceSwapMediaUrl: id => `/api/v1/face-swap/media?job=${id}`, faceSwapStatus: vi.fn(), faceSwapConfigure: vi.fn(), faceSwapStart: vi.fn(), faceSwapReveal: vi.fn(),
   processingQueue: vi.fn(), chooseMedia: vi.fn(), chooseDirectory: vi.fn(), cancelProcessingJob: vi.fn(),
 } }));
 const profiles = [
@@ -101,4 +101,20 @@ test('shows stage-specific measured frame bars and a local MP4 player for comple
   expect(screen.getByRole('progressbar', { name: 'Quadros · Codificação' })).toHaveAttribute('value', '7');
   expect(screen.getByText('3 / 10 quadros')).toBeInTheDocument();
   const player = screen.getByLabelText('Resultado de Final'); expect(player).toHaveAttribute('controls'); expect(player).toHaveAttribute('src', '/api/v1/face-swap/media?job=result');
+});
+
+test('unavailable card installs on demand, shows failure and retries without enabling submission', async () => {
+  const blocked = { ...profiles[2], installable: true, missingModels: ['hyperswap_1b_256.onnx'] };
+  localApi.faceSwapStatus.mockResolvedValue({ ...config, profiles: [...profiles.slice(0, 2), blocked], installJobs: [] });
+  localApi.faceSwapInstall.mockImplementation(async () => {
+    localApi.faceSwapStatus.mockResolvedValue({ ...config, profiles: [...profiles.slice(0, 2), blocked], installJobs: [{ id: 'setup_fixture', itemId: 'face-hyperswap_1b_256', label: 'HyperSwap', state: 'failed', phase: 'Falhou', error: 'SHA-256 inválido', total: 100, received: 100 }] });
+  });
+  render(<FaceSwapScreen/>);
+  fireEvent.click(await screen.findByRole('button', { name: 'HyperSwap 1b + XSeg, Avançado' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Baixar e instalar' }));
+  expect(await screen.findByText(/SHA-256 inválido/)).toBeVisible();
+  expect(localApi.faceSwapInstall).toHaveBeenCalledWith({ modelId: 'hyperswap-1b-xseg' });
+  expect(screen.getByRole('button', { name: /Enviar troca de rosto/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+  await waitFor(() => expect(localApi.setupResume).toHaveBeenCalledWith({ jobId: 'setup_fixture' }));
 });

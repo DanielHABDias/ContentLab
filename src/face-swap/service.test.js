@@ -139,7 +139,7 @@ test('exposes failed probes, rejects unavailable models and keeps the chosen mod
     if (modelId === unavailable) throw Object.assign(new Error('Modelo ausente'), { code: 'MODELS_MISSING' });
     return { version: 'fixture' };
   });
-  expect(await app.faceSwapStatus()).toMatchObject({ modelId: medium, profiles: expect.arrayContaining([{ id: unavailable, available: false, issue: 'Modelo ausente', level: 'Avançado', name: expect.any(String), description: expect.any(String) }]) });
+  expect(await app.faceSwapStatus()).toMatchObject({ modelId: medium, profiles: expect.arrayContaining([expect.objectContaining({ id: unavailable, available: false, issue: 'Modelo ausente', level: 'Avançado', name: expect.any(String), description: expect.any(String) })]) });
   await expect(app.faceSwapConfigure({ modelId: unavailable })).rejects.toMatchObject({ code: 'MODELS_MISSING' });
   await expect(app.faceSwapStart({ ...input, modelId: unavailable })).rejects.toMatchObject({ code: 'MODELS_MISSING' });
   await expect(app.faceSwapConfigure({ modelId: 'toString' })).rejects.toMatchObject({ code: 'INVALID_MODEL' });

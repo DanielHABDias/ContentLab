@@ -1,3 +1,4 @@
+import { OptionalModelsSettings } from './OptionalModelsSettings.jsx';
 import { GoogleSettings } from './GoogleSettings.jsx';
 import { VoiceModeSettings, saveVoiceMode } from './VoiceModeSettings.jsx';
 import { useCallback, useEffect, useState } from 'react';
@@ -54,6 +55,7 @@ export function SettingsScreen({ onBack, onOpenSetup, onChanged }) {
 
     <GoogleSettings/>
 
+    <OptionalModelsSettings onOpenSetup={onOpenSetup}/>
     <VoiceModeSettings settings={settings} busy={busy} onOpenSetup={onOpenSetup} onSave={mode => act(async () => { await saveVoiceMode(settings, mode); await onChanged?.(); }, 'Modo de voz salvo.')}/>
 
     <section className="workflow-card" aria-labelledby="roots-title">

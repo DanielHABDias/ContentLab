@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { absolute, FaceSwapEngine, faceProfile, fail, localFile } from './adapter.js';
-import { DEFAULT_FACE_PROFILE, FACE_PROFILES } from './models.js';
+import { DEFAULT_FACE_PROFILE, FACE_PROFILES, faceModelId } from './models.js';
 
 export async function downloadsDirectory({ home = os.homedir(), env = process.env, platform = process.platform } = {}) {
   if (platform === 'linux') {
@@ -33,6 +33,26 @@ export class FaceSwapService {
     const modelId = FACE_PROFILES.some(item => item.id === saved.modelId) ? saved.modelId : DEFAULT_FACE_PROFILE;
     return { profile: currentProfile, modelId, python: saved.python || path.join(tools, 'venvs/face-swap/bin/python'), modelsDirectory: selectedModels, outputDirectory: saved.outputDirectory || await this.downloads() };
   }
+  async missingModels(profile, config) {
+    const missing = [];
+    for (const model of profile.models) if (!(await stat(path.join(config.modelsDirectory, model.file)).then(info => info.isFile(), () => false))) missing.push(model.file);
+    return missing;
+  }
+  async install({ modelId }) {
+    await this.app.ready();
+    const profile = faceProfile(modelId);
+    const ids = profile.models.map(model => faceModelId(model.file));
+    return this.app.setup.install({ ids, consent: ids });
+  }
+  assertIdle() {
+    if (this.app.workScheduler.active || this.app.workScheduler.pending.length) throw fail('MODELS_IN_USE', 'Há trabalhos em execução ou na fila. Tente novamente quando terminarem; os modelos atuais foram preservados.');
+  }
+  async verifyInstalled(item) {
+    this.assertIdle();
+    const config = await this.config();
+    // Only complete profiles can run inference; missing prerequisites stay visible.
+    for (const profile of FACE_PROFILES.filter(profile => !item || profile.models.some(model => faceModelId(model.file) === item.id))) if (!(await this.missingModels(profile, config)).length) await this.adapter.check({ ...config, modelId: profile.id });
+  }
   async status() {
     await this.app.ready();
     const config = await this.config();
@@ -44,17 +64,18 @@ export class FaceSwapService {
         if (id === config.modelId) version = runtime.version;
         profiles.push({ id, name, level, description, available: true });
       } catch (error) {
-        profiles.push({ id, name, level, description, available: false, issue: error.message });
+        profiles.push({ id, name, level, description, available: false, issue: error.message, missingModels: await this.missingModels(faceProfile(id), config), installable: true });
       }
     }
     const selected = profiles.find(item => item.id === config.modelId);
-    return { ...config, ready: selected.available, version, issue: selected.issue || '', profiles };
+    return { ...config, installJobs: this.app.setup.jobs().filter(job => job.itemId.startsWith('face-')), requirements: ['Python com NumPy, OpenCV e ONNX Runtime (src/face-swap/requirements.txt)', 'FFmpeg e FFprobe', 'bubblewrap (Linux)'], ready: selected.available, version, issue: selected.issue || '', profiles };
   }
   async configure(input) {
     await this.app.ready();
     const operation = async () => {
       const next = { ...(await this.config()) };
       if (input.python !== undefined) { await access(absolute(input.python), constants.X_OK); next.python = input.python; }
+      if (input.modelsDirectory !== undefined && this.app.setup.jobs().some(job => job.itemId.startsWith('face-') && job.state === 'running')) throw fail('MODELS_INSTALLING', 'Aguarde a instalação antes de alterar a pasta de modelos.');
       if (input.modelsDirectory !== undefined) { const directory = await realpath(absolute(input.modelsDirectory)); if (!(await stat(directory)).isDirectory()) throw fail('MODELS_MISSING', 'Escolha uma pasta de modelos.'); await access(directory, constants.R_OK | constants.X_OK); next.modelsDirectory = directory; }
       if (input.outputDirectory !== undefined) next.outputDirectory = await this.destination(input.outputDirectory);
       if (input.modelId !== undefined) {
@@ -73,6 +94,7 @@ export class FaceSwapService {
   }
   async start({ sourceId, targetId, outputDirectory, filename, modelId }) {
     await this.app.ready();
+    if (this.app.setup.jobs().some(job => job.itemId.startsWith('face-') && job.state === 'running')) throw fail('MODELS_INSTALLING', 'Aguarde a instalação e a verificação dos modelos.');
     const saved = await this.config();
     const model = faceProfile(modelId === undefined ? saved.modelId : modelId);
     const config = { ...saved, modelId: model.id };

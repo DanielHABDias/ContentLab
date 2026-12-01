@@ -1,4 +1,4 @@
-// Local non-commercial research profile. User-supplied weights; never bundled or downloaded.
+// Optional local research models. Binaries are never bundled with the app.
 export const FACE_MODELS = [
   {
     "file": "hyperswap_1a_256.onnx",
@@ -72,3 +72,32 @@ export const FACE_PROFILES = [
 ];
 
 export const DEFAULT_FACE_PROFILE = FACE_PROFILES[0].id;
+
+// Official Hugging Face LFS metadata, verified 2026-12-01. Licenses remain
+// upstream declarations; downloading does not grant commercial usage rights.
+const MODEL_RELEASES = {
+  '3.0.0': '728b9659bd9691bf32cbf7f61af478d94b7ba81e',
+  '3.1.0': 'c9e3a503d8e84e91c5cd89ee2d510fe5e793e570',
+  '3.3.0': '6271ab1c4619ceb2e534d65e0ec973f22a9aec38',
+};
+const MODEL_SIZES = {
+  'hyperswap_1a_256.onnx': 402742682, 'hyperswap_1b_256.onnx': 402742682,
+  'arcface_w600k_r50.onnx': 174388474, 'yoloface_8n.onnx': 12659761,
+  '2dfan4.onnx': 97904803, 'fan_68_5.onnx': 944321, 'xseg_1.onnx': 70324286,
+};
+export const faceModelId = file => `face-${file.replace(/\.onnx$/, '')}`;
+export function faceModelCatalog() {
+  return [...FACE_MODELS, HYPERSWAP_1B, XSEG].map(model => {
+    const release = model.file.startsWith('hyperswap') ? '3.3.0' : model === XSEG ? '3.1.0' : '3.0.0';
+    const revision = MODEL_RELEASES[release];
+    const origin = `https://huggingface.co/facefusion/models-${release}`;
+    return {
+      id: faceModelId(model.file), label: model.file, group: 'ai', kind: 'download',
+      required: false, consent: true, runtime: 'face-model', version: revision,
+      description: 'Peso opcional de troca de rosto; requer runtime Python, FFmpeg e bubblewrap.',
+      license: model.license, licenseUrl: `${origin}/tree/${revision}`, origin,
+      destination: `models/face-swap-neural/${model.file}`,
+      artifacts: { any: { url: `${origin}/resolve/${revision}/${model.file}`, size: MODEL_SIZES[model.file], sha256: model.sha256 } },
+    };
+  });
+}

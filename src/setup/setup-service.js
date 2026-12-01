@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { CATALOG_VERSION, appliesTo, artifactFor, defaultCatalog } from './dependency-catalog.js';
-import { SetupError, downloadVerified } from './downloader.js';
+import { SetupError, downloadVerified, verifiedFile } from './downloader.js';
 import { detectHardware, planVoiceRuntime } from './hardware.js';
 
 const execFileAsync = promisify(execFile);
@@ -26,6 +26,7 @@ async function defaultRun(command, args, options = {}) {
 export class SetupService {
   #jobs = new Map();
   #recordQueue = Promise.resolve();
+  #verified = new Map();
 
   constructor({ toolsDirectory, catalog = defaultCatalog(), platform = process.platform, arch = process.arch, nodeVersion = process.version, run = defaultRun, download = downloadVerified, statfsImpl = statfs, osRelease = '/etc/os-release', env = process.env, repositoryRoot = REPOSITORY_ROOT, detectHardware: detect = () => detectHardware({ platform }) }) {
     this.toolsDirectory = path.resolve(toolsDirectory);
@@ -52,6 +53,10 @@ export class SetupService {
   modelPath(id) {
     const item = this.catalog.find(entry => entry.id === id);
     return item?.destination ? path.join(this.toolsDirectory, item.destination) : null;
+  }
+
+  async destination(item) {
+    return item.runtime === 'face-model' && this.faceModelsDirectory ? path.join(await this.faceModelsDirectory(), path.basename(item.destination)) : path.join(this.toolsDirectory, item.destination);
   }
 
   async status() {
@@ -96,6 +101,7 @@ export class SetupService {
       freeBytes: fsInfo ? Number(fsInfo.bavail) * Number(fsInfo.bsize) : null,
       essentialsReady: items.filter(item => item.required).every(item => item.ready),
       onboarding: state.onboarding,
+      optionalModels: state.optionalModels || { enabled: false, ids: [] },
       items,
       jobs: this.jobs(),
     };
@@ -107,6 +113,25 @@ export class SetupService {
     state.onboarding = choice === 'reset' ? { completedAt: null, dismissedAt: null } : { ...state.onboarding, [`${choice}At`]: new Date().toISOString() };
     await this.#writeState(state);
     return state.onboarding;
+  }
+
+  async configureOptionalModels({ enabled, ids }) {
+    if (typeof enabled !== 'boolean' || !Array.isArray(ids) || ids.some(id => !this.catalog.some(item => item.id === id && item.runtime === 'face-model'))) throw new SetupError('INVALID_MODELS', 'Selecione modelos opcionais do catálogo.');
+    const save = async () => { const state = await this.#readState(); state.optionalModels = { enabled, ids: [...new Set(ids)] }; await this.#writeState(state); return state.optionalModels; };
+    const pending = this.#recordQueue.then(save); this.#recordQueue = pending.catch(() => {});
+    return pending;
+  }
+
+  async reconcileOptionalModels() {
+    const { enabled, ids } = (await this.#readState()).optionalModels || {};
+    if (!enabled || !ids?.length) return [];
+    const pending = [];
+    for (const id of ids) {
+      const item = this.catalog.find(entry => entry.id === id && entry.runtime === 'face-model');
+      if (!item) continue;
+      if (!(await this.#inspect(item, { items: {} })).ready) pending.push(id);
+    }
+    return pending.length ? this.install({ ids: pending, consent: pending }) : [];
   }
 
   /** Enfileira instalações. Itens que exigem consentimento precisam estar em `consent`. */
@@ -176,7 +201,7 @@ export class SetupService {
     const job = { id, itemId: item.id, item, state: 'running', phase: 'Preparando', received: 0, total: artifactFor(item, this.platform, this.arch)?.size || null, error: null, code: null, controller: new AbortController(), startedAt: new Date().toISOString(), finishedAt: null };
     this.#jobs.set(id, job);
     job.promise = (item.kind === 'build' ? this.#build(item, job) : item.kind === 'python' ? this.#python(item, job) : this.#fetch(item, job))
-      .then(async result => { job.state = 'completed'; job.phase = result.status === 'already-installed' ? 'Já estava instalado' : 'Instalado e verificado'; await this.#record(item, result); })
+      .then(async result => { if (item.runtime === 'face-model') { job.phase = 'Verificando inferência local'; await this.afterModelInstall?.(item); } job.state = 'completed'; if (job.total) job.received = job.total; job.phase = result.status === 'already-installed' ? 'Já estava instalado' : 'Instalado e verificado'; await this.#record(item, result); })
       .catch(error => {
         if (job.controller.signal.aborted && job.controller.signal.reason === 'pause') { job.state = 'paused'; job.phase = 'Pausado; o progresso foi preservado'; return; }
         if (job.cancelRequested) { job.state = 'cancelled'; return; }
@@ -189,8 +214,9 @@ export class SetupService {
   async #fetch(item, job) {
     const artifact = artifactFor(item, this.platform, this.arch);
     if (!artifact) throw new SetupError('UNSUPPORTED_PLATFORM', `${item.label} não tem download oficial para ${this.platform}-${this.arch}`);
+    if (item.runtime === 'face-model') await this.beforeModelPublish?.(item);
     job.phase = 'Baixando';
-    return await this.download({ ...artifact, destination: path.join(this.toolsDirectory, item.destination), executable: item.executable, signal: job.controller.signal, onProgress: ({ received, total }) => { job.received = received; job.total = total; } });
+    return await this.download({ ...artifact, destination: await this.destination(item), beforePublish: () => this.beforeModelPublish?.(item), executable: item.executable, signal: job.controller.signal, onProgress: ({ received, total }) => { job.received = received; job.total = total; } });
   }
 
   async #build(item, job) {
@@ -345,7 +371,7 @@ export class SetupService {
 
   async #discardPartial(item) {
     if (!item.destination) return;
-    await rm(`${path.join(this.toolsDirectory, item.destination)}.partial`, { force: true });
+    await rm(`${await this.destination(item)}.partial`, { force: true });
   }
 
   #record(item, result) {
@@ -364,8 +390,15 @@ export class SetupService {
   async #inspect(item, state) {
     const base = { id: item.id, label: item.label, group: item.group, kind: item.kind, required: item.required, description: item.description, license: item.license, origin: item.origin, consent: Boolean(item.consent), version: item.version || null };
     const artifact = artifactFor(item, this.platform, this.arch);
-    const destination = item.destination ? path.join(this.toolsDirectory, item.destination) : null;
+    const destination = item.destination ? await this.destination(item) : null;
     const info = { ...base, destination, downloadBytes: artifact?.size ?? item.estimatedBytes ?? null, sha256: artifact?.sha256 || null, source: item.source || null, systemCommand: this.#systemCommand(item), manualSteps: item.manualSteps || null, installable: false, reason: null };
+    if (item.runtime === 'face-model') {
+      const infoFile = await stat(destination).catch(() => null);
+      const key = JSON.stringify([destination, artifact.sha256, infoFile?.ino, infoFile?.size, infoFile?.mtimeMs, infoFile?.ctimeMs]);
+      if (!this.#verified.has(key)) { this.#verified.set(key, await verifiedFile(destination, artifact.size, artifact.sha256)); }
+      const ready = this.#verified.get(key);
+      return { ...info, destination, licenseUrl: item.licenseUrl, ready, installable: true, problem: ready ? null : 'Ausente ou diferente do catálogo', location: destination };
+    }
     if (item.kind === 'runtime') {
       const major = Number(this.nodeVersion.replace(/^v/, '').split('.')[0]);
       return { ...info, ready: major >= item.minimumMajor, detected: this.nodeVersion, problem: major >= item.minimumMajor ? null : `Node ${this.nodeVersion} é antigo; instale Node.js ${item.minimumMajor} ou superior` };
@@ -416,7 +449,7 @@ export class SetupService {
     try {
       const value = JSON.parse(await readFile(this.stateFile, 'utf8'));
       if (value.schema !== STATE_SCHEMA) throw new Error('schema');
-      return { schema: STATE_SCHEMA, items: value.items || {}, calibration: value.calibration || {}, onboarding: { completedAt: null, dismissedAt: null, ...value.onboarding } };
+      return { schema: STATE_SCHEMA, items: value.items || {}, optionalModels: value.optionalModels || { enabled: false, ids: [] }, calibration: value.calibration || {}, onboarding: { completedAt: null, dismissedAt: null, ...value.onboarding } };
     } catch (error) {
       if (error.code !== 'ENOENT' && error.message !== 'schema' && !(error instanceof SyntaxError)) throw error;
       return { schema: STATE_SCHEMA, items: {}, onboarding: { completedAt: null, dismissedAt: null } };
