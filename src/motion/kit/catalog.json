@@ -19,10 +19,10 @@
     "Use imagem grande (pelo menos ~1000 px no lado maior) quando ela ocupa a tela; capa vertical entra em painel em pé (evidencia sem cheia) ou em tela cheia com foco no rosto.",
     "Mídia de filme, desenho ou série sai sempre ESPELHADA (flip horizontal) em qualquer cena, extra ou thumbnail do kit, e com filtro de TV forte na evidência; jogo e HQ não. Marque o tipo na importação (`obra`) ou no beat (`obra`; `espelhar: false` desliga). Texto, legenda, logo e o personagem do canal nunca espelham",
     "Cena da obra CRUA em tela cheia (evidencia com cheia, sem câmera, fala flutuante ou reação) leva a moldura: marca d'água do canal em cima e caixinha com o nome da obra (`moldura: { obra, subtitulo }` no beat). Mídia dentro de cena do kit não leva moldura",
-    "Transições entre beats (`transicao` do beat que entra): fluida é a base; empurrar (wipe, com `direcao`) entre beats de tipos diferentes para manter a sensação de mesmo plano; janela do título do gancho para a primeira cena da obra; glitch nas cores do Nox em erro ou virada; corte seco só como golpe. Movimento sempre com ease (acelera e freia) e rastro quando é rápido.",
+    "Transições entre beats (`transicao` do beat que entra): fluida é a base; empurrar (wipe, com `direcao`) entre beats de tipos diferentes para manter a sensação de mesmo plano; janela do título do gancho para a primeira cena da obra; glitch nas cores do personagem do projeto em erro ou virada; corte seco só como golpe. Movimento sempre com ease (acelera e freia) e rastro quando é rápido.",
     "Textura analógica (`textura` do plano): filme (padrão: poeira, risco de película, exposição e oscilação de projetor sobre o grão), papel (soma fibra de papel) ou nenhuma. Tira a cara de digital sem custo de render relevante.",
     "Split text: título e frase entram no ritmo da voz (tempos da transcrição dentro do beat, ou `tempos` explícitos); falaFlutuante usa os tempos de cada palavra.",
-    "Luz e sombra (lanterna, salaProjecao, revelacao, silhueta, persianas): o preto fica EM VOLTA da mídia da obra (sala escura, faixas, vinheta) e a luz revela; a mídia nunca é escurecida nem tingida por cima (só fora do foco da lanterna, com escuro moderado). A vinheta segue o tipo da obra: desenho e animação usam vinheta mais suave (0,42) que filme e série (0,8); `vinheta` força um valor. Persianas não leva mídia de obra."
+    "Luz e sombra (lanterna, revelacao, silhueta, persianas): o preto fica EM VOLTA da mídia da obra (sala escura, faixas, vinheta) e a luz revela; a mídia nunca é escurecida nem tingida por cima (só fora do foco da lanterna, com escuro de 0,93). A vinheta segue o tipo da obra: desenho e animação usam vinheta mais suave (0,42) que filme e série (0,8); `vinheta` força um valor. Persianas não leva mídia de obra."
   ],
   "humores": [
     "bravo",
@@ -2370,7 +2370,7 @@
       }
     },
     "personagemDestaque": {
-      "uso": "Um PNG livre de personagem da obra (ex.: Capitão América) grande, com contraluz na cor da luz, brilho nas bordas, sombra no chão, respiração leve e entrada com antecipação; obra desfocada ao fundo em parallax 2.5D (3 camadas). Use no lugar do Nox quando o personagem da obra é o assunto",
+      "uso": "Um PNG livre de personagem da obra (ex.: Capitão América) grande, com contraluz na cor da luz, brilho nas bordas, sombra no chão, respiração leve e entrada com antecipação; obra desfocada ao fundo em parallax 2.5D (3 camadas). Use no lugar do personagem do projeto quando o personagem da obra é o assunto",
       "props": {
         "personagem": "{ midia: media:<id> do PNG transparente (obrigatório), rotulo?: etiqueta curta, foco?: esquerda | centro | direita }",
         "midia": "media:<id> da obra desfocada ao fundo (opcional)",
@@ -3149,11 +3149,11 @@
       "som": "riser curto no começo, impact quando o título assenta (~0,6 s), whoosh-lento no mergulho final"
     },
     "lanterna": {
-      "uso": "Lanterna: a cena da obra no escuro e um foco de luz que passeia por ela, revelando um detalhe de cada vez (a câmera acompanha o foco; no 9:16 percorre a mídia larga). Fora do foco a mídia escurece só o bastante para ler como escuro (escuro moderado, ajustável), dentro do foco nada a cobre; no fim a luz abre e mostra a cena inteira com as cores originais. Use para apontar detalhes numa cena da obra: 'repara no fundo', 'olha a mão dele', pistas, easter eggs. Uma mídia por beat, de preferência 3 s ou mais",
+      "uso": "Lanterna: a cena da obra no escuro e um foco de luz que passeia por ela, revelando um detalhe de cada vez (a câmera acompanha o foco; no 9:16 percorre a mídia larga). Fora do foco a mídia fica quase toda escura (escuro 0,93, ajustável até 0,98), dentro do foco nada a cobre e as cores aparecem intactas, com borda suave; no fim a luz abre e mostra a cena inteira com as cores originais. Use para apontar detalhes numa cena da obra: 'repara no fundo', 'olha a mão dele', pistas, easter eggs. Uma mídia por beat, de preferência 3 s ou mais",
       "props": {
         "midia": "media:<id> da cena da obra (obrigatório; imagem ou vídeo)",
         "pontos": "lista de até 8 { x, y (frações 0–1 da mídia ORIGINAL; se ela sair espelhada, o foco espelha junto), raio? (fração do lado menor do quadro, 0,08–0,6, padrão 0,24), at? (segundo no beat em que o foco chega), fala? (palavra dita que move o foco, pela transcrição), texto? (legenda curta em neon de uma cor, fora do foco) }. Omitido: rota automática esquerda → direita → centro-baixo",
-        "escuro": "quanto a mídia escurece fora do foco (0–0,9, padrão 0,55: moderado, preserva a cor de desenho)",
+        "escuro": "quanto a mídia escurece fora do foco (0–0,98, padrão 0,93: quase só o foco se enxerga; as cores dentro do foco ficam intactas)",
         "abrir": "a luz abre no fim e revela a cena inteira (padrão true)",
         "luz": "cor das legendas (padrão amarelo)",
         "tempos": "segundos no beat de cada ponto (alternativa a at/fala)",
@@ -3188,40 +3188,6 @@
         "segundos": 8
       },
       "som": "clique baixo (0,3) quando a lanterna acende; whoosh-lento leve (0,25) nas trocas de foco mais longas; riser curto antes da luz abrir"
-    },
-    "salaProjecao": {
-      "uso": "Sala de projeção: o trecho da obra numa tela dentro de uma sala preta, com o cone de luz do projetor vindo de trás por cima da plateia (poeira no feixe, tremor e cintilação de projetor), cortinas nas laterais e duas fileiras de silhuetas da plateia na frente, em 2.5D com parallax. A mídia mantém as cores originais: o feixe passa por baixo da tela e o preto fica em volta. Use para 'quando isso estreou', bilheteria, a reação do público, ver a cena 'no cinema' ou abrir um trecho com som original",
-      "props": {
-        "midia": "media:<id> da cena da obra (obrigatório; imagem ou vídeo)",
-        "inicio": "vídeo: segundo em que começa",
-        "som": "true deixa ouvir o áudio original (trecho com pausa na narração)",
-        "volume": "volume do áudio original (padrão 1)",
-        "texto": "letreiro neon curto acima da tela (opcional, ex.: ESTREIA 1989)",
-        "luz": "cor do feixe e do letreiro (padrão luz quente do projetor; letreiro amarelo)",
-        "plateia": "false tira as silhuetas da plateia",
-        "vinheta": "força dos cantos escuros 0–1 (omitido: pelo tipo da obra — desenho 0,42, filme e série 0,8, outros 0,62)"
-      },
-      "exemplo": {
-        "midia": "media:<id>",
-        "obra": "filme",
-        "texto": "ESTREIA 1989"
-      },
-      "variantes": {
-        "desenho": {
-          "uso": "desenho animado na tela, sem letreiro: vinheta mais suave em volta, cores do desenho intactas",
-          "exemplo": {
-            "midia": "media:<id>",
-            "obra": "desenho"
-          },
-          "previa": {
-            "segundos": 6
-          }
-        }
-      },
-      "previa": {
-        "segundos": 7
-      },
-      "som": "riser curto antes do projetor ligar; com som:true, o áudio original da obra no lugar de SFX"
     },
     "revelacao": {
       "uso": "Revelação: faixas de cinema (letterbox) entram, a câmera faz um push-in lento no rosto do personagem, o título neon de uma cor acende ATRÁS dele (profundidade 2.5D) e a luz de contorno acende com um clarão curto. Com só a cena da obra (midia), ela preenche o quadro entre as faixas e o título fica na frente, no terço de baixo. Use para apresentar o vilão, a virada 'era ele o tempo todo', a primeira aparição ou o personagem do capítulo",
@@ -3268,10 +3234,10 @@
       "som": "riser-reverso terminando quando o contorno acende (~42% do beat); impacto-grave-eco opcional na revelação máxima"
     },
     "silhueta": {
-      "uso": "Silhueta: o personagem (PNG recortado ou uma pose do personagem do projeto) entra como silhueta preta contra uma contraluz forte, o contorno acende na cor da luz e a cor dele se revela com um clarão, com brilho de contorno e sombra projetada no chão iluminado. Use para 'quem é esse?', mistério, apresentação de personagem com suspense e o Nox chegando com uma revelação",
+      "uso": "Silhueta: o personagem (PNG recortado ou uma pose do personagem do projeto) entra como silhueta preta contra uma contraluz forte, o contorno acende na cor da luz e a cor dele se revela com um clarão, com brilho de contorno e sombra projetada no chão iluminado. Use para 'quem é esse?', mistério, apresentação de personagem com suspense e o personagem do projeto chegando com uma revelação",
       "props": {
         "personagem": "media:<id> do PNG recortado (ou mídia com recorte)",
-        "pose": "pose do personagem do projeto (Nox), no lugar de personagem",
+        "pose": "pose do personagem do projeto, no lugar de personagem",
         "luz": "cor da contraluz e do contorno (padrão azul)",
         "texto": "nome em neon que acende junto com a cor (opcional)",
         "lado": "esquerda | centro | direita (padrão: centro; com texto no 16:9, esquerda)",
@@ -3285,12 +3251,12 @@
         "luz": "azul"
       },
       "variantes": {
-        "nox": {
+        "personagem": {
           "uso": "pose do personagem do projeto no lugar do PNG",
           "exemplo": {
             "pose": "parado",
             "luz": "vermelho",
-            "texto": "O NOX"
+            "texto": "QUEM CHEGOU"
           },
           "previa": {
             "segundos": 5
@@ -3703,12 +3669,12 @@
         }
       },
       "glitch": {
-        "uso": "falha digital nas cores do Nox (vermelho e azul deslocados como o contorno dele, faixas escorregando, blocos amarelos e de tinta) por 0,33 s, com troca no meio",
+        "uso": "falha digital nas cores do personagem do projeto (vermelho e azul deslocados como o contorno dele, faixas escorregando, blocos amarelos e de tinta) por 0,33 s, com troca no meio",
         "segundos": 0.33,
         "som": "glitch (0,35) no início do beat",
         "variantes": {
           "glitch": {
-            "uso": "glitch do Nox entre duas cenas da obra e um título de erro",
+            "uso": "glitch do personagem do projeto entre duas cenas da obra e um título de erro",
             "exemplo": {
               "beats": [
                 {
@@ -3841,7 +3807,7 @@
     "composicao": "KitPost",
     "tamanho": "1080x1080 (still, 1:1) — o único formato: o mesmo arquivo serve ao YouTube Comunidade, ao Instagram e ao Facebook; texto dentro de 90 px de margem segura",
     "contrato": "contentlab-post-v1",
-    "ferramenta": "Posts são entidades próprias, independentes de projeto de vídeo (aba Posts do app; pasta <dados>/posts/<id>/ com post.json, midias/ e output/). Tools: post_list, post_media_import (imagens do computador ou de um projeto) e post_generate (tipos: carrossel, divulgacao, quiz, enquete; path opcional vincula um projeto só para a thumbnail e o Nox). Só gera arquivos; o criador publica manualmente.",
+    "ferramenta": "Posts são entidades próprias, independentes de projeto de vídeo (aba Posts do app; pasta <dados>/posts/<id>/ com post.json, midias/ e output/). Tools: post_list, post_media_import (imagens do computador ou de um projeto) e post_generate (tipos: carrossel, divulgacao, quiz, enquete; path opcional vincula um projeto só para a thumbnail e o personagem do projeto). Só gera arquivos; o criador publica manualmente.",
     "regras": [
       "Texto neon de UMA cor por card (o tom) e nunca metálico; sem caixa preta atrás de título; vinheta de bordas pretas; fundo do kit (solido, espiral, quadrinhos, gradiente, grade-neon).",
       "Capa forte (gancho de até ~6 palavras), um assunto por card, texto curto: tem que ler em 1 segundo no celular (320 px).",
@@ -3849,7 +3815,7 @@
       "Quiz: 2 a 4 opções, uma certa, UMA imagem por resposta (texto da opção até 30 caracteres no YouTube), sem imagem principal. Enquete: 2 a 4 opções (texto até 36 com imagem).",
       "Quiz e enquete geram dois pacotes: pacote-youtube (pergunta + imagem de cada opção + texto) para montar o nativo, e pacote-instagram-facebook (imagens com chamada para comentar, gabarito opcional).",
       "Mídia de obra sai espelhada como nas cenas (filme/desenho/série); direitos pendentes bloqueiam; a imagem de cada resposta deve mostrar a opção (personagem, obra, cena), não enfeite.",
-      "Nox em pose só quando o post está vinculado a um projeto que importou o personagem; sem ele, o card se compõe só com tipografia e mídia."
+      "O personagem do projeto em pose só quando o post está vinculado a um projeto que importou o personagem; sem ele, o card se compõe só com tipografia e mídia."
     ],
     "props": {
       "card": "capa | conteudo | lista | citacao | fecho | divulgacao | quiz-pergunta | quiz-opcao | quiz-gabarito | enquete-pergunta | enquete-opcao",
@@ -3863,8 +3829,8 @@
       "total": "total (mostra N/total e a seta ARRASTA)",
       "tom": "amarelo | vermelho | azul | branco | verde",
       "fundo": "solido | espiral | quadrinhos | gradiente | grade-neon",
-      "pose": "pose do Nox",
-      "humor": "humor do Nox",
+      "pose": "pose do personagem do projeto",
+      "humor": "humor do personagem do projeto",
       "selo": "até 18 caracteres",
       "chamada": "até 40 caracteres",
       "letra": "A–D",
@@ -3873,11 +3839,11 @@
     },
     "cards": {
       "capa": {
-        "uso": "Capa do carrossel: o gancho gigante (até ~6 palavras, *palavra* em neon), mídia da obra em painel HQ opcional, Nox em pose, selo e seta ARRASTA. Primeiro card: decide se a pessoa desliza.",
+        "uso": "Capa do carrossel: o gancho gigante (até ~6 palavras, *palavra* em neon), mídia da obra em painel HQ opcional, personagem do projeto em pose, selo e seta ARRASTA. Primeiro card: decide se a pessoa desliza.",
         "props": {
           "titulo": "gancho, *palavra* em neon",
           "midia": "media:<id> opcional",
-          "pose": "pose do Nox",
+          "pose": "pose do personagem do projeto",
           "selo": "até 18 caracteres",
           "numero/total": "indicador 1/6 e seta"
         },
@@ -3959,7 +3925,7 @@
         }
       },
       "fecho": {
-        "uso": "Último card: chamada para ação grande (segue, comenta, salva), Nox centralizado.",
+        "uso": "Último card: chamada para ação grande (segue, comenta, salva), personagem do projeto centralizado.",
         "props": {
           "titulo": "frase final",
           "chamada": "ação"
@@ -3978,7 +3944,7 @@
         }
       },
       "divulgacao": {
-        "uso": "Divulgação de vídeo: a thumbnail vira o post, recomposta (painel inclinado com botão de play sobre o fundo do kit, título grande, chamada ASSISTE AGORA e Nox) em vez de só cortada.",
+        "uso": "Divulgação de vídeo: a thumbnail vira o post, recomposta (painel inclinado com botão de play sobre o fundo do kit, título grande, chamada ASSISTE AGORA e o personagem do projeto) em vez de só cortada.",
         "props": {
           "midia": "media:<id> da thumbnail",
           "titulo": "título curto",

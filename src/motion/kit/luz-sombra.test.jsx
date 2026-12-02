@@ -8,7 +8,7 @@ import { Assets, ObraCtx } from './stage';
 import { SCENES } from './scenes';
 import { LuzCinema, VINHETA_OBRA, vinhetaObra } from './fx';
 import { PersonagemCtx } from './Personagem';
-import { Lanterna, Persianas, Revelacao, SCENES_LUZ_SOMBRA, SalaProjecao, Silhueta, ROTA_LANTERNA, faixasPersiana, temposLanterna } from './luz-sombra';
+import { Lanterna, Persianas, Revelacao, SCENES_LUZ_SOMBRA, Silhueta, ROTA_LANTERNA, faixasPersiana, temposLanterna } from './luz-sombra';
 import { DURACAO_TRANSICAO, LIMITES_TRANSICAO, PassagemBeat, passagemDe, quadrosTransicao } from './passagens';
 import { BrandDocs } from '../../server/brand-docs.js';
 import { motionPlanSchema, MOTION_SCENES } from '../../core/contracts.js';
@@ -16,7 +16,7 @@ import { planMotion } from '../../server/motion-planner.js';
 import catalog from './catalog.json';
 
 afterEach(() => { cleanup(); Object.assign(clock, { frame: 0, width: 1920, height: 1080 }); });
-const NOVAS = ['lanterna', 'salaProjecao', 'revelacao', 'silhueta', 'persianas'];
+const NOVAS = ['lanterna', 'revelacao', 'silhueta', 'persianas'];
 const assets = { cena: { src: 'cena.jpg', kind: 'image', w: 1600, h: 900 }, png: { src: 'heroi.png', kind: 'image', w: 620, h: 1000 } };
 const comAssets = (node, obra) => render(<Assets.Provider value={assets}><ObraCtx.Provider value={{ obra }}>{node}</ObraCtx.Provider></Assets.Provider>);
 /** Nenhum filtro que escureça ou tinja a imagem da obra (brightness < 1, sepia, hue, grayscale). */
@@ -39,7 +39,7 @@ test('the five light and shadow scenes are registered, in the contract and docum
   });
   expect(docs.scenes.find(s => s.id === 'revelacao').example.personagem).toBe('media:demoRecorte');
   expect(docs.scenes.find(s => s.id === 'lanterna').example.midia).toMatch(/^media:demo\d$/);
-  ['salaProjecao:desenho', 'revelacao:cena', 'silhueta:nox', 'persianas:gradiente'].forEach(id => expect(docs.scenes.some(s => s.id === id && s.seconds > 0)).toBe(true));
+  ['revelacao:cena', 'silhueta:personagem', 'persianas:gradiente'].forEach(id => expect(docs.scenes.some(s => s.id === id && s.seconds > 0)).toBe(true));
   expect(catalog.cenas.persianas.uso).toMatch(/NÃO usar com mídia de obra/);
 });
 
@@ -66,7 +66,7 @@ test('lanterna: dark around a moving spotlight, the media is never tinted and th
     const { container, unmount } = comAssets(<Lanterna len={240} midia="media:cena" pontos={pontos}/>, 'jogo');
     semTinta(container.querySelector('img[src="cena.jpg"]'));
     const escuro = container.querySelector('[data-lanterna-escuro]');
-    expect(escuro.getAttribute('data-lanterna-escuro')).toBe('0.55');
+    expect(escuro.getAttribute('data-lanterna-escuro')).toBe('0.93');
     centros.push(escuro.style.background.match(/at ([\d.]+)px/)[1]);
     expect(container.querySelector('[data-lanterna-texto]').textContent).toBe(frame < 100 ? 'A' : 'B');
     unmount();
@@ -83,22 +83,6 @@ test('lanterna follows a mirrored cartoon: the spot mirrors with the media', () 
   const x = obra => { const { container, unmount } = comAssets(<Lanterna len={240} midia="media:cena" pontos={[{ x: 0.2, y: 0.5 }]}/>, obra); const v = Number(container.querySelector('[data-lanterna-escuro]').style.background.match(/at ([\d.]+)px/)[1]); unmount(); return v; };
   expect(x('jogo')).toBeLessThan(960);
   expect(x('desenho')).toBeGreaterThan(960);
-});
-
-test('salaProjecao keeps the screen untouched: beam below the screen, black only around it, audience in front', () => {
-  [[1920, 1080], [1080, 1920]].forEach(([w, h]) => {
-    Object.assign(clock, { width: w, height: h, frame: 60 });
-    const { container, unmount } = comAssets(<SalaProjecao len={210} midia="media:cena" texto="ESTREIA"/>, 'desenho');
-    const tela = container.querySelector('[data-tela]');
-    semTinta(tela.querySelector('img'));
-    expect(container.querySelector('[data-feixe]')).toBeTruthy();
-    // O feixe vem antes da tela no DOM (fica por baixo dela).
-    expect(container.querySelector('[data-feixe]').compareDocumentPosition(tela) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container.querySelector('[data-preto-em-volta]').style.background).toMatch(/rgba\(0, 0, 0, 0\) 100%/);
-    expect(container.querySelectorAll('ellipse').length).toBeGreaterThan(5);
-    expect(container.textContent).toContain('ESTREIA');
-    unmount();
-  });
 });
 
 test('revelacao: letterbox, the neon title behind the character and a rim light that turns on', () => {
@@ -130,8 +114,8 @@ test('silhueta starts black with a lit rim, then reveals the color; works with a
   expect(cor.querySelector('[data-sombra-projetada]').style.transform).toContain('scaleY(-0.5)');
   expect(cor.querySelector('[data-silhueta-texto]').textContent).toBe('QUEM?');
   cleanup();
-  const nox = render(<PersonagemCtx.Provider value={{ poses: { parado: { src: 'nox.png', w: 600, h: 1000 } } }}><Silhueta len={180} pose="parado"/></PersonagemCtx.Provider>).container;
-  expect(nox.querySelectorAll('img[src="nox.png"]').length).toBe(2);
+  const personagem = render(<PersonagemCtx.Provider value={{ poses: { parado: { src: 'personagem.png', w: 600, h: 1000 } } }}><Silhueta len={180} pose="parado"/></PersonagemCtx.Provider>).container;
+  expect(personagem.querySelectorAll('img[src="personagem.png"]').length).toBe(2);
 });
 
 test('persianas: noir blade stripes, one neon color, readable base text and no halftone', () => {
@@ -148,7 +132,7 @@ test('persianas: noir blade stripes, one neon color, readable base text and no h
 });
 
 test('every new scene renders in 16:9 and 9:16 from start to end without throwing', () => {
-  const props = { lanterna: { midia: 'media:cena' }, salaProjecao: { midia: 'media:cena' }, revelacao: { personagem: 'media:png', titulo: 'X' }, silhueta: { personagem: 'media:png' }, persianas: { texto: 'OI' } };
+  const props = { lanterna: { midia: 'media:cena' }, revelacao: { personagem: 'media:png', titulo: 'X' }, silhueta: { personagem: 'media:png' }, persianas: { texto: 'OI' } };
   [[1920, 1080], [1080, 1920]].forEach(([w, h]) => NOVAS.forEach(name => [0, 45, 120, 179].forEach(frame => {
     Object.assign(clock, { width: w, height: h, frame });
     const Scene = SCENES[name];

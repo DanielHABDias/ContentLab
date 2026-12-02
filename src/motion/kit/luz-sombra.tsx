@@ -4,15 +4,14 @@ import { ANTON, C, LuzCinema, TextoBrilho, VinhetaCinema, anticipate, ease, neon
 import { Asset, Background, Base, Bg, Img, Media, clamp, color, deveEspelhar, fit, tipoObra, useAsset, useObra, useStage } from './stage';
 import { PersonagemCtx, choosePose } from './Personagem';
 import { rimLight } from './personagens-png';
-import { balancoProjetor, useTemposFala } from './movimento';
+import { useTemposFala } from './movimento';
 
 /**
  * Cenas de luz e sombra: o preto fica EM VOLTA (sala escura, moldura, vinheta) e a luz revela. A mídia da obra nunca é
- * escurecida nem tingida por cima, a não ser fora do foco da `lanterna`, onde o escuro é moderado e parametrizável
+ * escurecida nem tingida por cima, a não ser fora do foco da `lanterna`, onde o escuro é quase total e parametrizável
  * (`escuro`). A vinheta segue o tipo da obra (`vinhetaObra`): desenho mais suave que filme e série; `vinheta` (0–1) força.
  *
  * - `lanterna`: um foco de luz passeia pela mídia e revela um detalhe de cada vez.
- * - `salaProjecao`: o trecho da obra numa tela dentro de uma sala preta, com o feixe do projetor e a plateia.
  * - `revelacao`: faixas de cinema, push-in lento no rosto, título neon atrás do personagem e contraluz que acende.
  * - `silhueta`: o personagem entra preto contra a luz, o contorno acende e a cor se revela.
  * - `persianas`: luz noir passando por persianas sobre uma frase de gancho (nunca para mídia de obra).
@@ -26,14 +25,6 @@ const rgba = (hex: string, a: number) => { const h = /^#[0-9a-f]{6}$/i.test(hex)
 
 /** Vinheta da cena pelo tipo da obra da mídia (beat primeiro, depois a mídia); `vinheta` numérica manda. */
 const useVinhetaObra = (asset: Asset | null, vinheta?: number) => vinhetaObra(tipoObra(useObra(), asset), vinheta);
-
-/**
- * Preto em volta de uma caixa (a tela, a mídia): nada escurece dentro da elipse que contém a caixa; fora dela, os cantos
- * fecham no preto. `forca` 0–1.
- */
-const PretoEmVolta: React.FC<{ x: number; y: number; w: number; h: number; forca: number }> = ({ x, y, w, h, forca }) => (
-  <AbsoluteFill data-preto-em-volta style={{ pointerEvents: 'none', background: `radial-gradient(ellipse ${(w * 0.72).toFixed(0)}px ${(h * 0.74).toFixed(0)}px at ${(x + w / 2).toFixed(0)}px ${(y + h / 2).toFixed(0)}px, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 100%, rgba(0,0,0,${(forca * 0.55).toFixed(3)}) 135%, rgba(0,0,0,${forca.toFixed(3)}) 190%)` }} />
-);
 
 /** Partículas de poeira em deriva lenta, acesas pela luz (plano da frente). */
 const Poeira: React.FC<{ n: number; seed: string; cor: string; k?: number; area?: { x: number; y: number; w: number; h: number } }> = ({ n, seed, cor, k = 1, area }) => {
@@ -75,9 +66,9 @@ export const temposLanterna = (pontos: PontoLanterna[], len: number, fps: number
  * Lanterna: a cena da obra no escuro e um foco de luz que passeia por ela, revelando um detalhe de cada vez (lista de
  * `pontos` com x/y em frações da mídia, `raio` em fração do lado menor do quadro, `at` em segundos ou `fala`: a palavra dita
  * que move o foco; legenda curta opcional em `texto`). A câmera acompanha o foco (no 9:16 ela percorre a mídia larga).
- * Fora do foco a mídia escurece só `escuro` (padrão 0,55); dentro, nada a cobre. `abrir` (padrão true) acende tudo no fim.
+ * Fora do foco a mídia escurece `escuro` (padrão 0,93: quase não se vê; máximo 0,98); dentro, nada a cobre. `abrir` (padrão true) acende tudo no fim.
  */
-export const Lanterna: React.FC<Base & { midia: string; pontos?: PontoLanterna[]; escuro?: number; luz?: string; abrir?: boolean; inicio?: number; vinheta?: number; tempos?: number[] }> = ({ len, midia, pontos, escuro = 0.55, luz, abrir = true, inicio, vinheta, tempos }) => {
+export const Lanterna: React.FC<Base & { midia: string; pontos?: PontoLanterna[]; escuro?: number; luz?: string; abrir?: boolean; inicio?: number; vinheta?: number; tempos?: number[] }> = ({ len, midia, pontos, escuro = 0.93, luz, abrir = true, inicio, vinheta, tempos }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig(); const { W, H, V } = useStage();
   const asset = useAsset(midia); const beat = useObra(); const vin = useVinhetaObra(asset, vinheta);
   const lista = (pontos?.length ? pontos : ROTA_LANTERNA).slice(0, 8).map(p => ({ ...p, x: lim(Number(p.x), 0, 1), y: lim(Number(p.y), 0, 1) }));
@@ -85,7 +76,7 @@ export const Lanterna: React.FC<Base & { midia: string; pontos?: PontoLanterna[]
   const starts = temposLanterna(lista, len, fps, lista.some(p => p.fala) || tempos?.length ? falados : null, abrir);
   const flip = deveEspelhar(beat, asset);
   const corLuz = color(luz, C.yellow);
-  const menor = Math.min(W, H); const escuroK = lim(escuro, 0, 0.9);
+  const menor = Math.min(W, H); const escuroK = lim(escuro, 0, 0.98);
   // Mídia em coordenadas de "mundo": cobre o quadro com folga; a câmera escolhe o centro e o zoom.
   const aw = asset?.w || 1600; const ah = asset?.h || 900; const s0 = Math.max(W / aw, H / ah) * 1.06; const mw = aw * s0; const mh = ah * s0;
   const ponto = (p: PontoLanterna) => ({ x: (flip ? 1 - p.x : p.x) * mw, y: p.y * mh, r: lim(Number(p.raio ?? 0.24), 0.08, 0.6) * menor });
@@ -131,89 +122,6 @@ export const Lanterna: React.FC<Base & { midia: string; pontos?: PontoLanterna[]
       <Poeira n={12} seed="lanterna" cor={LUZ_QUENTE} k={acende * (1 - abre) * 0.8} area={{ x: sx - R, y: sy - R, w: R * 2, h: R * 2 }} />
       <VinhetaCinema forca={vin.forca} baixo={vin.baixo} centro={`${((sx / W) * 100).toFixed(0)}% ${((sy / H) * 100).toFixed(0)}%`} />
       {texto && <div data-lanterna-texto style={{ position: 'absolute', left: tx, top: ty, width: tw, textAlign: 'center', transform: `scale(${tIn.toFixed(3)})`, opacity: lim(tIn * 1.5, 0, 1) }}><TextoBrilho size={tSize} luz={corLuz} brilho={0.9}>{texto}</TextoBrilho></div>}
-    </AbsoluteFill>
-  );
-};
-
-// ------------------------------------------------------------------------------------------------ sala de projeção
-
-/** Fileira de cabeças e ombros em silhueta (SVG), com contorno aceso pela tela e um balanço leve de plateia viva. */
-const Plateia: React.FC<{ n: number; base: number; cabeca: number; seed: string; luz: string; f: number }> = ({ n, base, cabeca, seed, luz, f }) => {
-  const { W } = useStage();
-  const passo = W / (n - 0.4);
-  return (
-    <svg width={W} height={base + cabeca} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', filter: `drop-shadow(0 ${(-cabeca * 0.03).toFixed(1)}px ${(cabeca * 0.05).toFixed(1)}px ${rgba(luz, 0.45)})` }} aria-hidden>
-      {Array.from({ length: n }, (_, i) => {
-        const x = (i + 0.3 + (random(`${seed}-dx${i}`) - 0.5) * 0.35) * passo; const r = cabeca * (0.85 + random(`${seed}-r${i}`) * 0.3);
-        const balanca = Math.sin(f / (40 + random(`${seed}-t${i}`) * 30) + i * 2) * r * 0.06;
-        const inclina = (random(`${seed}-i${i}`) > 0.8 ? Math.sin(f / 55 + i) * 6 : 0);
-        const ombro = r * 2.6;
-        const cy = base - r * 1.55;
-        return (
-          <g key={i} transform={`translate(${(x + balanca).toFixed(1)} 0) rotate(${inclina.toFixed(2)} 0 ${base})`}>
-            <path d={`M ${-ombro} ${base + r * 2} C ${-ombro} ${base - r * 0.2}, ${-r * 1.3} ${base - r * 0.55}, 0 ${base - r * 0.6} C ${r * 1.3} ${base - r * 0.55}, ${ombro} ${base - r * 0.2}, ${ombro} ${base + r * 2} Z`} fill="#040406" stroke={rgba(luz, 0.3)} strokeWidth={Math.max(1.5, r * 0.035)} />
-            <ellipse cx={0} cy={cy} rx={r * 0.82} ry={r} fill="#040406" stroke={rgba(luz, 0.38)} strokeWidth={Math.max(1.5, r * 0.035)} />
-          </g>
-        );
-      })}
-    </svg>
-  );
-};
-
-/**
- * Sala de projeção: o trecho da obra numa tela dentro de uma sala preta, com o cone de luz do projetor vindo de trás
- * (poeira no feixe, tremor e cintilação de projetor), cortinas nas laterais e silhuetas da plateia na frente, em 2.5D.
- * A mídia mantém as cores originais: o feixe passa por baixo da tela e o escuro fica só em volta.
- */
-export const SalaProjecao: React.FC<Base & { midia: string; inicio?: number; som?: boolean; volume?: number; texto?: string; luz?: string; plateia?: boolean; vinheta?: number }> = ({ len, midia, inicio, som, volume, texto, luz, plateia = true, vinheta }) => {
-  const f = useCurrentFrame(); const { W, H, V } = useStage();
-  const asset = useAsset(midia); const vin = useVinhetaObra(asset, vinheta);
-  const feixe = color(luz, LUZ_QUENTE);
-  const razao = lim(asset?.w && asset?.h ? asset.w / asset.h : 16 / 9, 1.3, 2.4);
-  const tw = W * (V ? 0.9 : 0.5); const th = tw / razao;
-  const tcx = W / 2; const tcy = V ? H * 0.37 : H * 0.41;
-  const tela = { x: tcx - tw / 2, y: tcy - th / 2, w: tw, h: th };
-  // Projetor liga: duas piscadas e acende; depois cintila de leve (a imagem não muda de cor; só o feixe e o reflexo na sala).
-  const liga = f < 3 ? 0 : f < 5 ? 0.6 : f < 8 ? 0.1 : interpolate(f, [8, 16], [0.5, 1], { ...clamp, easing: ease });
-  const cintila = 0.9 + 0.1 * random(`proj-${Math.floor(f / 2)}`);
-  const brilho = liga * cintila;
-  // Câmera: entra de mais perto com acomodação e empurra devagar para a tela; planos com parallax.
-  const z = interpolate(f, [0, 30], [1.12, 1], { ...clamp, easing: ease }) + interpolate(f, [0, len], [0, 0.07], { ...clamp, easing: Easing.inOut(Easing.sin) });
-  const deriva = Math.sin(f / 70) * W * 0.008;
-  const plano = (d: number): React.CSSProperties => ({ transformOrigin: `50% ${((tcy / H) * 100).toFixed(1)}%`, transform: `translateX(${(deriva * d).toFixed(1)}px) scale(${(1 + (z - 1) * d).toFixed(4)})` });
-  const apex = { x: tcx, y: V ? H * 0.74 : H * 0.88 };
-  const raios = Array.from({ length: 7 }, (_, i) => ({ a: tela.x + tela.w * (0.06 + 0.88 * random(`raio-a${i}`)), b: tela.x + tela.w * (0.06 + 0.88 * random(`raio-b${i}`)), o: 0.05 + 0.08 * random(`raio-o${i}`) }));
-  const fundoTela = tela.y + tela.h;
-  const dobra = Math.max(18, W / 36);
-  const tSize = texto ? fit(texto, W * (V ? 0.84 : 0.6), V ? 96 : 76, 1) : 0;
-  return (
-    <AbsoluteFill data-sala-projecao style={{ overflow: 'hidden', background: '#030305' }}>
-      {/* Parede e cortinas: o reflexo da tela acende a sala em volta (plano distante). */}
-      <AbsoluteFill style={plano(0.55)}>
-        <AbsoluteFill style={{ background: `radial-gradient(ellipse ${(tw * 0.95).toFixed(0)}px ${(th * 1.1).toFixed(0)}px at ${tcx}px ${tcy}px, ${rgba(feixe, 0.2 * brilho)} 0%, ${rgba(feixe, 0.06 * brilho)} 55%, transparent 100%)` }} />
-        {[-1, 1].map(lado => <div key={lado} data-cortina style={{ position: 'absolute', top: tela.y - th * 0.35, height: th * 1.7, width: W * (V ? 0.12 : 0.2), [lado < 0 ? 'right' : 'left']: lado < 0 ? W - tela.x + W * 0.015 : tela.x + tw + W * 0.015, backgroundImage: `repeating-linear-gradient(90deg, #2a0508 0px, #5a0d14 ${dobra * 0.45}px, #1c0306 ${dobra}px)`, opacity: 0.25 + 0.55 * brilho, maskImage: `linear-gradient(to ${lado < 0 ? 'right' : 'left'}, #000 0%, transparent 95%)`, WebkitMaskImage: `linear-gradient(to ${lado < 0 ? 'right' : 'left'}, #000 0%, transparent 95%)` } as React.CSSProperties} />)}
-      </AbsoluteFill>
-      {/* Feixe do projetor: passa por baixo da tela (que o cobre), então nunca tinge a mídia. */}
-      <AbsoluteFill style={{ ...plano(0.6), mixBlendMode: 'screen' }}>
-        <svg width={W} height={H} style={{ position: 'absolute', inset: 0, filter: `blur(${(Math.min(W, H) / 180).toFixed(1)}px)` }} aria-hidden>
-          <defs><linearGradient id="sala-feixe" x1="0" y1={apex.y} x2="0" y2={fundoTela} gradientUnits="userSpaceOnUse"><stop offset="0" stopColor={feixe} stopOpacity={0.55 * brilho} /><stop offset="1" stopColor={feixe} stopOpacity={0.12 * brilho} /></linearGradient></defs>
-          <polygon data-feixe points={`${apex.x - W * 0.01},${apex.y} ${apex.x + W * 0.01},${apex.y} ${tela.x + tw},${fundoTela} ${tela.x},${fundoTela}`} fill="url(#sala-feixe)" />
-          {raios.map((r, i) => <polygon key={i} points={`${apex.x},${apex.y} ${r.a},${fundoTela} ${r.a + W * 0.025},${fundoTela}`} fill={feixe} opacity={r.o * brilho * (0.7 + 0.3 * Math.sin(f / 17 + i))} />)}
-        </svg>
-        <Poeira n={22} seed="feixe" cor={feixe} k={brilho} area={{ x: tela.x + tw * 0.1, y: fundoTela, w: tw * 0.8, h: apex.y - fundoTela }} />
-      </AbsoluteFill>
-      {/* Tela: a obra com as cores originais, tremendo como projeção; borda preta de mascaramento. */}
-      <AbsoluteFill style={plano(0.6)}>
-        <div data-tela style={{ position: 'absolute', left: tela.x, top: tela.y, width: tw, height: th, overflow: 'hidden', background: '#000', boxShadow: `0 0 0 ${Math.max(4, W * 0.004)}px #000, 0 0 ${(W * 0.04).toFixed(0)}px ${rgba(feixe, 0.25 * brilho)}`, opacity: lim(liga * 1.4, 0, 1) }}>
-          <div style={{ position: 'absolute', inset: 0, transform: balancoProjetor(f, W) }}><Media asset={asset} len={len} motion="entrar" inicio={inicio} som={som} volume={volume} /></div>
-        </div>
-      </AbsoluteFill>
-      {texto && <AbsoluteFill style={plano(0.6)}><div style={{ position: 'absolute', left: 0, right: 0, top: V ? tela.y - tSize * 1.4 : Math.max(H * 0.03, tela.y - tSize * 1.25), textAlign: 'center', transform: `scale(${pop(f, 16, 12).toFixed(3)})` }}><TextoBrilho size={tSize} luz={color(luz, C.yellow)} brilho={0.85}>{texto}</TextoBrilho></div></AbsoluteFill>}
-      {/* Plateia: duas fileiras em silhueta, a da frente maior e mais rápida (parallax); o projetor brilha entre elas. */}
-      <AbsoluteFill style={{ ...plano(0.7), background: `radial-gradient(ellipse ${(tw * 0.7).toFixed(0)}px ${(H * 0.22).toFixed(0)}px at ${apex.x}px ${apex.y}px, ${rgba(feixe, 0.16 * brilho)} 0%, transparent 100%)`, pointerEvents: 'none' }} />
-      {plateia && <AbsoluteFill style={plano(0.85)}><div style={{ position: 'absolute', left: apex.x - W * 0.05, top: apex.y - W * 0.05, width: W * 0.1, height: W * 0.1, borderRadius: '50%', background: `radial-gradient(circle, ${rgba('#FFFFFF', 0.9 * brilho)} 0%, ${rgba(feixe, 0.5 * brilho)} 25%, transparent 70%)` }} /><Plateia n={V ? 5 : 9} base={V ? H * 0.81 : H * 0.99} cabeca={V ? W * 0.065 : H * 0.05} seed="fila2" luz={feixe} f={f} /></AbsoluteFill>}
-      {plateia && <AbsoluteFill style={plano(1.2)}><Plateia n={V ? 3 : 6} base={V ? H * 0.93 : H * 1.07} cabeca={V ? W * 0.1 : H * 0.085} seed="fila1" luz={feixe} f={f + 30} /></AbsoluteFill>}
-      <PretoEmVolta x={tela.x} y={tela.y} w={tw} h={th} forca={lim(vin.forca + 0.15, 0, 1)} />
     </AbsoluteFill>
   );
 };
@@ -407,4 +315,4 @@ export const Persianas: React.FC<Base & { texto: string; imagem?: string; luz?: 
   );
 };
 
-export const SCENES_LUZ_SOMBRA: Record<string, React.FC<any>> = { lanterna: Lanterna, salaProjecao: SalaProjecao, revelacao: Revelacao, silhueta: Silhueta, persianas: Persianas };
+export const SCENES_LUZ_SOMBRA: Record<string, React.FC<any>> = { lanterna: Lanterna, revelacao: Revelacao, silhueta: Silhueta, persianas: Persianas };
