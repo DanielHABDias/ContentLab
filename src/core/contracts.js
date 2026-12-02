@@ -160,8 +160,7 @@ export const MOTION_SFX = kitCatalog.sfx;
 const pontoSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
 export const motionBeatSchema = z.object({
   id: z.string().regex(/^[a-z0-9_-]{1,40}$/i),
-  // Migração de projetos antigos: a cena do personagem se chamava `nox` (contentlab-motion-v1 até a 2.1).
-  scene: z.preprocess(value => (value === 'nox' ? 'personagem' : value), z.enum(MOTION_SCENES)),
+  scene: z.enum(MOTION_SCENES),
   at: z.number().min(0).max(7200),
   duration: z.number().min(0.2).max(120),
   props: z.record(z.string().max(64), motionValue).default({}),
@@ -169,7 +168,7 @@ export const motionBeatSchema = z.object({
   flash: z.boolean().default(true),
   // Como este beat ENTRA: `fluida` (padrão: o anterior se dissolve por baixo e o fundo se transforma), `corte` (troca seca, flash
   // opcional), `empurrar` (wipe: a cena nova empurra a anterior no mesmo plano, com overshoot e rastro), `glitch` (falha nas
-  // cores do Nox) e `janela` (track match: a palavra do beat anterior vira janela para esta cena).
+  // cores do personagem) e `janela` (track match: a palavra do beat anterior vira janela para esta cena).
   transicao: z.enum(['fluida', 'corte', 'empurrar', 'glitch', 'janela']).default('fluida'),
   // Para onde o conteúdo anda no `empurrar` (a cena nova vem do lado oposto).
   direcao: z.enum(['esquerda', 'direita', 'cima', 'baixo']).optional(),

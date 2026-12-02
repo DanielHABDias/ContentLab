@@ -139,7 +139,7 @@ export function PostEditor({ id, onBack, onMissing }) {
       <div className="post-grid-fields">
         <label>Cor do neon<select value={conteudo.tom || ''} onChange={event => edit(copy => { copy.tom = event.target.value; })}>{Object.entries(TONES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label>Fundo<select value={conteudo.fundo || ''} onChange={event => edit(copy => { copy.fundo = event.target.value; })}>{Object.entries(BACKGROUNDS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label>Pose do Nox<span className="field-hint">{linked ? 'Opcional: nome de uma pose do personagem do projeto vinculado.' : 'Só aparece com um projeto vinculado que tenha o personagem.'}</span><input value={conteudo.pose || ''} maxLength={60} autoComplete="off" onChange={event => edit(copy => { copy.pose = event.target.value; })}/></label>
+        <label>Pose do personagem<span className="field-hint">{linked ? 'Opcional: nome de uma pose do personagem do projeto vinculado.' : 'Só aparece com um projeto vinculado que tenha o personagem.'}</span><input value={conteudo.pose || ''} maxLength={60} autoComplete="off" onChange={event => edit(copy => { copy.pose = event.target.value; })}/></label>
       </div></section>
 
     <section className="workflow-card post-form" aria-labelledby="post-caption-title"><div className="section-title"><h2 id="post-caption-title">Legenda e hashtags</h2></div>
@@ -164,7 +164,7 @@ export function PostEditor({ id, onBack, onMissing }) {
     </section>
 
     <section className="workflow-card post-form" aria-labelledby="post-link-title"><div className="section-title"><h2 id="post-link-title">Projeto de vídeo vinculado</h2><span>Opcional</span></div>
-      <p className="hint">O post existe sem vídeo. O vínculo só serve para puxar a thumbnail da divulgação e o personagem (Nox) do projeto.</p>
+      <p className="hint">O post existe sem vídeo. O vínculo só serve para puxar a thumbnail da divulgação e o personagem do projeto.</p>
       <label>Projeto<select value={post.link?.path || ''} onChange={event => setLink(event.target.value)}><option value="">Nenhum (post independente)</option>{post.link?.path && !projects.some(item => item.path === post.link.path) && <option value={post.link.path}>{post.link.title || post.link.path}</option>}{projects.map(item => <option key={item.path} value={item.path}>{item.title}</option>)}</select></label>
       {post.link?.problem && <p className="notice error" role="alert">O projeto vinculado não abre: {post.link.problem}. Troque ou remova o vínculo.</p>}</section>
 

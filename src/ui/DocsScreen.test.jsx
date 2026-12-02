@@ -4,7 +4,7 @@ import { DocsScreen } from './DocsScreen.jsx';
 import { localApi } from './local-api.js';
 
 vi.mock('./local-api.js', () => ({ localApi: { brandDocs: vi.fn(), brandFileUrl: vi.fn() } }));
-vi.mock('./KitPreview.jsx', () => ({ ScenePlayer: () => <div>Scene</div>, BackgroundPlayer: ({kind, playing}) => <div data-testid="background" data-playing={playing ? 'true' : 'false'}>{kind}</div> }));
+vi.mock('./KitPreview.jsx', () => ({ ScenePlayer: () => <div>Scene</div>, PostPreview: ({ props }) => <div data-testid="post-preview">{props.titulo}</div>, BackgroundPlayer: ({kind, playing}) => <div data-testid="background" data-playing={playing ? 'true' : 'false'}>{kind}</div> }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 test('background gallery stays still until requested, allows just one animation, and keeps Half-Tone naming', async () => {
@@ -33,4 +33,46 @@ test('a lista de cenas mostra só a descrição da cena escolhida, com busca e f
   expect(screen.queryByRole('button', { name: 'titulo' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '9:16 Short' }));
   expect(screen.getByRole('button', { name: '9:16 Short' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+const emptyDocs = { scenes: [], moods: [], backgrounds: [], colors: [], captions: [], sound: [], sfx: [], rules: [] };
+
+test('cards de post começam recolhidos e expandem com botão acessível (aria-expanded)', async () => {
+  localApi.brandDocs.mockResolvedValue({ ...emptyDocs, posts: [{ id: 'capa', use: 'Capa do carrossel com gancho gigante. Decide se a pessoa desliza.', props: { titulo: 'gancho em *neon*', tom: 'amarelo | azul' }, example: { card: 'capa', titulo: 'Exemplo' } }, { id: 'lista', use: 'Itens em lista.', props: {}, example: { card: 'lista', titulo: 'Lista' } }], postRules: ['Regra A.'] });
+  render(<DocsScreen onBack={() => {}}/>);
+  const toggle = await screen.findByRole('button', { name: 'capa' });
+  expect(screen.queryByText('Regra A.')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Regras dos posts (1)' }));
+  expect(screen.getByText('Regra A.')).toBeInTheDocument();
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByText('Capa do carrossel com gancho gigante.')).toBeInTheDocument();
+  expect(screen.queryByText('Prop')).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText('Capa do carrossel com gancho gigante. Decide se a pessoa desliza.')).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: 'Prop' })).toBeInTheDocument();
+  expect(screen.getByText('gancho em *neon*')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'lista' })).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Expandir todos' }));
+  expect(screen.getByRole('button', { name: 'lista' })).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Recolher todos' }));
+  expect(screen.getByRole('button', { name: 'capa' })).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('pacote de personagem aparece em tabelas e o JSON de exemplo fica recolhido e indentado', async () => {
+  localApi.brandDocs.mockResolvedValue({ ...emptyDocs, character: { uso: 'Stop motion conforme o gesto.', pacote: 'pasta com os PNGs das poses e catalogo.json ({ tons: {} }), importada no projeto com character_import', tons: ['base', 'enfase'], campos: [{ campo: 'poses', tipo: 'objeto', obrigatorio: true, uso: 'Uma entrada por pose.' }], exemplo: { nome: 'Meu personagem', poses: { neutro: { arquivos: ['neutro.png'], gesto: 'braços cruzados', tons: ['base'] } } } } });
+  render(<DocsScreen onBack={() => {}}/>);
+  expect(await screen.findByRole('heading', { name: 'Pacote de personagem' })).toBeInTheDocument();
+  expect(screen.getByText('Uma entrada por pose.')).toBeInTheDocument();
+  expect(screen.getByRole('rowheader', { name: /neutro/ })).toBeInTheDocument();
+  expect(screen.getByText('braços cruzados')).toBeInTheDocument();
+  expect(document.body.textContent).not.toContain('{ tons');
+  const toggle = screen.getByRole('button', { name: 'Ver catalogo.json de exemplo' });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(document.querySelector('pre')).toBeNull();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(document.querySelector('pre code').textContent).toContain('\n  "nome": "Meu personagem"');
 });

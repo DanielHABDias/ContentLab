@@ -6,7 +6,7 @@ import { FaixasBeat } from './cinema';
 import { BackgroundSlot, ObraCtx, fit } from './stage';
 import { InicioBeat } from './onda-sonora';
 import { Moldura, MolduraObra, molduraDoBeat } from './moldura';
-import { GlitchNox, Rastro, curvaEmpurrao } from './movimento';
+import { GlitchPersonagem, Rastro, curvaEmpurrao } from './movimento';
 
 /**
  * Transições entre beats (campo `transicao` do beat que ENTRA; o beat que sai fica montado alguns quadros por baixo):
@@ -15,7 +15,7 @@ import { GlitchNox, Rastro, curvaEmpurrao } from './movimento';
  * - `corte`: troca seca (com flash opcional).
  * - `empurrar` (wipe): a cena nova EMPURRA a anterior no mesmo plano (as duas andam juntas, coladas), com aceleração,
  *   overshoot leve e rastro de movimento na direção do empurrão. `direcao` = para onde o conteúdo anda.
- * - `glitch`: falha digital nas cores do Nox (canais vermelho/azul separados, faixas escorregando, blocos de cor).
+ * - `glitch`: falha digital nas cores do personagem (canais vermelho/azul separados, faixas escorregando, blocos de cor).
  * - `janela` (track match): a palavra do beat anterior vira uma janela recortada no texto; a cena nova aparece dentro
  *   das letras e a janela cresce até ocupar a tela. Texto em `janela` ou a última palavra do título anterior.
  */
@@ -121,10 +121,10 @@ export const PassagemBeat: React.FC<{ len: number; entra: Passagem | null; sai: 
   if (entra?.modo === 'glitch' && f < entra.quadros) {
     const corte = Math.round(entra.quadros * 0.45);
     const visivel = f >= corte || f === corte - 3;
-    conteudo = <AbsoluteFill style={{ opacity: visivel ? 1 : 0 }}><GlitchNox k={1 - f / entra.quadros} seed={`${seed}-in`}>{conteudo}</GlitchNox></AbsoluteFill>;
+    conteudo = <AbsoluteFill style={{ opacity: visivel ? 1 : 0 }}><GlitchPersonagem k={1 - f / entra.quadros} seed={`${seed}-in`}>{conteudo}</GlitchPersonagem></AbsoluteFill>;
   } else if (sai?.modo === 'glitch' && f >= len) {
     const q = f - len; const corte = Math.round(sai.quadros * 0.45);
-    conteudo = <AbsoluteFill style={{ opacity: q < corte && q !== corte - 3 ? 1 : 0 }}><GlitchNox k={Math.min(1, (q + 2) / corte)} seed={`${seed}-out`}>{conteudo}</GlitchNox></AbsoluteFill>;
+    conteudo = <AbsoluteFill style={{ opacity: q < corte && q !== corte - 3 ? 1 : 0 }}><GlitchPersonagem k={Math.min(1, (q + 2) / corte)} seed={`${seed}-out`}>{conteudo}</GlitchPersonagem></AbsoluteFill>;
   }
   if (entra?.modo === 'janela' && entra.janela && f < entra.quadros) conteudo = <JanelaTexto texto={entra.janela} titulo={Boolean(entra.titulo)} k={f / entra.quadros}>{conteudo}</JanelaTexto>;
   else if (sai?.modo === 'janela' && f >= len) { const { s } = escalaJanela((f - len) / sai.quadros); conteudo = <AbsoluteFill style={{ transform: `scale(${s.toFixed(4)})` }}>{conteudo}</AbsoluteFill>; }

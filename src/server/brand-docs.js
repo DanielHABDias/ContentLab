@@ -98,6 +98,31 @@ const transicaoPreviews = kit => Object.entries(kit.transicoes?.tipos || {}).fla
 /** Cards de post (KitPost, 1080×1080) como `post:<card>`: estáticos, com as mídias de demonstração do kit. */
 const postPreviews = kit => Object.entries(kit.posts?.cards || {}).map(([id, card]) => ({ id, use: card.uso, props: card.props, example: withDemoMedia(card.exemplo) }));
 
+/** Formato do pacote de personagem (catalogo.json + PNGs), para a Documentação mostrar em tabela e com um exemplo legível. */
+const CHARACTER_FIELDS = [
+  { campo: 'catalogo.json', tipo: 'arquivo', obrigatorio: true, uso: 'Fica na pasta do pacote (ou em poses/), junto dos PNGs das poses.' },
+  { campo: 'nome', tipo: 'texto', obrigatorio: false, uso: 'Nome do personagem do projeto.' },
+  { campo: 'tons', tipo: 'objeto', obrigatorio: false, uso: 'Cada tom da fala com a descrição de quando usá-lo.' },
+  { campo: 'poses', tipo: 'objeto', obrigatorio: true, uso: 'Uma entrada por pose (de 1 a 80). A chave é o nome da pose, em minúsculas e com hífen.' },
+  { campo: 'poses.<pose>.arquivos', tipo: 'lista de PNG', obrigatorio: true, uso: 'De 1 a 12 PNGs com fundo transparente. Com mais de um, o kit alterna entre eles (stop motion).' },
+  { campo: 'poses.<pose>.gesto', tipo: 'texto', obrigatorio: false, uso: 'O que o personagem faz na pose. Orienta a escolha conforme a intenção da fala.' },
+  { campo: 'poses.<pose>.olhos', tipo: 'texto', obrigatorio: false, uso: 'Para onde o personagem olha.' },
+  { campo: 'poses.<pose>.tons', tipo: 'lista de tons', obrigatorio: false, uso: 'Tons da fala em que a pose combina.' },
+  { campo: 'poses.<pose>.especial', tipo: 'verdadeiro/falso', obrigatorio: false, uso: 'Pose usada só quando o gatilho aparece na fala.' },
+  { campo: 'poses.<pose>.gatilhos', tipo: 'lista de palavras', obrigatorio: false, uso: 'Palavras que liberam a pose especial.' },
+];
+const CHARACTER_EXAMPLE = {
+  nome: 'Meu personagem',
+  tons: { base: 'fala neutra, sem destaque', enfase: 'ponto que merece peso', piada: 'tirada de humor' },
+  poses: {
+    neutro: { arquivos: ['neutro-1.png', 'neutro-2.png'], gesto: 'braços cruzados, olhar firme', tons: ['base'] },
+    apontando: { arquivos: ['apontando.png'], gesto: 'dedo em riste para a tela', tons: ['enfase'] },
+    risada: { arquivos: ['risada.png'], gesto: 'mão na barriga, rindo', tons: ['piada'] },
+    investigativo: { arquivos: ['investigativo.png'], gesto: 'lupa na mão', tons: ['enfase'], especial: true, gatilhos: ['pista'] },
+  },
+};
+const characterDocs = poses => poses && { uso: poses.uso, pacote: poses.pacote, tons: poses.tons || [], campos: CHARACTER_FIELDS, exemplo: CHARACTER_EXAMPLE };
+
 export class BrandDocs {
   constructor({ root = KIT_ROOT, kit = MOTION_KIT } = {}) { this.root = root; this.kit = kit; }
 
@@ -116,7 +141,7 @@ export class BrandDocs {
       captions: CAPTION_RULES,
       sound: SOUND_RULES,
       sfx,
-      character: this.kit.poses || null,
+      character: characterDocs(this.kit.poses) || null,
     };
   }
 

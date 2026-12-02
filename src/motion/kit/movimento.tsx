@@ -6,7 +6,7 @@ import { narrationToVideo } from './pausas.js';
 /**
  * Princípios de animação profissional compartilhados pelo kit: rastro de movimento (motion blur direcional),
  * curva de empurrão com overshoot, tempos de texto pela transcrição (split text), revelação por máscara,
- * glitch nas cores do Nox e textura analógica (poeira, risco, oscilação de projetor).
+ * glitch nas cores do personagem e textura analógica (poeira, risco, oscilação de projetor).
  */
 
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
@@ -14,8 +14,8 @@ const lim = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 /** id estável e válido para url(#...). */
 export const useIdSvg = (prefix: string) => `${prefix}-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
-/** Paleta do Nox (Nox.png): tinta do capuz, contorno vermelho e azul deslocados (o glitch dele) e o amarelo dos olhos. */
-export const NOX = { tinta: '#0B0B10', vermelho: '#E8213A', azul: '#1E90E6', olhos: '#F7D736' };
+/** Paleta do glitch: tinta, contorno vermelho e azul deslocados e o amarelo dos olhos (as cores do personagem de exemplo). */
+export const PALETA_GLITCH = { tinta: '#0B0B10', vermelho: '#E8213A', azul: '#1E90E6', olhos: '#F7D736' };
 
 // ---------------------------------------------------------------- curvas
 
@@ -117,14 +117,14 @@ export const MascaraSobe: React.FC<{ local: number; size: number; cor: string; l
   );
 };
 
-// ---------------------------------------------------------------- glitch do Nox
+// ---------------------------------------------------------------- glitch do personagem
 
 /**
- * Glitch nas cores do Nox sobre uma camada inteira: canais vermelho e azul deslocados para lados opostos (como o contorno
- * do personagem), faixas horizontais que escorregam (deslocamento por ruído em bandas) e blocos de cor do Nox por cima.
+ * Glitch nas cores do personagem sobre uma camada inteira: canais vermelho e azul deslocados para lados opostos (como o contorno
+ * do personagem), faixas horizontais que escorregam (deslocamento por ruído em bandas) e blocos de cor do personagem por cima.
  * `k` (0–1) é a intensidade neste quadro; `seed` muda o desenho a cada quadro.
  */
-export const GlitchNox: React.FC<{ k: number; seed: string; children: React.ReactNode }> = ({ k, seed, children }) => {
+export const GlitchPersonagem: React.FC<{ k: number; seed: string; children: React.ReactNode }> = ({ k, seed, children }) => {
   const f = useCurrentFrame(); const { width: W, height: H } = useVideoConfig(); const id = useIdSvg('glitch');
   if (k <= 0.01) return <>{children}</>;
   const u = Math.min(W, H) / 1080;
@@ -132,7 +132,7 @@ export const GlitchNox: React.FC<{ k: number; seed: string; children: React.Reac
   const s = Math.floor(random(`${seed}-${f}`) * 999);
   const blocos = Array.from({ length: Math.round(3 + 7 * k) }, (_, i) => ({
     y: random(`gy-${seed}-${f}-${i}`) * H, h: (6 + random(`gh-${seed}-${f}-${i}`) * 60) * u, x: random(`gx-${seed}-${f}-${i}`) * W * 0.8,
-    w: W * (0.1 + random(`gw-${seed}-${f}-${i}`) * 0.5), cor: [NOX.vermelho, NOX.azul, NOX.olhos, NOX.tinta][Math.floor(random(`gc-${seed}-${f}-${i}`) * 4)],
+    w: W * (0.1 + random(`gw-${seed}-${f}-${i}`) * 0.5), cor: [PALETA_GLITCH.vermelho, PALETA_GLITCH.azul, PALETA_GLITCH.olhos, PALETA_GLITCH.tinta][Math.floor(random(`gc-${seed}-${f}-${i}`) * 4)],
   }));
   return (
     <AbsoluteFill data-glitch={k.toFixed(2)}>
@@ -151,7 +151,7 @@ export const GlitchNox: React.FC<{ k: number; seed: string; children: React.Reac
         </filter>
       </svg>
       <AbsoluteFill style={{ filter: `url(#${id})` }}>{children}</AbsoluteFill>
-      {blocos.map((b, i) => <div key={i} style={{ position: 'absolute', left: b.x, top: b.y, width: b.w, height: b.h, background: b.cor, opacity: 0.35 + 0.5 * k, mixBlendMode: b.cor === NOX.tinta ? 'normal' : 'screen' }} />)}
+      {blocos.map((b, i) => <div key={i} style={{ position: 'absolute', left: b.x, top: b.y, width: b.w, height: b.h, background: b.cor, opacity: 0.35 + 0.5 * k, mixBlendMode: b.cor === PALETA_GLITCH.tinta ? 'normal' : 'screen' }} />)}
       <AbsoluteFill style={{ backgroundImage: `repeating-linear-gradient(to bottom, rgba(11,11,16,${(0.25 * k).toFixed(2)}) 0px, rgba(11,11,16,0) ${(3 * u).toFixed(1)}px, rgba(11,11,16,${(0.25 * k).toFixed(2)}) ${(6 * u).toFixed(1)}px)` }} />
     </AbsoluteFill>
   );

@@ -111,7 +111,6 @@ O Short não tem teste A/B: um título e uma thumbnail, a A (pedir a B num Short
   - `numero`, `ficha`, `formula` e `lista`;
   - `cta`;
   - `aparte` (o personagem comentando sobre a cena) e `paineis3d` (3D).
-  - Planos antigos com a cena `nox` são lidos como `personagem` (migração do contrato).
   - Props, exemplos e regras: `motion_kit`.
 - **Humores** (escolhem a pose do personagem pelo tom): `bravo`, `feliz`, `surpreso`, `tedio`, `confuso`, `piscada`, `determinado` e `triste`.
 - **SFX:** os nomes vêm da lista `sfx` do catálogo do kit (hoje `pop`, `tick`, `type`, `whoosh`, `swish`, `impact`, `sub`, `glitch`, `riser`, `ding`, `error` e `camera`). Inclui também `clique`, `sino`, `explosao`, `tapa`, `tapa-eco`, `whoosh-rapido` e `whoosh-lento` (Freesound em CC0, pelo Openverse). O plano automático alterna `whoosh`, `swish` e `whoosh-rapido` nos cortes, põe `clique` no clique das caixinhas e `tapa` (ou `tapa-eco`, no máximo a cada 90 s) nas piadas do personagem. Cada som cai no quadro do evento da tela. Som novo entra como `assets/kit/sfx/<nome>.wav` mais o nome na lista `sfx` de `src/motion/kit/catalog.json`, com origem e licença em `licenses/THIRD_PARTY.md`.
@@ -127,7 +126,7 @@ Campos do beat e do plano que controlam a passagem entre beats e o acabamento (c
   - `fluida` (padrão, 0,33 s): os elementos do beat que sai somem, o fundo novo cruza por cima e os elementos novos entram;
   - `corte`: troca seca, com `flash` opcional; só como golpe proposital;
   - `empurrar` (wipe, 0,53 s): a cena nova empurra a anterior no mesmo plano, as duas coladas, com aceleração, overshoot leve e rastro de movimento no eixo do empurrão. `direcao`: `esquerda` (padrão), `direita`, `cima` ou `baixo` (para onde o conteúdo anda);
-  - `glitch` (0,33 s): falha digital nas cores do Nox (vermelho e azul deslocados, faixas escorregando, blocos amarelos e de tinta), com a troca no meio;
+  - `glitch` (0,33 s): falha digital nas cores do personagem (vermelho e azul deslocados, faixas escorregando, blocos amarelos e de tinta), com a troca no meio;
   - `janela` (track match, 1,3 s): a palavra do beat anterior vira uma janela recortada nas letras; no primeiro quinto o contorno acende no tamanho do título (pisca como neon ligando), depois a janela cresce em ease-in-out suave (a câmera entra na palavra e freia enquanto a janela termina de cobrir a tela). Texto em `janela` ou a última palavra do título anterior (sem texto, vira `empurrar`).
 - **`duracaoTransicao`** (segundos, 0,15–3, campo do beat que entra): muda a duração de `fluida`, `empurrar`, `glitch` ou `janela` (ignorada no `corte`). Sem o campo, valem os padrões acima. No render a passagem nunca ocupa mais que 75% da duração do beat que entra (beat curto encurta a passagem). Fora dos limites, o plano é recusado. `motion_plan_auto` aceita `duracaoTransicao` e grava o valor em cada beat que entra com transição. Prévia na Documentação: `transicao:janela-lenta` (2 s).
 - **Plano automático** (`motion_plan_auto`, `transicoes: "empurrar"` por padrão): empurrão entre beats de tipos diferentes (esquerda no 16:9, cima no 9:16; o `cta` sobe), janela do título do gancho para a primeira cena da obra e glitch (com o SFX `glitch`) em erro ou discordância, no máximo um a cada 20 s. Apartes ficam na fusão. `transicoes: "fluida"` desliga.

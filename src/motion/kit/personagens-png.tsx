@@ -5,7 +5,7 @@ import { ANTON, C, Punch, anticipate, ease, pop } from './fx';
 import { Asset, Background, Base, Bg, Media, clamp, color, fit, useAsset, useStage } from './stage';
 
 /**
- * Cenas para PNGs livres de personagens das obras (recortes com fundo transparente), no lugar do Nox.
+ * Cenas para PNGs livres de personagens das obras (recortes com fundo transparente).
  * O PNG é a peça principal; o fundo é a obra desfocada (`midia`) ou um fundo do kit. Sem título obrigatório.
  */
 type PersonagemPNG = { midia: string; rotulo?: string; foco?: 'esquerda' | 'centro' | 'direita' };

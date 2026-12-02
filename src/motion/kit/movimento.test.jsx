@@ -4,7 +4,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 const clock = vi.hoisted(() => ({ frame: 0, width: 1920, height: 1080 }));
 vi.mock('remotion', async original => ({ ...await original(), Img: props => <img {...props}/>, OffthreadVideo: ({ src, style }) => <video src={src} style={style}/>, delayRender: () => 1, continueRender: () => {}, useCurrentFrame: () => clock.frame, useVideoConfig: () => ({ width: clock.width, height: clock.height, fps: 30, durationInFrames: 300 }) }));
-import { GlitchNox, MascaraSobe, NOX, Rastro, TexturaAnalogica, balancoProjetor, curvaEmpurrao, itemAtual, temposDaFala } from './movimento';
+import { GlitchPersonagem, MascaraSobe, PALETA_GLITCH, Rastro, TexturaAnalogica, balancoProjetor, curvaEmpurrao, itemAtual, temposDaFala } from './movimento';
 import { DURACAO_TRANSICAO, PassagemBeat, palavraJanela, passagemDe } from './passagens';
 import { SCENES } from './scenes';
 import { InicioBeat, NarracaoCtx } from './onda-sonora';
@@ -76,16 +76,16 @@ test('frase mascara keeps the contoured box and rises from the line', () => {
   expect(container.querySelector('[data-mascara] [data-linha="0"]')).toBeTruthy();
 });
 
-test('Nox glitch splits red/blue channels, slides bands and paints Nox-colored blocks', () => {
+test('character glitch splits red/blue channels, slides bands and paints palette-colored blocks', () => {
   clock.frame = 3;
-  const { container } = render(<GlitchNox k={0.8} seed="t"><b>cena</b></GlitchNox>);
+  const { container } = render(<GlitchPersonagem k={0.8} seed="t"><b>cena</b></GlitchPersonagem>);
   expect(container.querySelector('feDisplacementMap')).toBeTruthy();
   expect(container.querySelectorAll('feOffset')).toHaveLength(2);
   const cores = [...container.querySelectorAll('[data-glitch] > div')].map(el => el.style.background);
-  const nox = Object.values(NOX).map(hex => `rgb(${hex.slice(1).match(/../g).map(h => parseInt(h, 16)).join(', ')})`);
-  expect(cores.some(cor => nox.includes(cor))).toBe(true);
+  const paleta = Object.values(PALETA_GLITCH).map(hex => `rgb(${hex.slice(1).match(/../g).map(h => parseInt(h, 16)).join(', ')})`);
+  expect(cores.some(cor => paleta.includes(cor))).toBe(true);
   cleanup();
-  expect(render(<GlitchNox k={0} seed="t"><b>cena</b></GlitchNox>).container.querySelector('[data-glitch]')).toBeNull();
+  expect(render(<GlitchPersonagem k={0} seed="t"><b>cena</b></GlitchPersonagem>).container.querySelector('[data-glitch]')).toBeNull();
 });
 
 test('analog texture: dust and scratches change over time, none turns it off, the gate weave stays under 1 px', () => {

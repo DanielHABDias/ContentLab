@@ -186,13 +186,6 @@ test('plano automático sem personagem: sem aparte, sem a cena personagem e sem 
   expect(plan.beats.at(-1).props.titulo).toBeUndefined(); // CTA sem nome de canal fixo
 });
 
-// Migração de projetos antigos (a cena do personagem se chamava nox).
-test('migração: plano antigo com a cena nox vira personagem na leitura', () => {
-  const parsed = motionPlanSchema.parse({ schema: 'contentlab-motion-v1', beats: [{ id: 'a', scene: 'nox', at: 0, duration: 2, props: { humor: 'feliz' } }] });
-  expect(parsed.beats[0].scene).toBe('personagem');
-  expect(MOTION_SCENES).not.toContain('nox');
-});
-
 
 test('poses especiais só entram com gatilho e não são forçadas para completar catálogo', () => {
   const poses = { ...POSES, investigativo: { arquivos: ['investigativo.png'], tons: ['pergunta', 'explicacao'], especial: true, gatilhos: ['pista'] } };

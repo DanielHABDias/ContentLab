@@ -8,7 +8,7 @@ import { Character, Figura, PersonagemCtx, figW } from './Personagem';
 /**
  * Post estático 1:1 (1080×1080) para YouTube Comunidade, Instagram e Facebook (contrato `contentlab-post-v1`).
  * Um card por still. Identidade Diazverso: fundo do kit, meio-tom, texto neon de UMA cor (sem núcleo branco, sem
- * caixa atrás do título), vinheta de bordas pretas, Nox em poses, numeração e seta "arrasta". O texto fica dentro
+ * caixa atrás do título), vinheta de bordas pretas, personagem do projeto em poses, numeração e seta "arrasta". O texto fica dentro
  * da zona segura (margem de 90 px) para nenhuma plataforma cortar.
  */
 export const POST_CARDS = ['capa', 'conteudo', 'lista', 'citacao', 'fecho', 'divulgacao', 'quiz-pergunta', 'quiz-opcao', 'quiz-gabarito', 'enquete-pergunta', 'enquete-opcao'] as const;
@@ -137,7 +137,7 @@ const Chamada: React.FC<{ texto?: string; tom: string; y?: number; align?: 'cent
   return <div style={{ position: 'absolute', left: M, width: W, top: y, textAlign: align, fontFamily: ANTON, fontSize: size, letterSpacing: 3, textTransform: 'uppercase', color: n.cor, textShadow: halo(size, n.cor, n.glow), whiteSpace: 'nowrap' }}>{texto}</div>;
 };
 
-const Nox: React.FC<{ pose?: string; humor?: string; height: number; x: number; y: number; flip?: boolean; z?: number }> = ({ pose, humor = 'feliz', height, x, y, flip, z = 3 }) => {
+const FiguraPost: React.FC<{ pose?: string; humor?: string; height: number; x: number; y: number; flip?: boolean; z?: number }> = ({ pose, humor = 'feliz', height, x, y, flip, z = 3 }) => {
   const poses = Object.keys(useContext(PersonagemCtx).poses || {});
   if (!poses.length) return null;
   return <Figura pose={pose} humor={humor} seed="post" height={height} x={x} y={y} flip={flip} style={{ zIndex: z, filter: 'drop-shadow(0 12px 18px rgba(0,0,0,.6))' }} />;
@@ -163,7 +163,7 @@ const Card: React.FC<{ p: PostProps }> = ({ p }) => {
   const tom = p.tom || 'amarelo'; const n = NEON[tom] || NEON.amarelo;
   const { card, titulo = '', texto = '', itens = [], midia, pose, humor, chamada, letra = 'A' } = p;
   const lado = p.lado || 'direita'; const esq = lado === 'esquerda';
-  const nox = (h: number, x: number, y: number, flip = false) => <Nox pose={pose} humor={humor} height={h} x={x} y={y} flip={flip} />;
+  const figura = (h: number, x: number, y: number, flip = false) => <FiguraPost pose={pose} humor={humor} height={h} x={x} y={y} flip={flip} />;
   const tem = Object.keys(useContext(PersonagemCtx).poses || {}).length > 0;
   const moveis = p.numero && p.total && p.numero < p.total;
 
@@ -171,8 +171,8 @@ const Card: React.FC<{ p: PostProps }> = ({ p }) => {
     return <>
       <Titulo text={titulo} tom={tom} box={{ x: M, y: p.selo ? 165 : 120, w: W, h: (midia ? 395 : 560) - (p.selo ? 45 : 0) }} max={midia ? 190 : 230} valign={midia ? 'top' : 'center'} />
       {midia && <Painel id={midia} tom={tom} x={M + 10} y={560} w={W - 20} h={350} rot={-1.4} foco={p.foco} zoom={p.zoom} />}
-      {!midia && tem && nox(520, esq ? 30 : S - figW(520) - 30, S - 460, !esq)}
-      {midia && tem && nox(400, esq ? M - 60 : S - figW(400) - M + 60, S - 400 - 40, !esq)}
+      {!midia && tem && figura(520, esq ? 30 : S - figW(520) - 30, S - 460, !esq)}
+      {midia && tem && figura(400, esq ? M - 60 : S - figW(400) - M + 60, S - 400 - 40, !esq)}
       <Selo texto={p.selo} tom={tom} />
       <Indicador numero={p.numero} total={p.total} tom={tom} />
       {moveis && <Seta tom={tom} x={M} y={930} align={tem && !esq ? 'left' : 'right'} />}
@@ -186,7 +186,7 @@ const Card: React.FC<{ p: PostProps }> = ({ p }) => {
         <Painel id={midia} tom={tom} x={M + 10} y={385} w={W - 20} h={310} rot={1} foco={p.foco} zoom={p.zoom} />
         <Titulo text={texto} tom={tom} caixa box={{ x: M, y: 735, w: W, h: 180 }} max={62} lh={1.12} />
       </> : <Titulo text={texto} tom={tom} caixa box={{ x: M, y: 400, w: esq ? 560 : W, h: 500 }} max={78} lh={1.14} />}
-      {!midia && tem && nox(430, S - figW(430) - 20, S - 400, true)}
+      {!midia && tem && figura(430, S - figW(430) - 20, S - 400, true)}
       <Indicador numero={p.numero} total={p.total} tom={tom} />
       {moveis && <Seta tom={tom} x={M} y={935} />}
     </>;
@@ -217,7 +217,7 @@ const Card: React.FC<{ p: PostProps }> = ({ p }) => {
       <Titulo text={titulo} tom={tom} box={{ x: M, y: 120, w: W, h: tem ? 330 : 480 }} max={170} align="center" valign="center" />
       <Chamada texto={chamada} tom={tom} y={tem ? 475 : 650} size={64} />
       {texto && <Titulo text={texto} tom={tom} caixa box={{ x: M, y: tem ? 570 : 760, w: W, h: 110 }} max={48} lh={1.1} align="center" />}
-      {tem && nox(420, (S - figW(420)) / 2, S - 420 + 40)}
+      {tem && figura(420, (S - figW(420)) / 2, S - 420 + 40)}
       <Selo texto={p.selo} tom={tom} />
       <Indicador numero={p.numero} total={p.total} tom={tom} />
     </>;
@@ -229,7 +229,7 @@ const Card: React.FC<{ p: PostProps }> = ({ p }) => {
       </Painel>
       <Titulo text={titulo} tom={tom} box={{ x: M, y: 700, w: tem ? 620 : W, h: 190 }} max={120} valign="center" align={tem ? 'left' : 'center'} />
       <Chamada texto={chamada || 'ASSISTE AGORA'} tom={tom} y={920} align={tem ? 'left' : 'center'} size={52} />
-      {tem && nox(430, S - figW(430) - 10, S - 400, true)}
+      {tem && figura(430, S - figW(430) - 10, S - 400, true)}
       <Selo texto={p.selo || 'NOVO VÍDEO'} tom={tom} y={M - 20} />
     </>;
   }
@@ -246,7 +246,7 @@ const Card: React.FC<{ p: PostProps }> = ({ p }) => {
         </div>;
       })}
       <Chamada texto={p.limpo ? undefined : chamada || (quiz ? 'COMENTA A RESPOSTA' : 'COMENTA A SUA ESCOLHA')} tom={tom} y={rows.length > 2 ? 905 : 910} size={54} />
-      {tem && nox(300, esq ? M - 60 : S - figW(300) - M + 50, 30, !esq)}
+      {tem && figura(300, esq ? M - 60 : S - figW(300) - M + 50, 30, !esq)}
       <Indicador numero={p.numero} total={p.total} tom={tom} />
     </>;
   }
@@ -274,7 +274,7 @@ const Card: React.FC<{ p: PostProps }> = ({ p }) => {
     {midia && <Painel id={midia} tom="verde" x={M + 15} y={345} w={W - 30} h={330} rot={-1} foco={p.foco} zoom={p.zoom} />}
     <Letra letra={letra} tom="verde" size={150} x={M - 20} y={300} correta />
     <Titulo text={texto} tom="verde" caixa box={{ x: M, y: 710, w: tem ? 640 : W, h: 190 }} max={56} lh={1.12} />
-    {tem && nox(380, S - figW(380) - 10, S - 360, true)}
+    {tem && figura(380, S - figW(380) - 10, S - 360, true)}
     <Chamada texto={chamada} tom="verde" y={935} align={tem ? 'left' : 'center'} size={44} />
   </>;
 };

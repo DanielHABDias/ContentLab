@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { Pause, Play, X } from 'lucide-react';
+import { ChevronDown, Pause, Play, X } from 'lucide-react';
 import { VisiblePreview } from './VisiblePreview.jsx';
 import { localApi } from './local-api.js';
 
@@ -18,11 +18,48 @@ function useKitFont() {
   }, []);
 }
 
+/** Botão que mostra/esconde uma região (aria-expanded + aria-controls); recolhido por padrão. */
+function Disclosure({ id, label, hint, open, onToggle, children }) {
+  return <div className={`docs-disclosure ${open ? 'open' : ''}`}>
+    <button type="button" className="docs-disclosure-toggle" aria-expanded={open} aria-controls={id} onClick={onToggle}><ChevronDown size={16} aria-hidden="true"/><span>{label}</span>{hint && <small>{hint}</small>}</button>
+    <div id={id} role="region" aria-label={label} hidden={!open}>{open && children}</div>
+  </div>;
+}
+
+const firstSentence = text => { const value = String(text || '').trim(); const cut = value.search(/[.!?](\s|$)/); return cut > 0 && cut < 160 ? value.slice(0, cut + 1) : value.length > 160 ? `${value.slice(0, 157)}…` : value; };
+const pretty = value => JSON.stringify(value, null, 2);
+
+/** Pacote de personagem: o que vai na pasta, os campos do catálogo em tabela e um exemplo legível. */
+function CharacterDocs({ character }) {
+  const [json, setJson] = useState(false);
+  const example = character.exemplo;
+  const poses = Object.entries(example?.poses || {});
+  const pacote = String(character.pacote || '').replace(/\s*\(\{[\s\S]*?\}\)/, '');
+  return <div className="character-docs">
+    <h3>Pacote de personagem</h3>
+    <p className="hint">{character.uso}</p>
+    <p className="hint">Importado no projeto com <code>character_import</code>: {pacote.replace(/^pasta/, 'uma pasta').replace(/,\s*importada.*$/, '')}, com os direitos confirmados.</p>
+    <ul className="package-files" aria-label="Arquivos do pacote">
+      <li><strong translate="no">poses/*.png</strong><span>Um PNG por pose, com fundo transparente.</span></li>
+      <li><strong translate="no">catalogo.json</strong><span>Descreve cada pose: arquivos, gesto e tons de fala.</span></li>
+    </ul>
+    {character.tons?.length > 0 && <><h4>Tons da fala</h4><p className="tone-list">{character.tons.map(tone => <span key={tone} className="tone" translate="no">{tone}</span>)}</p></>}
+    {character.campos?.length > 0 && <><h4>Campos do catalogo.json</h4>
+      <div className="docs-table-wrap"><table className="docs-table"><caption className="sr-only">Campos do catalogo.json</caption><thead><tr><th scope="col">Campo</th><th scope="col">Tipo</th><th scope="col">Uso</th></tr></thead>
+        <tbody>{character.campos.map(field => <tr key={field.campo}><th scope="row" translate="no"><code>{field.campo}</code>{field.obrigatorio && <small className="required">obrigatório</small>}</th><td>{field.tipo}</td><td>{field.uso}</td></tr>)}</tbody></table></div></>}
+    {poses.length > 0 && <><h4>Exemplo de pacote</h4>
+      <div className="docs-table-wrap"><table className="docs-table"><caption className="sr-only">Poses do exemplo</caption><thead><tr><th scope="col">Pose</th><th scope="col">Arquivos</th><th scope="col">Gesto</th><th scope="col">Tons</th></tr></thead>
+        <tbody>{poses.map(([name, pose]) => <tr key={name}><th scope="row" translate="no">{name}{pose.especial && <small className="required">especial: {(pose.gatilhos || []).join(', ')}</small>}</th><td translate="no">{pose.arquivos.join(', ')}</td><td>{pose.gesto}</td><td><span className="tone-list">{(pose.tons || []).map(tone => <span key={tone} className="tone" translate="no">{tone}</span>)}</span></td></tr>)}</tbody></table></div>
+      <Disclosure id="docs-character-json" label="Ver catalogo.json de exemplo" open={json} onToggle={() => setJson(value => !value)}><pre className="docs-code" tabIndex={0}><code>{pretty(example)}</code></pre></Disclosure></>}
+  </div>;
+}
+
 /** Documentação do kit de motion: cenas tocando ao vivo, fundos com cor, sons e regras. */
 export function DocsScreen({ onBack }) {
   const [docs, setDocs] = useState(null); const [error, setError] = useState(''); const [playing, setPlaying] = useState(null); const audio = useRef(null);
   const [animatedBackground, setAnimatedBackground] = useState(null);
   const [scene, setScene] = useState(null); const [query, setQuery] = useState(''); const [vertical, setVertical] = useState(false); const [tint, setTint] = useState('amarelo');
+  const [rulesOpen, setRulesOpen] = useState(false); const [openPosts, setOpenPosts] = useState(() => new Set());
   useKitFont();
   useEffect(() => { localApi.brandDocs().then(value => { setDocs(value); setScene(value.scenes.find(item => item.example)?.id || null); }).catch(issue => setError(issue.message)); return () => audio.current?.pause(); }, []);
   const play = name => {
@@ -59,13 +96,26 @@ export function DocsScreen({ onBack }) {
         </div>}
       </div>
       <h3>Humores</h3><p className="hint">Escolhem a pose do personagem do projeto pelo tom da fala.</p><p className="tone-list">{docs.moods.map(mood => <span key={mood} className="tone" translate="no">{mood}</span>)}</p>
-      {docs.character && <><h3>Pacote de personagem</h3><p className="hint">{docs.character.pacote}</p></>}
+      {docs.character && <CharacterDocs character={docs.character}/>}
     </section>
 
     {docs.posts?.length > 0 && <section className="workflow-card" aria-labelledby="docs-posts"><div className="section-title"><h2 id="docs-posts">Posts 1:1</h2><span>{docs.posts.length} cards</span></div>
       <p className="hint">Cards do carrossel, da divulgação de vídeo, do quiz e da enquete (1080×1080, para YouTube Comunidade, Instagram e Facebook). Os posts têm a própria aba, <strong>Posts</strong>, na barra lateral ao lado de Projetos: crie um post, escolha o tipo, preencha os cards ou as respostas, importe as imagens e use Gerar post. Cada post é independente de projetos de vídeo (o vínculo com um vídeo é opcional e só puxa a thumbnail da divulgação e o personagem). A IA faz o mesmo pelas ferramentas post_list, post_media_import e post_generate. O Content Lab só gera os arquivos; quem publica é você.</p>
-      <ul className="docs-rules">{(docs.postRules || []).map(rule => <li key={rule}>{rule}</li>)}</ul>
-      <ul className="background-grid">{docs.posts.map(card => <li key={card.id}><VisiblePreview><Suspense fallback={loading}><PostPreview props={card.example}/></Suspense></VisiblePreview><strong translate="no">{card.id}</strong><span className="hint">{card.use}</span></li>)}</ul>
+      {docs.postRules?.length > 0 && <Disclosure id="docs-post-rules" label={`Regras dos posts (${docs.postRules.length})`} open={rulesOpen} onToggle={() => setRulesOpen(value => !value)}><ul className="docs-rules">{docs.postRules.map(rule => <li key={rule}>{rule}</li>)}</ul></Disclosure>}
+      <div className="docs-toolbar"><button type="button" className="mini-button" onClick={() => setOpenPosts(openPosts.size === docs.posts.length ? new Set() : new Set(docs.posts.map(card => card.id)))}>{openPosts.size === docs.posts.length ? 'Recolher todos' : 'Expandir todos'}</button><span className="hint">Clique no nome do card para ver o uso, as props e o exemplo.</span></div>
+      <ul className="post-docs-list">{docs.posts.map(card => { const open = openPosts.has(card.id); const toggle = () => setOpenPosts(current => { const next = new Set(current); if (!next.delete(card.id)) next.add(card.id); return next; }); const props = Object.entries(card.props || {});
+        return <li key={card.id} className={`post-doc ${open ? 'open' : ''}`}>
+          <div className="post-doc-preview"><VisiblePreview><Suspense fallback={loading}><PostPreview props={card.example}/></Suspense></VisiblePreview></div>
+          <div className="post-doc-body">
+            <button type="button" className="docs-disclosure-toggle" aria-expanded={open} aria-controls={`post-doc-${card.id}`} onClick={toggle}><ChevronDown size={16} aria-hidden="true"/><strong translate="no">{card.id}</strong></button>
+            <p className="hint post-doc-summary">{firstSentence(card.use)}</p>
+            <div id={`post-doc-${card.id}`} role="region" aria-label={`Detalhes do card ${card.id}`} hidden={!open}>{open && <>
+              <p className="scene-desc">{card.use}</p>
+              {props.length > 0 && <div className="docs-table-wrap"><table className="docs-table"><caption className="sr-only">Props do card {card.id}</caption><thead><tr><th scope="col">Prop</th><th scope="col">O que faz</th></tr></thead><tbody>{props.map(([name, text]) => <tr key={name}><th scope="row" translate="no"><code>{name}</code></th><td>{String(text)}</td></tr>)}</tbody></table></div>}
+              {card.example && <><h4>Exemplo</h4><pre className="docs-code" tabIndex={0}><code>{pretty(card.example)}</code></pre></>}
+            </>}</div>
+          </div>
+        </li>; })}</ul>
     </section>}
 
     <section className="workflow-card" aria-labelledby="docs-backgrounds"><div className="section-title"><h2 id="docs-backgrounds">Fundos</h2><span>{docs.backgrounds.length} fundos</span></div>

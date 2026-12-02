@@ -89,16 +89,16 @@ const PalavraLayout: React.FC<{ p: ThumbProps & { width: number; height: number 
   const scaleX = width / 1280; const scaleY = height / 720;
   const size = p.textStyle?.size ? p.textStyle.size * scaleY : Math.min(height * (lines.length > 1 ? 0.36 : 0.6), (width * 0.94) / (longest * 0.5));
   const lineH = size * 0.95 * stretch;
-  // Vertical (Shorts): o personagem ocupa a parte de cima, a palavra cruza o peito dele e o Nox fica no canto de baixo.
+  // Vertical (Shorts): o personagem ocupa a parte de cima, a palavra cruza o peito dele e o personagem do projeto fica no canto de baixo.
   const portrait = height > width;
   const center = height * (alturaTexto ?? (portrait ? 0.4 : 0.5));
   const box = (i: number): React.CSSProperties => ({ position: 'absolute', left: 0, right: 0, top: center + (i - (lines.length - 1) / 2) * lineH, transform: `translateY(-50%) scaleY(${stretch})`, textAlign: 'center', fontFamily: ANTON, fontSize: size, lineHeight: 1, letterSpacing: p.textStyle?.letterSpacing !== undefined ? p.textStyle.letterSpacing * scaleX : size * 0.01, textTransform: 'uppercase', whiteSpace: 'nowrap' });
   const glow = `0 0 ${size * 0.03}px ${pal.glow}, 0 0 ${size * 0.1}px ${pal.glow}, 0 0 ${size * 0.25}px ${pal.glow}`;
   const stroke = Math.max(1.5, size * 0.0055);
   const left = lado === 'esquerda';
-  const noxH = p.characterPlacement ? height * p.characterPlacement.height : portrait ? height * 0.56 : height * 1.08;
-  const noxY = p.characterPlacement ? height * p.characterPlacement.y : portrait ? height - noxH * 0.74 : height * 0.42;
-  const noxX = p.characterPlacement ? width * p.characterPlacement.x : left ? -width * 0.07 : width - figW(noxH) + width * 0.07;
+  const figuraH = p.characterPlacement ? height * p.characterPlacement.height : portrait ? height * 0.56 : height * 1.08;
+  const figuraY = p.characterPlacement ? height * p.characterPlacement.y : portrait ? height - figuraH * 0.74 : height * 0.42;
+  const figuraX = p.characterPlacement ? width * p.characterPlacement.x : left ? -width * 0.07 : width - figW(figuraH) + width * 0.07;
   const subjectBox: React.CSSProperties = p.subject ? {left:p.subject.x*scaleX,top:p.subject.y*scaleY,width:p.subject.width*scaleX,height:p.subject.height*scaleY} : portrait ? { top: 0, height: height * 0.78, left: 0, width } : { top: 0, bottom: 0, left: width * 0.15, width: width * 0.7 };
   const fade = 'radial-gradient(ellipse 48% 70% at 50% 45%, #000 50%, transparent 100%)';
   const h = p.halftone || (p.fundo === 'quadrinhos' ? {spacing:9,radius:.3,opacity:.595,color:'#000000',full:true} : undefined);
@@ -132,7 +132,7 @@ const PalavraLayout: React.FC<{ p: ThumbProps & { width: number; height: number 
       <AbsoluteFill style={{ boxShadow: vignette }} />
       {p.foregroundText && <ForegroundWord value={p.foregroundText} width={width} height={height}/>}
       <ThumbnailBorder value={p.border} width={width} height={height}/>
-      {humor && <Figura pose={pose} humor={humor} seed="thumb" style={{zIndex:2}} height={noxH} x={noxX} y={noxY} flip={!left} />}
+      {humor && <Figura pose={pose} humor={humor} seed="thumb" style={{zIndex:2}} height={figuraH} x={figuraX} y={figuraY} flip={!left} />}
       {selo && <div style={{ position: 'absolute', top: height * 0.05, [left ? 'right' : 'left']: width * 0.04, background: pal.word, color: C.ink, fontFamily: ANTON, fontSize: height * 0.06, padding: '2px 16px', textTransform: 'uppercase' } as React.CSSProperties}>{selo}</div>}
     </AbsoluteFill>
   );

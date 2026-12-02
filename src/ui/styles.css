@@ -101,6 +101,38 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .docs-rules li { padding-left: 14px; border-left: 2px solid var(--blue); font-size: 13px; line-height: 1.5; }
 .docs details { margin-top: 18px; }
 .docs details summary { cursor: pointer; color: var(--muted); }
+/* Documentação: expansores, tabelas e blocos de código */
+.docs-disclosure-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 4px; border: 0; background: transparent; color: var(--ink); cursor: pointer; text-align: left; font-size: 14px; }
+.docs-disclosure-toggle:hover { color: var(--lime); }
+.docs-disclosure-toggle svg { flex-shrink: 0; transition: transform .15s; transform: rotate(-90deg); color: var(--lime); }
+.docs-disclosure-toggle[aria-expanded=true] svg { transform: none; }
+.docs-disclosure-toggle small { color: var(--muted); font-size: 12px; }
+.docs-disclosure { margin-top: 14px; border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px; background: var(--panel-2); }
+.docs-disclosure > div { padding: 4px 4px 10px; }
+.docs-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
+.docs-toolbar .hint { margin: 0; }
+.post-docs-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+.post-doc { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); min-width: 0; }
+.post-doc.open { border-color: #3f4a5f; grid-template-columns: minmax(120px, 280px) minmax(0, 1fr); }
+.post-doc-preview { min-width: 0; }
+.post-doc-body { min-width: 0; }
+.post-doc-summary { margin: 2px 4px 0; font-size: 13px; line-height: 1.5; }
+.post-doc .scene-desc { margin: 12px 4px; }
+.docs-table-wrap { overflow-x: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.docs-table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.docs-table th, .docs-table td { padding: 8px 12px; text-align: left; vertical-align: top; border-top: 1px solid var(--line); }
+.docs-table thead th { border-top: 0; background: #1a1a24; color: var(--muted); font-size: 12px; font-weight: 600; }
+.docs-table tbody th { font-weight: 600; color: var(--lime); white-space: nowrap; }
+.docs-table td { color: #d9d8df; }
+.docs-table small.required { display: block; margin-top: 2px; color: var(--muted); font-weight: 400; font-size: 11px; white-space: normal; }
+.docs-table code, .character-docs code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.package-files { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.package-files li { display: grid; grid-template-columns: minmax(110px, 160px) 1fr; gap: 12px; padding: 8px 12px; border-left: 2px solid var(--blue); font-size: 13px; }
+.package-files strong { color: var(--lime); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.package-files span { color: var(--muted); }
+.docs .workflow-card h4 { margin: 18px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.docs-code { margin: 8px 0 0; max-height: 360px; overflow: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: #0f0f15; color: #e2e1e8; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; white-space: pre; }
+@media (max-width: 640px) { .post-doc, .post-doc.open { grid-template-columns: 1fr; } .package-files li { grid-template-columns: 1fr; gap: 4px; } }
 @media (max-width: 640px) { .docs-list div { grid-template-columns: 1fr; gap: 4px; } }
 /* Fluxo no diálogo de projeto */
 .dialog fieldset .option-hint { display: block; color: var(--muted); font-size: 12px; margin-left: 24px; }

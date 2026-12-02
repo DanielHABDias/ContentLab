@@ -11,9 +11,9 @@ O mesmo arquivo serve às três plataformas. O texto fica dentro de uma margem s
 Na barra lateral, **Posts** fica logo abaixo de **Projetos**. Um post é uma entidade própria: não depende de nenhum projeto de vídeo.
 
 1. **Novo post**: dê um nome e escolha o tipo (carrossel, divulgação de vídeo, quiz ou enquete). Na lista, cada post tem Renomear e Apagar (vai para a lixeira, com confirmação).
-2. **Conteúdo** (salvo sozinho em disco): carrossel com 2 a 10 cards (tipo, título, texto, itens, autor, chamada, imagem; dá para reordenar e remover); divulgação com título, imagem, chamada, selo e cards extras; quiz e enquete com pergunta, 2 a 4 opções, imagem por opção, resposta certa e gabarito (quiz). Depois, aparência (cor do neon, fundo, pose do Nox), legenda e hashtags.
+2. **Conteúdo** (salvo sozinho em disco): carrossel com 2 a 10 cards (tipo, título, texto, itens, autor, chamada, imagem; dá para reordenar e remover); divulgação com título, imagem, chamada, selo e cards extras; quiz e enquete com pergunta, 2 a 4 opções, imagem por opção, resposta certa e gabarito (quiz). Depois, aparência (cor do neon, fundo, pose do personagem), legenda e hashtags.
 3. **Imagens do post**: biblioteca só deste post (PNG, JPG ou WEBP). Importe do computador (seletor nativo), envie pelo navegador, solte arquivos na seção ou use **Usar mídia de um projeto** (copia imagens de um projeto de vídeo, com os mesmos direitos). Cada imagem tem direitos (pendentes bloqueiam a geração) e pode ser removida.
-4. **Projeto de vídeo vinculado** (opcional): só serve para puxar a thumbnail da divulgação e o personagem (Nox). Sem vínculo o post sai sem o personagem.
+4. **Projeto de vídeo vinculado** (opcional): só serve para puxar a thumbnail da divulgação e o personagem do projeto. Sem vínculo o post sai sem o personagem.
 5. **Gerar post**: valida as regras, renderiza com o kit e mostra a grade de prévias 1080×1080. Quiz e enquete aparecem em dois pacotes rotulados (YouTube e Instagram/Facebook). Há botões para abrir a pasta dos arquivos e copiar a legenda. Se você editar depois de gerar, a tela avisa que as imagens estão desatualizadas.
 
 A geração é uma chamada direta (só stills, alguns segundos por card), no mesmo padrão das thumbnails, e não passa pela Fila de processamento, que é para trabalhos pesados (render de vídeo, transcrição, voz).
@@ -79,7 +79,7 @@ O agente deve escolher entre as imagens da biblioteca do post (`post_list` com `
 
 ## Exemplos
 
-Gerados com mídias de demonstração e o Nox, conferidos em 320 px (`docs/posts-exemplos/`):
+Gerados com mídias de demonstração e um personagem de exemplo, conferidos em 320 px (`docs/posts-exemplos/`):
 
 ![capa](posts-exemplos/carrossel-01-capa.png) ![conteudo](posts-exemplos/carrossel-02-conteudo.png) ![lista](posts-exemplos/carrossel-03-lista.png) ![citacao](posts-exemplos/carrossel-04-citacao.png) ![fecho](posts-exemplos/carrossel-06-fecho.png)
 ![divulgacao](posts-exemplos/divulgacao.png) ![quiz pergunta](posts-exemplos/quiz-instagram-01-pergunta.png) ![quiz opcao](posts-exemplos/quiz-instagram-02-opcao-A.png) ![quiz gabarito](posts-exemplos/quiz-instagram-06-gabarito.png) ![quiz youtube](posts-exemplos/quiz-youtube-opcao-A.png) ![enquete](posts-exemplos/enquete-instagram-01-pergunta.png) ![enquete opcao](posts-exemplos/enquete-instagram-02-opcao-A.png)
