@@ -84,7 +84,7 @@ const PalavraLayout: React.FC<{ p: ThumbProps & { width: number; height: number 
   const cutout = Boolean(asset && /\.png($|\?)/i.test(asset.src));
   const lines = texto.replace(/\*/g, '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 2);
   const longest = Math.max(1, ...lines.map(l => l.length));
-  const stretch = 1.15;
+  const stretch = p.solidText ? 1 : 1.15;
   // Anton é condensada (~0,5 em por letra): a linha mais longa ocupa quase toda a largura, alongada na vertical.
   const scaleX = width / 1280; const scaleY = height / 720;
   const size = p.textStyle?.size ? p.textStyle.size * scaleY : Math.min(height * (lines.length > 1 ? 0.36 : 0.6), (width * 0.94) / (longest * 0.5));
@@ -138,8 +138,7 @@ const PalavraLayout: React.FC<{ p: ThumbProps & { width: number; height: number 
         <Subject id={foreground.mediaId} fit="cover" zoom={foreground.zoom}/>
       </div>}
       {p.solidText && lines.map((line, i) => <div key={`solid${i}`} style={{ ...box(i), color: pal.word,
-        WebkitTextStroke: `${Math.max(2, size * .055)}px #08090b`, paintOrder: 'stroke fill',
-        textShadow: `0 ${size * .04}px ${size * .12}px #000` }}>{line}</div>)}
+        textShadow: `0 ${size * .025}px ${size * .04}px #000e, 0 ${size * .055}px ${size * .16}px #000c` }}>{line}</div>)}
       {p.foregroundText && <ForegroundWord value={p.foregroundText} width={width} height={height}/>}
       <ThumbnailBorder value={p.border} width={width} height={height}/>
       {humor && <Figura pose={pose} humor={humor} seed="thumb" style={{zIndex:2}} height={figuraH} x={figuraX} y={figuraY} flip={!left} />}
