@@ -6,7 +6,7 @@ import { Background, Base, Bg, clamp, color, fit, useStage } from './stage';
 import { MascaraSobe, Rastro, itemAtual, useTemposFala } from './movimento';
 
 /**
- * Título em modo "corte": uma palavra por vez, cada uma com a sua entrada. Todas passam por luz de cinema com halftone,
+ * Título em modo "corte": uma palavra por vez, cada uma com a sua entrada. Todas passam por luz de cinema,
  * um clarão curto em cada troca e um push-in lento por palavra (a câmera nunca para).
  * Entradas: `estouro` (cresce e assenta), `queda` (letras caindo), `escrito` (a palavra é traçada à mão e depois preenchida),
  * `abrir` (abre do meio para fora), `pular` (sai de baixo da tela e salta para o lugar, em vez de cair) e `mascara`

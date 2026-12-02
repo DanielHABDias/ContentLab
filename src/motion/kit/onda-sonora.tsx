@@ -168,7 +168,7 @@ export const VozNarrador: React.FC<Base & { estilo?: EstiloOnda; cor?: string; t
               : null}
           </AbsoluteFill>
           {texto && <div style={{ position: 'absolute', left: W * 0.06, right: W * 0.06, top: H * (V ? 0.1 : 0.07), textAlign: 'center', transform: `scale(${textoK.toFixed(3)})` }}><TextoBrilho size={fit(texto, W * 0.86, V ? 150 : 150, 2)} luz={luz} brilho={0.9 + media * 0.5}>{texto}</TextoBrilho></div>}
-          <LuzCinema de="cima" luz={luz} forca={0.65} halftone />
+          <LuzCinema de="cima" luz={luz} forca={0.65} />
         </AbsoluteFill>
       );
     }}</NivelVoz>

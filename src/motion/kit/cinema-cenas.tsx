@@ -186,7 +186,7 @@ export const HudGame: React.FC<Base & { esquerda: Lutador; direita: Lutador; rod
       {centroTexto(rodada, roundK, C.yellow)}
       {centroTexto(texto, fightK * (1 - fightSai) + fightSai * 1.6 * (1 - fightSai), C.red, `rotate(-3deg)`)}
       {textoFinal && koK > 0 && centroTexto(textoFinal, koK, perdedor >= 0 ? C.red : C.yellow, 'rotate(-2deg)')}
-      <LuzCinema de="cima" luz="#BFD8FF" forca={0.65} flashes={flashes} halftone />
+      <LuzCinema de="cima" luz="#BFD8FF" forca={0.65} flashes={flashes} />
       {/* HUD fora da câmera: fica sempre enquadrado, por cima da vinheta. */}
       {[0, 1].map(barra)}
       <div data-hud-relogio style={{ position: 'absolute', left: W / 2 - timerW / 2, top: hudY - barH * 0.15, width: timerW, textAlign: 'center', opacity: lim(anticipate(f, 6, 14) * 1.5, 0, 1) }}>

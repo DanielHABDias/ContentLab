@@ -143,9 +143,9 @@ const alpha = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255).toStr
  * Luz de cinema com meio-tom (camada compartilhada das cenas planas): uma luz-chave direcional na cor `luz` vinda de um lado,
  * contraluz fino (rim) na borda iluminada, sombra em pontos de halftone (a HQ) no lado oposto e a vinheta de cinema.
  * `flashes` são quadros em que um clarão curto estala (trocas de beat). Fica por cima do conteúdo, sem capturar cliques.
- * `de`: lado da luz (esquerda, direita, cima). `forca` (0–1) escala luz e sombra; `halftone: false` tira os pontos.
+ * `de`: lado da luz (esquerda, direita, cima). `forca` (0–1) escala luz e sombra. Os pontos de halftone ficam desligados: esta camada vai por cima do texto e nada que fica na frente (texto, personagem) leva halftone; só o fundo.
  */
-export const LuzCinema: React.FC<{ luz?: string; de?: 'esquerda' | 'direita' | 'cima'; forca?: number; halftone?: boolean; vinheta?: number; baixo?: number; sobe?: number; flashes?: number[]; respirar?: boolean }> = ({ luz = '#FFE9C2', de = 'esquerda', forca = 1, halftone = true, vinheta = 0.62, baixo = 0.55, sobe = 18, flashes = [], respirar = true }) => {
+export const LuzCinema: React.FC<{ luz?: string; de?: 'esquerda' | 'direita' | 'cima'; forca?: number; halftone?: boolean; vinheta?: number; baixo?: number; sobe?: number; flashes?: number[]; respirar?: boolean }> = ({ luz = '#FFE9C2', de = 'esquerda', forca = 1, halftone = false, vinheta = 0.62, baixo = 0.55, sobe = 18, flashes = [], respirar = true }) => {
   const f = useCurrentFrame(); const { width: W, height: H } = useVideoConfig();
   const light = /^#[0-9a-f]{6}$/i.test(luz) ? luz : '#FFE9C2';
   const k = Math.max(0, Math.min(1, forca)); const pulso = respirar ? 0.92 + 0.08 * Math.sin(f / 23) : 1;

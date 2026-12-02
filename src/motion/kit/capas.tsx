@@ -195,7 +195,7 @@ export const MesaQuadrinhos: React.FC<Base & { paineis: Painel[]; superficie?: '
       {titulo && <div style={{ position: 'absolute', left: W * 0.05, right: W * 0.05, top: H * (V ? 0.74 : 0.06), textAlign: 'center', opacity: lim((f - 6) / 4, 0, 1) * (1 - m) }}>
         <span style={{ fontFamily: ANTON, fontSize: fit(titulo, W * 0.8, V ? 120 : 110, 2), color: superficie === 'escura' ? '#fff' : C.ink, textTransform: 'uppercase', textShadow: superficie === 'escura' ? '0 4px 14px rgba(0,0,0,.7)' : '0 3px 0 rgba(255,255,255,.6)' }}>{titulo}</span>
       </div>}
-      <div style={{ opacity: 1 - m }}><LuzCinema de="cima" luz="#FFE9C2" forca={0.6} vinheta={0.5} baixo={0.35} sobe={0} flashes={inicios.map(t => Math.round(t + 8))} halftone={false} /></div>
+      <div style={{ opacity: 1 - m }}><LuzCinema de="cima" luz="#FFE9C2" forca={0.6} vinheta={0.5} baixo={0.35} sobe={0} flashes={inicios.map(t => Math.round(t + 8))} /></div>
     </AbsoluteFill>
   );
 };

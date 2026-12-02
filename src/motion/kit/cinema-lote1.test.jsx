@@ -14,16 +14,16 @@ import { MOTION_SCENES } from '../../core/contracts.js';
 
 afterEach(() => { cleanup(); Object.assign(clock, { frame: 0, width: 1920, height: 1080 }); });
 
-test('LuzCinema draws the key light, the halftone shadow, the vignette and flashes only near their frame', () => {
+test('LuzCinema draws the key light, the vignette and flashes only near their frame', () => {
   clock.frame = 40;
   const quiet = render(<LuzCinema flashes={[5]}/>).container;
-  expect(quiet.querySelector('[data-halftone-luz]').style.maskImage || quiet.querySelector('[data-halftone-luz]').getAttribute('style')).toBeTruthy();
+  expect(quiet.querySelector('[data-halftone-luz]')).toBeNull();
   expect(quiet.querySelector('[data-vinheta="baixo"]')).toBeTruthy();
   expect(quiet.querySelector('[data-flash]')).toBeNull();
   cleanup(); clock.frame = 6;
   expect(render(<LuzCinema flashes={[5]}/>).container.querySelector('[data-flash]')).toBeTruthy();
   cleanup();
-  expect(render(<LuzCinema halftone={false}/>).container.querySelector('[data-halftone-luz]')).toBeNull();
+  expect(render(<LuzCinema halftone/>).container.querySelector('[data-halftone-luz]')).toBeTruthy();
 });
 
 test('every titulo entrada renders its word with the cinema light', () => {

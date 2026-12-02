@@ -59,7 +59,7 @@ export const Numero: React.FC<Base & { valor: number; de?: number; sufixo?: stri
       </AbsoluteFill>
       <div style={{ position: 'absolute', right: V ? 60 : 90, bottom: V ? H * 0.2 : 60, fontFamily: ANTON, fontSize: 34, color: 'rgba(255,255,255,.6)', letterSpacing: 2, textTransform: 'uppercase', opacity: pop(f, 14, 8) }}>{fonte}</div>
       {humor && !V && <Figura humor={humor} height={H * 0.62} x={W * 0.72} y={H * 0.36 + (1 - Math.min(1, Math.max(0, entra))) * 200} tilt={Math.sin(f / 9) * 3} />}
-      <LuzCinema de="cima" luz={luz} forca={0.7} flashes={[inicio, fim]} halftone />
+      <LuzCinema de="cima" luz={luz} forca={0.7} flashes={[inicio, fim]} />
     </AbsoluteFill>
   );
 };
