@@ -103,6 +103,32 @@ export class MotionRenderer {
     } finally { await rm(work, { recursive: true, force: true }); }
   }
 
+  /**
+   * Posts do kit (`KitPost`, still 1080×1080): um PNG por card. Cada card é `{ file, ...props }`; `file` é o nome do
+   * PNG dentro de `directory` (pode ter subpasta). Mídias `media:<id>` e o personagem do projeto são preparados uma vez.
+   */
+  async posts(project, { cards, directory }) {
+    const work = await mkdtemp(path.join(os.tmpdir(), 'contentlab-post-')); const publicDir = path.join(work, 'public');
+    try {
+      await place(path.join(KIT_ASSETS, 'fonts/Anton-Regular.ttf'), path.join(publicDir, 'brand/Anton-Regular.ttf'));
+      const personagem = await stageCharacter(project, publicDir);
+      const assets = await this.#stageMedia(project, mediaRefs({ beats: cards.map(card => ({ props: card })) }), publicDir);
+      const { bundle } = await import('@remotion/bundler'); const { renderStill, selectComposition } = await import('@remotion/renderer');
+      const serveUrl = await bundle({ entryPoint: KIT_ENTRY, outDir: path.join(work, 'bundle'), publicDir, enableCaching: true, onProgress: () => {} });
+      const files = [];
+      for (const { file: name, ...card } of cards) {
+        const inputProps = { ...card, assets, personagem };
+        const composition = await selectComposition({ serveUrl, id: 'KitPost', inputProps, logLevel: 'error' });
+        const file = path.join(directory, name); await mkdir(path.dirname(file), { recursive: true });
+        await renderStill({ serveUrl, composition, frame: 0, output: file, inputProps, logLevel: 'error', overwrite: true });
+        files.push({ name, file });
+      }
+      return files;
+    } catch (error) {
+      throw error.code ? error : Object.assign(new Error(`Post do kit falhou: ${String(error.message).split('\n').slice(0, 3).join(' ')}`), { code: 'MOTION_RENDER_FAILED' });
+    } finally { await rm(work, { recursive: true, force: true }); }
+  }
+
   /** Copia para a pasta pública só as mídias citadas e devolve o mapa id → { src: public:…, kind }. */
   async #stageMedia(project, ids, publicDir) {
     const assets = {};

@@ -18,6 +18,8 @@ O kit cuida do visual:
 
 O ritmo padrão é uma troca de informação a cada 1,5–3 s.
 
+Posts estáticos 1:1 (carrossel, divulgação de vídeo, quiz e enquete) usam a composição `KitPost` do mesmo kit: veja [POSTS.md](POSTS.md).
+
 ## Pelo MCP
 
 1. `project_create`, depois `creative_write` (ideia, roteiro, embalagem), aprovando cada etapa.

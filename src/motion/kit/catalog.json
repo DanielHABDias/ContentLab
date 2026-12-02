@@ -3609,5 +3609,273 @@
         }
       }
     }
+  },
+  "posts": {
+    "composicao": "KitPost",
+    "tamanho": "1080x1080 (still, 1:1) — o único formato: o mesmo arquivo serve ao YouTube Comunidade, ao Instagram e ao Facebook; texto dentro de 90 px de margem segura",
+    "contrato": "contentlab-post-v1",
+    "ferramenta": "post_generate (tipos: carrossel, divulgacao, quiz, enquete). Só gera arquivos em output/posts/<nome>/; o criador publica manualmente.",
+    "regras": [
+      "Texto neon de UMA cor por card (o tom) e nunca metálico; sem caixa preta atrás de título; vinheta de bordas pretas; fundo do kit (solido, espiral, quadrinhos, gradiente, grade-neon).",
+      "Capa forte (gancho de até ~6 palavras), um assunto por card, texto curto: tem que ler em 1 segundo no celular (320 px).",
+      "Carrossel: de 2 a 10 cards (limite do YouTube); numeração N/total e seta ARRASTA nos cards que não são o último; último card com chamada (segue, comenta, salva).",
+      "Quiz: 2 a 4 opções, uma certa, UMA imagem por resposta (texto da opção até 30 caracteres no YouTube), sem imagem principal. Enquete: 2 a 4 opções (texto até 36 com imagem).",
+      "Quiz e enquete geram dois pacotes: pacote-youtube (pergunta + imagem de cada opção + texto) para montar o nativo, e pacote-instagram-facebook (imagens com chamada para comentar, gabarito opcional).",
+      "Mídia de obra sai espelhada como nas cenas (filme/desenho/série); direitos pendentes bloqueiam; a imagem de cada resposta deve mostrar a opção (personagem, obra, cena), não enfeite.",
+      "Nox em pose só quando o projeto importou o personagem; sem ele, o card se compõe só com tipografia e mídia."
+    ],
+    "props": {
+      "card": "capa | conteudo | lista | citacao | fecho | divulgacao | quiz-pergunta | quiz-opcao | quiz-gabarito | enquete-pergunta | enquete-opcao",
+      "titulo": "*palavra* em neon; \\n quebra linha",
+      "texto": "frase de apoio",
+      "itens": "lista/opções (até 5)",
+      "autor": "citação",
+      "midia": "media:<id>",
+      "midiaFundo": "media:<id> borrada ao fundo",
+      "numero": "posição",
+      "total": "total (mostra N/total e a seta ARRASTA)",
+      "tom": "amarelo | vermelho | azul | branco | verde",
+      "fundo": "solido | espiral | quadrinhos | gradiente | grade-neon",
+      "pose": "pose do Nox",
+      "humor": "humor do Nox",
+      "selo": "até 18 caracteres",
+      "chamada": "até 40 caracteres",
+      "letra": "A–D",
+      "correta": "marca visto",
+      "limpo": "só imagem e letra (YouTube)"
+    },
+    "cards": {
+      "capa": {
+        "uso": "Capa do carrossel: o gancho gigante (até ~6 palavras, *palavra* em neon), mídia da obra em painel HQ opcional, Nox em pose, selo e seta ARRASTA. Primeiro card: decide se a pessoa desliza.",
+        "props": {
+          "titulo": "gancho, *palavra* em neon",
+          "midia": "media:<id> opcional",
+          "pose": "pose do Nox",
+          "selo": "até 18 caracteres",
+          "numero/total": "indicador 1/6 e seta"
+        },
+        "exemplo": {
+          "card": "capa",
+          "titulo": "O HERÓI QUE *NINGUÉM* QUIS",
+          "midia": "media:<id-a>",
+          "selo": "DIAZVERSO",
+          "numero": 1,
+          "total": 6,
+          "tom": "amarelo",
+          "fundo": "quadrinhos"
+        },
+        "previa": {
+          "formato": "1080x1080 still"
+        }
+      },
+      "conteudo": {
+        "uso": "Card de desenvolvimento: uma ideia por card, número fantasma ao fundo, título curto, mídia da obra em painel e frase de apoio (até ~120 caracteres).",
+        "props": {
+          "titulo": "ideia",
+          "texto": "frase de apoio",
+          "midia": "media:<id> opcional"
+        },
+        "exemplo": {
+          "card": "conteudo",
+          "titulo": "ELE ERRA *PRIMEIRO*",
+          "texto": "O erro vira a prova de que o personagem é humano.",
+          "midia": "media:<id-a>",
+          "numero": 2,
+          "total": 6,
+          "tom": "azul",
+          "fundo": "gradiente"
+        },
+        "previa": {
+          "formato": "1080x1080 still"
+        }
+      },
+      "lista": {
+        "uso": "Lista numerada de até 5 itens curtos, números em círculo neon.",
+        "props": {
+          "titulo": "título",
+          "itens": "até 5 frases curtas"
+        },
+        "exemplo": {
+          "card": "lista",
+          "titulo": "3 SINAIS DE *HERÓI*",
+          "itens": [
+            "Cai e levanta",
+            "Perde e continua",
+            "Paga o preço"
+          ],
+          "numero": 3,
+          "total": 6,
+          "tom": "verde",
+          "fundo": "solido"
+        },
+        "previa": {
+          "formato": "1080x1080 still"
+        }
+      },
+      "citacao": {
+        "uso": "Frase forte em destaque com aspas neon e autor; para falas reais, citar a fonte.",
+        "props": {
+          "texto": "a frase",
+          "autor": "quem disse"
+        },
+        "exemplo": {
+          "card": "citacao",
+          "texto": "Não é sobre nunca cair. É sobre o que você faz *depois*.",
+          "autor": "DIAZVERSO",
+          "numero": 4,
+          "total": 6,
+          "tom": "vermelho",
+          "fundo": "espiral"
+        },
+        "previa": {
+          "formato": "1080x1080 still"
+        }
+      },
+      "fecho": {
+        "uso": "Último card: chamada para ação grande (segue, comenta, salva), Nox centralizado.",
+        "props": {
+          "titulo": "frase final",
+          "chamada": "ação"
+        },
+        "exemplo": {
+          "card": "fecho",
+          "titulo": "GOSTOU? *SEGUE*",
+          "chamada": "COMENTA SUA OPINIÃO",
+          "numero": 6,
+          "total": 6,
+          "tom": "amarelo",
+          "fundo": "grade-neon"
+        },
+        "previa": {
+          "formato": "1080x1080 still"
+        }
+      },
+      "divulgacao": {
+        "uso": "Divulgação de vídeo: a thumbnail vira o post, recomposta (painel inclinado com botão de play sobre o fundo do kit, título grande, chamada ASSISTE AGORA e Nox) em vez de só cortada.",
+        "props": {
+          "midia": "media:<id> da thumbnail",
+          "titulo": "título curto",
+          "chamada": "padrão ASSISTE AGORA",
+          "selo": "padrão NOVO VÍDEO"
+        },
+        "exemplo": {
+          "card": "divulgacao",
+          "titulo": "POR QUE *ELE* CAIU",
+          "midia": "media:<id-a>",
+          "chamada": "ASSISTE AGORA",
+          "tom": "amarelo",
+          "fundo": "quadrinhos"
+        },
+        "previa": {
+          "formato": "1080x1080 still"
+        }
+      },
+      "quiz-pergunta": {
+        "uso": "Pergunta do quiz com as opções A–D em caixas neon e a chamada \"comenta a resposta\" (Instagram/Facebook). Com `limpo` é só a pergunta (pacote do YouTube).",
+        "props": {
+          "titulo": "pergunta",
+          "itens": "2 a 4 textos das opções",
+          "limpo": "só a pergunta"
+        },
+        "exemplo": {
+          "card": "quiz-pergunta",
+          "titulo": "QUEM CRIOU O *BATMAN*?",
+          "itens": [
+            "Bob Kane",
+            "Stan Lee",
+            "Jack Kirby",
+            "Frank Miller"
+          ],
+          "tom": "amarelo",
+          "fundo": "solido"
+        },
+        "previa": {
+          "formato": "1080x1080 still"
+        }
+      },
+      "quiz-opcao": {
+        "uso": "Uma opção do quiz: UMA imagem por resposta, letra A–D no canto e o texto da opção. Com `limpo`: imagem em tela cheia só com a letra (YouTube, onde o texto é digitado na plataforma).",
+        "props": {
+          "letra": "A–D",
+          "texto": "texto da opção",
+          "midia": "media:<id> da imagem da resposta",
+          "limpo": "só imagem e letra"
+        },
+        "exemplo": {
+          "card": "quiz-opcao",
+          "letra": "B",
+          "texto": "STAN LEE",
+          "midia": "media:<id-a>",
+          "numero": 3,
+          "total": 5,
+          "tom": "azul",
+          "fundo": "solido"
+        },
+        "previa": {
+          "formato": "1080x1080 still"
+        }
+      },
+      "quiz-gabarito": {
+        "uso": "Gabarito (opcional): RESPOSTA em verde com visto, imagem da opção certa e explicação curta.",
+        "props": {
+          "letra": "letra certa",
+          "texto": "explicação",
+          "midia": "media:<id> da resposta certa"
+        },
+        "exemplo": {
+          "card": "quiz-gabarito",
+          "letra": "A",
+          "titulo": "RESPOSTA: A",
+          "texto": "Bob Kane e Bill Finger criaram o Batman em 1939.",
+          "midia": "media:<id-a>",
+          "chamada": "ACERTOU? CONTA AÍ",
+          "fundo": "solido"
+        },
+        "previa": {
+          "formato": "1080x1080 still"
+        }
+      },
+      "enquete-pergunta": {
+        "uso": "Pergunta \"o que você prefere\" com as opções em caixas neon e chamada para comentar.",
+        "props": {
+          "titulo": "pergunta",
+          "itens": "2 a 4 textos"
+        },
+        "exemplo": {
+          "card": "enquete-pergunta",
+          "titulo": "O QUE VOCÊ *PREFERE*?",
+          "itens": [
+            "Herói perfeito",
+            "Herói falho"
+          ],
+          "tom": "vermelho",
+          "fundo": "gradiente"
+        },
+        "previa": {
+          "formato": "1080x1080 still"
+        }
+      },
+      "enquete-opcao": {
+        "uso": "Uma opção da enquete: imagem em painel (opcional), letra e texto; sem imagem, o texto ocupa o card.",
+        "props": {
+          "letra": "A–D",
+          "texto": "opção",
+          "midia": "media:<id> opcional"
+        },
+        "exemplo": {
+          "card": "enquete-opcao",
+          "letra": "A",
+          "texto": "HERÓI FALHO",
+          "midia": "media:<id-a>",
+          "numero": 2,
+          "total": 3,
+          "tom": "vermelho",
+          "fundo": "gradiente"
+        },
+        "previa": {
+          "formato": "1080x1080 still"
+        }
+      }
+    }
   }
 }

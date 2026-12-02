@@ -2,6 +2,7 @@ import React from 'react';
 import { AbsoluteFill, Audio, Composition, Sequence, staticFile, useCurrentFrame, CalculateMetadataFunction } from 'remotion';
 import { ANTON, C, Film, resolvePublic, useAnton } from './fx';
 import { Thumbnail, calculateThumb } from './Thumbnail';
+import { Post, calculatePost } from './Post';
 import { SCENES_3D } from './three';
 import { Character, PersonagemCtx } from './Personagem';
 import { Asset, Assets, SCENES } from './scenes';
@@ -117,5 +118,7 @@ export const Root: React.FC = () => (
       defaultProps={{ plan: { fps: 30, width: 1920, height: 1080, duration: 3, beats: [{ id: 'b1', scene: 'titulo', at: 0, duration: 3, props: { palavras: ['CONTENT LAB'] } }] }, assets: {} }} />
     <Composition id="KitThumb" component={Thumbnail} calculateMetadata={calculateThumb} durationInFrames={1} fps={30} width={1280} height={720}
       defaultProps={{ assets: {}, texto: 'O HERÓI *CHATO*' }} />
+    <Composition id="KitPost" component={Post} calculateMetadata={calculatePost} durationInFrames={1} fps={30} width={1080} height={1080}
+      defaultProps={{ assets: {}, card: 'capa', titulo: 'O HERÓI *CHATO*' }} />
   </>
 );

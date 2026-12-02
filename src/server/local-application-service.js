@@ -484,6 +484,7 @@ export class LocalApplicationService {
   async voiceProfiles() { return { profiles: (await this.narrationOps.profiles.list()).map(profile => ({ id: profile.id, name: profile.name, holder: profile.consent?.holder, sampleSeconds: profile.durationSeconds })) }; }
   productionSlides(input) { return this.productionOps.slides(input); }
   productionThumbnails(input) { return this.productionOps.thumbnails(input); }
+  productionPost(input) { return this.productionOps.post(input); }
   productionAssemble(input) { return this.productionOps.assemble(input); }
   productionSummary(input) { return this.productionOps.summary(input); }
   productionWait(input) { return this.productionOps.waitForDecision(input); }

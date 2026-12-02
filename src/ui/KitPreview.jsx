@@ -17,6 +17,7 @@ import { Extras } from '../motion/kit/overlays';
 import { MolduraObra, molduraDoBeat } from '../motion/kit/moldura';
 import { ObraCtx } from '../motion/kit/stage';
 import { CamadaBeats } from '../motion/kit/passagens';
+import { Post } from '../motion/kit/Post';
 
 /** Prévia de transição: os beats do exemplo (durações em segundos) ficam contíguos, como no plano. */
 export const beatsDaPrevia = beats => { let at = 0; return (beats || []).map((beat, i) => { const item = { id: `p${i + 1}`, ...beat, at }; at += beat.duration; return item; }); };
@@ -59,4 +60,11 @@ export function BackgroundPlayer({ kind, tint, playing = false }) {
   const props = { component: BackgroundDemo, inputProps: { kind, tint }, durationInFrames: 10 * FPS, fps: FPS,
     compositionWidth: 1920, compositionHeight: 1080, style: { width: '100%', aspectRatio: '16 / 9' } };
   return playing ? <Player {...props} loop autoPlay muted/> : <Thumbnail {...props} frameToDisplay={60}/>;
+}
+
+/** Card de post 1:1 (KitPost) parado, com as mídias de demonstração do kit e um personagem neutro. */
+const POST_ASSETS = { demo0: { src: quadro1, kind: 'image', w: 1600, h: 900 }, demo1: { src: quadro2, kind: 'image', w: 1600, h: 900 }, demo2: { src: quadro3, kind: 'image', w: 1600, h: 900 }, demoRecorte: { src: demoFigure, kind: 'image', w: 620, h: 1000 } };
+const PostDemo = props => <Post {...props} assets={POST_ASSETS} personagem={DEMO_CHARACTER}/>;
+export function PostPreview({ props }) {
+  return <Thumbnail component={PostDemo} inputProps={props} durationInFrames={1} fps={FPS} compositionWidth={1080} compositionHeight={1080} frameToDisplay={0} style={{ width: '100%', aspectRatio: '1 / 1' }}/>;
 }

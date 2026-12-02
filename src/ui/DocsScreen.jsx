@@ -4,6 +4,7 @@ import { VisiblePreview } from './VisiblePreview.jsx';
 import { localApi } from './local-api.js';
 
 const ScenePlayer = lazy(() => import('./KitPreview.jsx').then(module => ({ default: module.ScenePlayer })));
+const PostPreview = lazy(() => import('./KitPreview.jsx').then(module => ({ default: module.PostPreview })));
 const BackgroundPlayer = lazy(() => import('./KitPreview.jsx').then(module => ({ default: module.BackgroundPlayer })));
 
 const COLOR_LABELS = { amarelo: 'Amarelo', vermelho: 'Vermelho', azul: 'Azul', branco: 'Branco', tinta: 'Tinta' };
@@ -39,7 +40,7 @@ export function DocsScreen({ onBack }) {
   const loading = <p className="empty-state" role="status">Carregando prévia…</p>;
   return <main id="main" className="workspace docs">
     {header}
-    <nav className="docs-index" aria-label="Seções da documentação"><a href="#docs-scenes">Cenas</a><a href="#docs-backgrounds">Fundos</a><a href="#docs-sfx">Sons</a><a href="#docs-rules">Legenda e som</a></nav>
+    <nav className="docs-index" aria-label="Seções da documentação"><a href="#docs-scenes">Cenas</a><a href="#docs-posts">Posts</a><a href="#docs-backgrounds">Fundos</a><a href="#docs-sfx">Sons</a><a href="#docs-rules">Legenda e som</a></nav>
     <div aria-live="polite">{error && <div className="notice error" role="alert"><X size={16}/>{error}</div>}</div>
 
     <section className="workflow-card" aria-labelledby="docs-scenes"><div className="section-title"><h2 id="docs-scenes">Cenas do kit</h2><span>{docs.scenes.length} cenas</span></div>
@@ -60,6 +61,12 @@ export function DocsScreen({ onBack }) {
       <h3>Humores</h3><p className="hint">Escolhem a pose do personagem do projeto pelo tom da fala.</p><p className="tone-list">{docs.moods.map(mood => <span key={mood} className="tone" translate="no">{mood}</span>)}</p>
       {docs.character && <><h3>Pacote de personagem</h3><p className="hint">{docs.character.pacote}</p></>}
     </section>
+
+    {docs.posts?.length > 0 && <section className="workflow-card" aria-labelledby="docs-posts"><div className="section-title"><h2 id="docs-posts">Posts 1:1</h2><span>{docs.posts.length} cards</span></div>
+      <p className="hint">Cards do carrossel, da divulgação de vídeo, do quiz e da enquete (1080×1080, para YouTube Comunidade, Instagram e Facebook). A ferramenta post_generate monta e grava os PNGs; quem publica é você.</p>
+      <ul className="docs-rules">{(docs.postRules || []).map(rule => <li key={rule}>{rule}</li>)}</ul>
+      <ul className="background-grid">{docs.posts.map(card => <li key={card.id}><VisiblePreview><Suspense fallback={loading}><PostPreview props={card.example}/></Suspense></VisiblePreview><strong translate="no">{card.id}</strong><span className="hint">{card.use}</span></li>)}</ul>
+    </section>}
 
     <section className="workflow-card" aria-labelledby="docs-backgrounds"><div className="section-title"><h2 id="docs-backgrounds">Fundos</h2><span>{docs.backgrounds.length} fundos</span></div>
       <fieldset className="docs-colors"><legend>Cor (muda espiral, meio-tom e solido)</legend>

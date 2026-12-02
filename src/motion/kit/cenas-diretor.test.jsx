@@ -107,8 +107,9 @@ test('no kit scene draws work media without the shared helper (only stage.tsx an
   const dir = path.resolve(__dirname);
   const files = fs.readdirSync(dir, { recursive: true }).filter(f => /\.tsx$/.test(f));
   const cru = files.filter(f => { const s = fs.readFileSync(path.join(dir, f), 'utf8'); const m = s.match(/import \{([^}]*)\} from 'remotion'/); return m && /\b(Img|Video|OffthreadVideo)\b/.test(m[1]); });
-  // Personagem.tsx = personagem do canal (não espelha); Thumbnail.tsx espelha o vídeo com deveEspelhar.
-  expect(cru.sort()).toEqual(['Personagem.tsx', 'Thumbnail.tsx', 'stage.tsx']);
+  // Personagem.tsx = personagem do canal (não espelha); Thumbnail.tsx e Post.tsx espelham o vídeo com deveEspelhar.
+  expect(cru.sort()).toEqual(['Personagem.tsx', 'Post.tsx', 'Thumbnail.tsx', 'stage.tsx']);
+  expect(fs.readFileSync(path.join(dir, 'Post.tsx'), 'utf8')).toMatch(/OffthreadVideo[^\n]*deveEspelhar/);
   expect(fs.readFileSync(path.join(dir, 'Thumbnail.tsx'), 'utf8')).toMatch(/OffthreadVideo[^\n]*deveEspelhar/);
   expect(fs.readFileSync(path.join(dir, 'three.tsx'), 'utf8')).toMatch(/deveEspelhar/);
 });

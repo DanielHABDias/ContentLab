@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { thumbnailVariantSchema } from '../core/thumbnail.js';
+import { postInputSchema } from '../core/post.js';
 import { editScript, scriptChapters, scriptChaptersSchema, scriptEditSchema } from '../core/script.js';
 // MCP do Content Lab: o agente comanda o app real (mesmo núcleo, pastas e Recentes da interface)
 // pela API local. Trabalhos longos (narração, render, importação) devolvem um jobId na hora;
@@ -231,8 +232,8 @@ export function createMcpServer() {
     return { jobId: job.id, scenes: takeIds.length, treatment, ...(off.length ? { disabled: off } : {}), hint: 'Use job_wait. A montagem não transcreve: depois rode narration_transcribe + job_wait e leia narration_transcript para editar.' };
   });
 
-  tool(server, 'motion_kit', 'Kit de motion do Content Lab (modo composição, o jeito principal de montar vídeos): regras de ritmo, cenas com props e exemplos, humores, formato do pacote de personagem, SFX e fundos. Leia antes de escrever ou ajustar beats.', {}, async () => api('/production/motion-kit', {}));
-  tool(server, 'kit_docs', 'Documentação do kit (a mesma da aba Documentação): cenas, fundos, humores, regras de legenda e som e onde cada SFX entra.', {}, async () => api('/brand/docs'));
+  tool(server, 'motion_kit', 'Kit de motion do Content Lab (modo composição, o jeito principal de montar vídeos): regras de ritmo, cenas com props e exemplos, posts 1:1 (campo posts: cards de carrossel, divulgação, quiz e enquete), humores, formato do pacote de personagem, SFX e fundos. Leia antes de escrever ou ajustar beats.', {}, async () => api('/production/motion-kit', {}));
+  tool(server, 'kit_docs', 'Documentação do kit (a mesma da aba Documentação): cenas, cards de post 1:1 (post_generate), fundos, humores, regras de legenda e som e onde cada SFX entra.', {}, async () => api('/brand/docs'));
 
   tool(server, 'motion_plan_auto', 'Gera o roteiro em beats do vídeo inteiro: frases do roteiro nos tempos reais da narração (rode narration_transcribe antes), cenas da obra citadas pelo nome quando são ditas, personagem do projeto reagindo (se houver; importe com character_import), números contando, palavras gigantes no gancho, CTA no fim e SFX em eventos relevantes. Grava no projeto e devolve o plano e avisos. Depois revise com motion_preview e ajuste com motion_plan_set.', { path: projectPath, music: z.boolean().default(true).describe('Usa a trilha importada (papel music) com ducking'), transicoes: z.enum(['empurrar', 'fluida']).default('empurrar').describe('empurrar (padrão): wipe de empurrar entre beats de tipos diferentes, janela do título do gancho para a primeira cena da obra e glitch em erro/discordância; fluida: só a fusão fluida') }, async args => api('/production/motion-auto', args));
 
@@ -280,6 +281,10 @@ export function createMcpServer() {
     path: projectPath, style: z.enum(['kit', 'simple']).default('kit'),
     variants: z.array(thumbnailVariantSchema).max(2).optional().describe('Receita por variante: background quadrinhos + texture halftone, backgroundEffects, halftone, border, subject, textStyle e foregroundText. Medidas em1280×720, escaladas à saída. Receitas salvas são reutilizadas quando variants é omitido; consulte motion_kit.thumbnail.'),
   }, async ({ path, style, variants }) => api('/production/thumbnails', { path, style, variants }));
+
+  tool(server, 'post_generate', 'Gera POSTS (não vídeos) 1:1, 1080×1080, para YouTube Comunidade, Instagram e Facebook, com o kit (identidade Diazverso: fundo do kit, neon de uma cor, Nox, numeração e seta "arrasta"). tipo carrossel (2 a 10 cards: capa, conteudo, lista, citacao, fecho), divulgacao (a thumbnail A do projeto recomposta em post + cards extras opcionais), quiz (pergunta + 2 a 4 opções, uma correta, UMA imagem por resposta, sem imagem principal) ou enquete "o que você prefere" (2 a 4 opções, texto e/ou imagem). Quiz e enquete geram dois pacotes: pacote-youtube (pergunta + imagem 1:1 de cada opção + texto-youtube.txt para montar o quiz/enquete nativo) e pacote-instagram-facebook (pergunta, opções com imagem, chamada "comenta a resposta", gabarito opcional). Grava em output/posts/<nome>/ com legenda.txt (legenda + hashtags) e versões de celular de 320 px em output/previas: abra-as e confira. Quiz sem midia na opção escolhe a imagem por heurística de palavras (nome/obra das mídias): prefira escolher você com media_list/media_search e passar midia em cada opção. Só gera arquivos; nunca publica: o criador publica manualmente. Estilo e cards: motion_kit.posts.', {
+    path: projectPath, ...postInputSchema.shape,
+  }, async args => api('/production/post', args));
 
   tool(server, 'render_start', 'Envia o vídeo à fila persistente de render em segundo plano (full-hd ou hd). Ao confirmar, avise a pessoa e encerre o turno; não espere nem acompanhe porcentagens. A pessoa volta ao chat para retomar.', { path: projectPath, preset: z.enum(['full-hd', 'hd']).default('full-hd') }, async ({ path, preset }) => {
     const job = await api('/render/start', { path, presetId: preset });

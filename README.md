@@ -107,6 +107,10 @@ Operações aceitam `dryRun`, `operationId` idempotente e revisão-base. O MCP u
 
 O modo autônomo usa a mesma operação `workflow.run` pela interface, CLI e MCP. Cada execução persiste um job compacto com etapa, entradas, saídas, revisão-base e log. Ele nunca aprova nem publica sozinho: para quando faltam artefatos e sempre exige decisão humana para direitos de mídia, consentimento de voz, custo de render e aprovação. Conflitos retornam `REVISION_CONFLICT` com as revisões para recarregar e comparar sem sobrescrever trabalho externo.
 
+## Posts (carrossel, divulgação, quiz e enquete)
+
+O MCP tem a ferramenta `post_generate`, que gera posts 1:1 (1080×1080) para YouTube Comunidade, Instagram e Facebook com o kit de motion e grava PNGs, legenda e versões de celular em `output/posts/<nome>/`. Só gera arquivos; a publicação é manual. Detalhes e exemplos em `docs/POSTS.md`; os cards aparecem na aba Documentação.
+
 ## Pacotes
 
 `.contentlab` é um ZIP versionado com manifesto, deduplicação SHA-256 e verificação de integridade. ZIP padrão é a alternativa interoperável. Veja [formato e extração segura](docs/FORMATO_CONTENTLAB.md).
@@ -131,6 +135,7 @@ Tudo funciona localmente. A aplicação não publica em redes sociais nem exige 
 - [Narração e voz](docs/NARRACAO_E_VOZ.md)
 - [Troca de rosto com motor próprio local](docs/TROCA_DE_ROSTO.md)
 - [Motion e composição](docs/MOTION.md)
+- [Posts 1:1: carrossel, divulgação, quiz e enquete](docs/POSTS.md)
 - [Timeline e componentes](docs/TIMELINE_E_COMPONENTES.md)
 - [Preview e render](docs/RENDER_E_PREVIEW.md)
 
