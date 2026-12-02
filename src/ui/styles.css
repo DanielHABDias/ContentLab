@@ -733,3 +733,64 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .scene-stage .docs-player{margin-top:0}
 .scene-desc{margin:0;padding:12px 14px;color:var(--ink);background:var(--panel-2);border-left:3px solid var(--lime);border-radius:0 10px 10px 0;line-height:1.55}
 @media (max-width:760px){.scene-docs{grid-template-columns:1fr}.scene-picker{position:static}.scene-picker-list{max-height:200px}}
+
+/* ---- Aba Posts (posts 1:1 independentes de vídeo) ---- */
+.post-grid { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+.post-card { position: relative; border: 1px solid var(--line); border-radius: 14px; background: rgba(21,21,29,.76); min-width: 0; }
+.post-card:hover { background: var(--panel-2); border-color: #3b3b49; }
+.post-open { width: 100%; display: grid; gap: 6px; padding: 12px 12px 14px; border: 0; background: transparent; text-align: left; cursor: pointer; border-radius: 14px; }
+.post-open small { color: var(--muted); }
+.post-cover { aspect-ratio: 1 / 1; display: grid; place-items: center; border-radius: 10px; background: #0f0f15; color: var(--muted); overflow: hidden; }
+.post-cover img { width: 100%; height: 100%; object-fit: cover; }
+.post-card-actions { position: absolute; top: 20px; right: 20px; display: flex; gap: 6px; }
+.post-card-actions .icon-button { background: rgba(9,9,13,.82); }
+.post-badge { justify-self: start; padding: 3px 8px; border-radius: 999px; border: 1px solid #6a5a2a; background: #2a2416; color: #f2dc9b; font-size: 12px; }
+.post-form { margin-top: 22px; }
+.post-type-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 16px; }
+.post-type { display: grid; gap: 5px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #111118; cursor: pointer; position: relative; }
+.post-type input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.post-type small { color: var(--muted); line-height: 1.4; }
+.post-type.active { border-color: var(--blue); box-shadow: inset 3px 0 var(--blue); background: var(--panel-2); }
+.post-type:has(input:focus-visible) { outline: 3px solid var(--lime); outline-offset: 3px; }
+.post-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
+.post-form label.check, .post-form label.mode-select { display: flex; gap: 8px; align-items: center; }
+.post-form input:not([type=radio]):not([type=checkbox]):not([type=file]), .post-form textarea, .post-form select { width: 100%; min-width: 0; border: 1px solid #3d3d49; border-radius: 8px; background: #101016; color: var(--ink); padding: 10px; font: inherit; font-weight: 400; }
+.post-form .mode-select select { width: auto; }
+.post-form textarea { resize: vertical; }
+.post-form h3 { margin: 22px 0 6px; font: 700 20px 'Barlow Condensed'; text-transform: uppercase; }
+.post-grid-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; margin-top: 16px; align-items: start; }
+.post-field { margin-top: 0; }
+.char-count { color: var(--muted); font-weight: 400; }.char-count.over { color: #ff8797; font-weight: 700; }
+.post-cards { list-style: none; margin: 18px 0; padding: 0; display: grid; gap: 14px; }
+.post-card-form { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: #111118; }
+.post-card-form .section-title h3 { margin: 0; }
+.image-select { display: grid; gap: 8px; align-content: start; }
+.image-select img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.post-options { border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 18px 0 0; display: grid; gap: 14px; }
+.post-options legend { padding: 0 8px; color: var(--muted); font-size: 13px; }
+.post-option { display: grid; grid-template-columns: 34px minmax(0,1.2fr) minmax(0,1fr) auto; gap: 14px; align-items: start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #111118; }
+.post-option > strong { font: 800 28px 'Barlow Condensed'; color: var(--lime); }
+.post-option-side { display: grid; gap: 10px; justify-items: end; }
+.post-import { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
+.file-button { position: relative; cursor: pointer; }
+.file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.file-button:has(input:focus-visible) { outline: 3px solid var(--lime); outline-offset: 3px; }
+.post-library.dragging { border-color: var(--lime); box-shadow: 0 0 0 2px rgba(216,255,72,.35); }
+.post-media { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 14px; }
+.post-media > li { display: grid; gap: 8px; align-content: start; border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: #111118; min-width: 0; position: relative; }
+.post-media img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 8px; background: #0b0b10; }
+.post-media > li > span { display: grid; gap: 3px; min-width: 0; }
+.post-media strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.post-media small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.post-media > li > .icon-button { position: absolute; top: 14px; right: 14px; background: rgba(9,9,13,.82); }
+.post-media.pick { max-height: 46vh; overflow: auto; }
+.post-media.pick .check { display: grid; gap: 6px; font-weight: 400; }
+.post-project-dialog { width: min(720px, 100%); max-height: calc(100vh - 40px); overflow: auto; }
+.post-pack { margin-top: 22px; }
+.post-previews { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.post-previews li { display: grid; gap: 6px; min-width: 0; }
+.post-previews img { width: 100%; height: auto; aspect-ratio: 1 / 1; border-radius: 10px; border: 1px solid var(--line); background: #0b0b10; display: block; }
+.post-previews small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.post-caption { margin-top: 20px; }
+.post-caption pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #0f0f15; border: 1px solid var(--line); border-radius: 10px; padding: 14px; color: var(--ink); font: 13px/1.6 Inter, sans-serif; }
+@media (max-width: 760px) { .post-option { grid-template-columns: 1fr; } .post-option-side { justify-items: start; } .post-card-actions { top: 16px; right: 16px; } }

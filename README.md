@@ -109,7 +109,7 @@ O modo autônomo usa a mesma operação `workflow.run` pela interface, CLI e MCP
 
 ## Posts (carrossel, divulgação, quiz e enquete)
 
-O MCP tem a ferramenta `post_generate`, que gera posts 1:1 (1080×1080) para YouTube Comunidade, Instagram e Facebook com o kit de motion e grava PNGs, legenda e versões de celular em `output/posts/<nome>/`. Só gera arquivos; a publicação é manual. Detalhes e exemplos em `docs/POSTS.md`; os cards aparecem na aba Documentação.
+Posts não são vídeos nem dependem de um projeto de vídeo: têm a própria aba **Posts**, na barra lateral ao lado de Projetos. Ali você cria um post (carrossel, divulgação de vídeo, quiz ou enquete), preenche cards, pergunta e respostas, legenda e hashtags, importa as imagens (do computador, pelo navegador ou de um projeto), usa **Gerar post** e confere as prévias 1080×1080; dá para abrir a pasta e copiar a legenda. Cada post fica em `<dados>/posts/<id>/` (`post.json`, `midias/`, `output/`). O MCP tem `post_list`, `post_media_import` e `post_generate` (com `path` opcional para vincular um projeto de vídeo, só para a thumbnail da divulgação e o personagem). Só gera arquivos; a publicação é manual. Detalhes e exemplos em `docs/POSTS.md`; os cards aparecem na aba Documentação.
 
 ## Pacotes
 

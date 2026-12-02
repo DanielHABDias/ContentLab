@@ -41,6 +41,24 @@ export const localApi = {
   serverWork: () => request('/server/work'),
   brandDocs: () => request('/brand/docs'),
   brandFileUrl: (kind, name) => `/api/v1/brand/file?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}`,
+  postList: () => request('/posts'),
+  postGet: id => post('/posts/get', { id }),
+  postCreate: input => post('/posts/create', input),
+  postSave: input => post('/posts/save', input),
+  postDelete: id => post('/posts/delete', { id }),
+  postReveal: (id, folder = 'output') => post('/posts/reveal', { id, folder }),
+  postGenerate: id => post('/posts/generate', { id }),
+  postMediaImport: input => post('/posts/media-import', input),
+  postMediaRemove: input => post('/posts/media-remove', input),
+  /** Imagem escolhida no navegador (o caminho do arquivo não é exposto): vai como corpo bruto. */
+  postUpload: ({ id, file, rights }) => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/v1/posts/upload?id=${encodeURIComponent(id)}&name=${encodeURIComponent(file.name)}${rights ? `&rights=${encodeURIComponent(rights)}` : ''}`);
+    xhr.setRequestHeader('x-contentlab-client', '1');
+    xhr.onload = () => { let value = {}; try { value = JSON.parse(xhr.responseText); } catch { /* resposta vazia */ } xhr.status < 300 ? resolve(value) : reject(Object.assign(new Error(value.error || `Falha no envio (${xhr.status})`), { code: value.code, details: value.details })); };
+    xhr.onerror = () => reject(new Error('Servidor local indisponível'));
+    xhr.send(file);
+  }),
   productionSlides: input => post('/production/slides', input),
   productionThumbnails: input => post('/production/thumbnails', input),
   productionAssemble: input => post('/production/assemble', input),

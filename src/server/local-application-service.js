@@ -13,6 +13,7 @@ import { AppsService } from '../system/apps.js';
 import { MediaOperations } from './media-operations.js';
 import { NarrationOperations } from './narration-operations.js';
 import { EditOperations } from './edit-operations.js';
+import { PostOperations } from './post-operations.js';
 import { ProductionOperations } from './production-operations.js';
 import { BrandDocs } from './brand-docs.js';
 import { ActivityTracker, LifecycleError, SystemOpener, SystemTrash } from './project-lifecycle.js';
@@ -52,6 +53,7 @@ export class LocalApplicationService {
     this.faceSwap = new FaceSwapService(this, faceSwap);
     this.editOps = new EditOperations(this);
     this.productionOps = new ProductionOperations(this);
+    this.postOps = new PostOperations(this);
     this.settingsStore = new SettingsStore(this.dataDirectory, this.defaults);
     this.settings = { revision: 0, roots: { ...this.defaults.roots }, limits: { ...this.defaults.limits } };
     this.storage = new StorageService({
@@ -484,7 +486,17 @@ export class LocalApplicationService {
   async voiceProfiles() { return { profiles: (await this.narrationOps.profiles.list()).map(profile => ({ id: profile.id, name: profile.name, holder: profile.consent?.holder, sampleSeconds: profile.durationSeconds })) }; }
   productionSlides(input) { return this.productionOps.slides(input); }
   productionThumbnails(input) { return this.productionOps.thumbnails(input); }
-  productionPost(input) { return this.productionOps.post(input); }
+  postList() { return this.postOps.list(); }
+  postGet(input) { return this.postOps.get(input); }
+  postCreate(input) { return this.postOps.create(input); }
+  postSave(input) { return this.postOps.save(input); }
+  postDelete(input) { return this.postOps.remove(input); }
+  postReveal(input) { return this.postOps.reveal(input); }
+  postFile(input) { return this.postOps.file(input); }
+  postMediaImport(input) { return this.postOps.importMedia(input); }
+  postMediaRemove(input) { return this.postOps.removeMedia(input); }
+  postUpload(input) { return this.postOps.upload(input); }
+  postGenerate({ id, postId, ...rest }) { return this.postOps.generateOrCreate({ postId: postId || id, ...rest }); }
   productionAssemble(input) { return this.productionOps.assemble(input); }
   productionSummary(input) { return this.productionOps.summary(input); }
   productionWait(input) { return this.productionOps.waitForDecision(input); }

@@ -1,6 +1,5 @@
 import { thumbnailVariantSchema, thumbnailProps } from '../core/thumbnail.js';
 import { scriptMarkdown } from '../core/script.js';
-import { buildPost } from '../core/post.js';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { copyFile, link, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -316,37 +315,6 @@ export class ProductionOperations {
     const next = { ...fresh.creative, packaging: { ...fresh.creative.packaging, ...result, thumbnailVariants: [...byLabel.values()].filter(v => project.type !== 'short' || v.label === 'A'), thumbnailMediaId: result.thumbnailA || fresh.creative.packaging.thumbnailMediaId } };
     const updated = await this.app.runProjectAction({ path: directory, baseRevision: fresh.revision, action: { type: 'creative.update', creative: next } });
     return { ...result, phonePreviews: previews, revision: updated.project.revision, hint: 'Abra as versões de celular (320 px) e confira se o assunto e o texto se leem em 1 segundo.' };
-  }
-
-  /**
-   * Posts 1:1 (carrossel, divulgação, quiz, enquete) renderizados com o kit (`KitPost`). Grava em output/posts/<nome>/
-   * (PNGs numerados, subpastas por plataforma no quiz/enquete e legenda.txt) e as versões de celular (320 px) em output/previas.
-   * Só gera arquivos: quem publica é a pessoa.
-   */
-  async post({ path: directory, ...input }) {
-    await this.app.requireFeature('media.import');
-    const project = await readProjectDirectory(directory);
-    const built = buildPost(input, project);
-    const resolved = { ...project, media: await Promise.all(project.media.map(async item => ({ ...item, uri: (await this.app.resolveMediaPath(item)) || item.uri }))) };
-    const root = path.join(path.resolve(directory), 'output', 'posts', built.slug);
-    const staging = await mkdtemp(path.join(os.tmpdir(), 'contentlab-posts-'));
-    const phonePreviews = [];
-    try {
-      const renderer = new MotionRenderer(path.join(this.app.dataDirectory, 'render'), { ffmpeg: this.ffmpeg });
-      await renderer.posts(resolved, { cards: built.cards, directory: staging });
-      await rm(root, { recursive: true, force: true });
-      const review = path.join(path.resolve(directory), 'output', 'previas'); await mkdir(review, { recursive: true });
-      for (const card of built.cards) {
-        const target = path.join(root, card.file); await mkdir(path.dirname(target), { recursive: true });
-        await copyFile(path.join(staging, card.file), target);
-        const small = path.join(review, `post-${built.slug}-${card.file.replace(/\.png$/, '').replace(/[\\/]/g, '_')}-celular.png`);
-        await run(this.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', target, '-vf', 'scale=320:-2:flags=lanczos', small], { timeout: 60_000 });
-        phonePreviews.push(small);
-      }
-      if (built.legenda) await writeFile(path.join(root, 'legenda.txt'), built.legenda);
-      if (built.textoYoutube) await writeFile(path.join(root, 'pacote-youtube', 'texto-youtube.txt'), `${built.textoYoutube}\n`);
-    } finally { await rm(staging, { recursive: true, force: true }); }
-    return { tipo: built.tipo, pasta: root, formato: '1080x1080 (1:1, margem segura de 90 px)', pacotes: built.pacotes.map(pack => ({ ...pack, pasta: path.join(root, pack.pasta) })), legenda: built.legenda ? path.join(root, 'legenda.txt') : null, ...(built.escolhas.length ? { escolhasAutomaticas: built.escolhas } : {}), phonePreviews, hint: 'Abra as versões de celular (320 px) e confira se cada card se lê em 1 segundo. Nada foi publicado: a pessoa publica manualmente.' };
   }
 
   /**

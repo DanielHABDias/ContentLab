@@ -20,7 +20,7 @@ export const postCardSchema = z.object({
   card: z.enum(CAROUSEL_CARDS).optional().describe('capa | conteudo | lista | citacao | fecho. Padrão: o primeiro do carrossel é capa, o último é fecho se tiver chamada, os demais conteudo.'),
   titulo: z.string().max(POST_LIMITS.titulo).optional().describe('Texto grande; *palavra* brilha em neon; \\n quebra a linha.'),
   texto: z.string().max(POST_LIMITS.texto).optional(), itens: z.array(z.string().max(POST_LIMITS.item)).max(POST_LIMITS.itens).optional().describe('Só em lista.'),
-  autor: z.string().max(40).optional().describe('Só em citacao.'), midia: mediaId.optional().describe('Id de uma mídia do projeto (media_list).'), midiaFundo: mediaId.optional(),
+  autor: z.string().max(40).optional().describe('Só em citacao.'), midia: mediaId.optional().describe('Id de uma imagem da biblioteca do post (post_media_import devolve os ids) ou de uma mídia do projeto vinculado.'), midiaFundo: mediaId.optional(),
   selo: z.string().max(POST_LIMITS.selo).optional(), chamada: z.string().max(POST_LIMITS.chamada).optional(), foco: z.string().max(40).optional(), zoom: z.number().min(1).max(3).optional(), ...look,
 }).strict();
 
@@ -28,7 +28,7 @@ const opcao = z.object({ texto: z.string().trim().min(1), midia: z.union([mediaI
 
 export const postInputSchema = z.object({
   tipo: z.enum(POST_TYPES),
-  nome: z.string().max(60).optional().describe('Nome da pasta em output/posts/ (padrão: tipo + título).'),
+  nome: z.string().max(60).optional().describe('Nome do post novo (padrão: tipo + título); ignorado se o post já existe.'),
   titulo: z.string().max(POST_LIMITS.titulo).optional().describe('Divulgação: título curto do post (padrão: título A do projeto).'),
   cards: z.array(postCardSchema).min(1).max(POST_LIMITS.carrosselCards).optional().describe('Carrossel: de 2 a 10 cards. Divulgação: cards extras depois do principal (carrossel de divulgação).'),
   video: z.object({ thumbnail: z.enum(['A', 'B']).optional(), midia: mediaId.optional().describe('Imagem da divulgação (padrão: a thumbnail A do projeto).'), chamada: z.string().max(POST_LIMITS.chamada).optional(), selo: z.string().max(POST_LIMITS.selo).optional() }).strict().optional().describe('Divulgação: de onde vem a imagem do vídeo.'),
@@ -58,11 +58,13 @@ export const pickableImages = project => project.media.filter(item => item.kind 
  * próxima imagem ainda não usada. Nunca repete imagem. O agente deve preferir escolher com media_list/media_search.
  */
 export function chooseOptionImages(project, pergunta, opcoes, taken = new Set()) {
-  const pool = pickableImages(project).filter(item => !taken.has(item.id));
+  // A biblioteca do próprio post (library: 'post') tem prioridade; as mídias de um projeto vinculado só entram se o post não tem imagens.
+  const all = pickableImages(project); const own = all.filter(item => item.library === 'post');
+  const pool = (own.length ? own : all).filter(item => !taken.has(item.id));
   const used = new Set(taken); const questionWords = new Set(words(pergunta)); const picks = new Map();
   const needed = opcoes.map((option, index) => ({ option, index })).filter(({ option }) => !option.midia || option.midia === 'auto');
   const free = pool.filter(item => !used.has(item.id));
-  if (free.length < needed.length) throw fail(`Faltam imagens: ${needed.length} opções sem imagem e só ${free.length} imagens livres no projeto. Importe mais mídias (media_import_files) ou informe midia em cada opção.`, 'MEDIA_INSUFFICIENT');
+  if (free.length < needed.length) throw fail(`Faltam imagens: ${needed.length} opções sem imagem e só ${free.length} imagens livres (com direitos confirmados e ainda sem uso). Confirme os direitos das imagens do post, importe mais (post_media_import) ou escolha a imagem de cada opção.`, 'MEDIA_INSUFFICIENT');
   const tags = item => new Set(words([item.name, item.obra, item.source?.type === 'url' ? item.source.value : String(item.source?.value || '').split('/').pop()].filter(Boolean).join(' ')));
   const scored = [];
   for (const { option, index } of needed) {
@@ -108,7 +110,7 @@ export function buildPost(raw, project) {
     if (input.tipo === 'divulgacao') {
       const packaging = project.creative?.packaging || {};
       const thumbId = input.video?.midia || (input.video?.thumbnail === 'B' ? packaging.thumbnailB : packaging.thumbnailA || packaging.thumbnailMediaId);
-      if (!thumbId) throw fail('Sem imagem para a divulgação: gere a thumbnail (thumbnails_generate) ou informe video.midia.', 'MEDIA_MISSING');
+      if (!thumbId) throw fail('Sem imagem para a divulgação: vincule um projeto de vídeo com thumbnail (thumbnails_generate) ou informe video.midia (imagem da biblioteca do post).', 'MEDIA_MISSING');
       const title = input.titulo || input.video?.titulo || (packaging.titleA || '').trim();
       if (!title) throw fail('Informe o título curto do post (titulo): ele é a chamada principal da divulgação.');
       checkLength(title, POST_LIMITS.titulo, 'titulo');
@@ -128,7 +130,7 @@ export function buildPost(raw, project) {
       push({ ...rest, card: kind, titulo: titulo ? titulo.toUpperCase().replace(/\*([^*]+)\*/g, (_, word) => `*${word}*`) : titulo, midia: ref(midia), midiaFundo: ref(midiaFundo), numero: position + 1, total }, `${String(position + 1).padStart(2, '0')}-${kind}.png`);
     });
     name ||= slugify(`${input.tipo} ${input.titulo || extra[0]?.titulo || ''}`);
-    pacotes.push({ nome: 'todas as plataformas', pasta: '', arquivos: cards.map(card => card.file) });
+    pacotes.push({ nome: 'Todas as plataformas', pasta: '', arquivos: cards.map(card => card.file) });
   } else {
     const [min, max] = POST_LIMITS.opcoes; const quiz = input.tipo === 'quiz';
     if (!input.pergunta?.trim()) throw fail(`${quiz ? 'Quiz' : 'Enquete'} precisa de pergunta.`);
@@ -174,10 +176,14 @@ export function buildPost(raw, project) {
   }
 
   const missing = [...explicit].filter(id => !media(id));
-  if (missing.length) throw fail(`Mídia não está no projeto: ${missing.join(', ')}`, 'MEDIA_MISSING');
+  if (missing.length) throw fail(`Mídia não está na biblioteca do post: ${missing.join(', ')}`, 'MEDIA_MISSING');
   const pending = [...explicit].filter(id => media(id)?.rights === 'pending');
   if (pending.length) throw fail(`Confirme os direitos antes de usar: ${pending.join(', ')}`, 'RIGHTS_PENDING');
   for (const card of cards) for (const key of ['midia', 'midiaFundo']) if (card[key] === undefined) delete card[key];
   const caption = [texts.legenda, texts.hashtags.join(' '), texts.youtube].filter(Boolean).join('\n\n');
   return { slug: name, tipo: input.tipo, cards, pacotes, escolhas, legenda: caption ? `${caption}\n` : '', textoYoutube: texts.youtube };
 }
+
+/** Campos de conteúdo de um post (tudo do pedido menos o tipo e o nome): é o que a tela edita e o post.json guarda. */
+export const POST_CONTENT_KEYS = Object.keys(postInputSchema.shape).filter(key => !['tipo', 'nome'].includes(key));
+export const MEDIA_RIGHTS = ['pending', 'owned', 'licensed', 'authorized'];

@@ -63,7 +63,7 @@ export function DocsScreen({ onBack }) {
     </section>
 
     {docs.posts?.length > 0 && <section className="workflow-card" aria-labelledby="docs-posts"><div className="section-title"><h2 id="docs-posts">Posts 1:1</h2><span>{docs.posts.length} cards</span></div>
-      <p className="hint">Cards do carrossel, da divulgação de vídeo, do quiz e da enquete (1080×1080, para YouTube Comunidade, Instagram e Facebook). A ferramenta post_generate monta e grava os PNGs; quem publica é você.</p>
+      <p className="hint">Cards do carrossel, da divulgação de vídeo, do quiz e da enquete (1080×1080, para YouTube Comunidade, Instagram e Facebook). Os posts têm a própria aba, <strong>Posts</strong>, na barra lateral ao lado de Projetos: crie um post, escolha o tipo, preencha os cards ou as respostas, importe as imagens e use Gerar post. Cada post é independente de projetos de vídeo (o vínculo com um vídeo é opcional e só puxa a thumbnail da divulgação e o personagem). A IA faz o mesmo pelas ferramentas post_list, post_media_import e post_generate. O Content Lab só gera os arquivos; quem publica é você.</p>
       <ul className="docs-rules">{(docs.postRules || []).map(rule => <li key={rule}>{rule}</li>)}</ul>
       <ul className="background-grid">{docs.posts.map(card => <li key={card.id}><VisiblePreview><Suspense fallback={loading}><PostPreview props={card.example}/></Suspense></VisiblePreview><strong translate="no">{card.id}</strong><span className="hint">{card.use}</span></li>)}</ul>
     </section>}

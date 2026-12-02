@@ -3614,7 +3614,7 @@
     "composicao": "KitPost",
     "tamanho": "1080x1080 (still, 1:1) — o único formato: o mesmo arquivo serve ao YouTube Comunidade, ao Instagram e ao Facebook; texto dentro de 90 px de margem segura",
     "contrato": "contentlab-post-v1",
-    "ferramenta": "post_generate (tipos: carrossel, divulgacao, quiz, enquete). Só gera arquivos em output/posts/<nome>/; o criador publica manualmente.",
+    "ferramenta": "Posts são entidades próprias, independentes de projeto de vídeo (aba Posts do app; pasta <dados>/posts/<id>/ com post.json, midias/ e output/). Tools: post_list, post_media_import (imagens do computador ou de um projeto) e post_generate (tipos: carrossel, divulgacao, quiz, enquete; path opcional vincula um projeto só para a thumbnail e o Nox). Só gera arquivos; o criador publica manualmente.",
     "regras": [
       "Texto neon de UMA cor por card (o tom) e nunca metálico; sem caixa preta atrás de título; vinheta de bordas pretas; fundo do kit (solido, espiral, quadrinhos, gradiente, grade-neon).",
       "Capa forte (gancho de até ~6 palavras), um assunto por card, texto curto: tem que ler em 1 segundo no celular (320 px).",
@@ -3622,7 +3622,7 @@
       "Quiz: 2 a 4 opções, uma certa, UMA imagem por resposta (texto da opção até 30 caracteres no YouTube), sem imagem principal. Enquete: 2 a 4 opções (texto até 36 com imagem).",
       "Quiz e enquete geram dois pacotes: pacote-youtube (pergunta + imagem de cada opção + texto) para montar o nativo, e pacote-instagram-facebook (imagens com chamada para comentar, gabarito opcional).",
       "Mídia de obra sai espelhada como nas cenas (filme/desenho/série); direitos pendentes bloqueiam; a imagem de cada resposta deve mostrar a opção (personagem, obra, cena), não enfeite.",
-      "Nox em pose só quando o projeto importou o personagem; sem ele, o card se compõe só com tipografia e mídia."
+      "Nox em pose só quando o post está vinculado a um projeto que importou o personagem; sem ele, o card se compõe só com tipografia e mídia."
     ],
     "props": {
       "card": "capa | conteudo | lista | citacao | fecho | divulgacao | quiz-pergunta | quiz-opcao | quiz-gabarito | enquete-pergunta | enquete-opcao",

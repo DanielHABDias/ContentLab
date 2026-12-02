@@ -14,7 +14,7 @@ test('carrossel: capa, meio e fecho numerados, até 10 cards e erros claros', ()
   expect(() => buildPost({ tipo: 'carrossel', cards: many }, project)).toThrow(/10|máximo|Too big/i);
   expect(() => buildPost({ tipo: 'carrossel', cards: [{ titulo: 'só um' }] }, project)).toThrow(/2 a 10 cards/);
   expect(() => buildPost({ tipo: 'carrossel', cards: [{ titulo: 'a' }, { titulo: 'b' }, { titulo: 'x'.repeat(71) }] }, project)).toThrow(/pedido|titulo|70/i);
-  expect(() => buildPost({ tipo: 'carrossel', cards: [{ titulo: 'a', midia: 'inexistente' }, { titulo: 'b', texto: 'x' }] }, project)).toThrow(/Mídia não está no projeto/);
+  expect(() => buildPost({ tipo: 'carrossel', cards: [{ titulo: 'a', midia: 'inexistente' }, { titulo: 'b', texto: 'x' }] }, project)).toThrow(/Mídia não está na biblioteca do post/);
   expect(() => buildPost({ tipo: 'carrossel', cards: [{ titulo: 'a', midia: 'pendente' }, { titulo: 'b', texto: 'x' }] }, project)).toThrow(/direitos/);
   expect(() => buildPost({ tipo: 'carrossel', cards: [{ titulo: 'a' }, { titulo: 'b', card: 'lista' }] }, project)).toThrow(/itens/);
 });
