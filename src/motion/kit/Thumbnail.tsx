@@ -45,7 +45,7 @@ export type ThumbProps = {
   /** Layout `palavra`: contorno da camada da frente — na cor da palavra, com brilho neon (padrão), ou branco. */
   contorno?: 'branco' | 'cor';
   backgroundEffects?: Recipe['backgroundEffects']; halftone?: Recipe['halftone']; border?: Recipe['border'];
-  subject?: Recipe['subject']; characterPlacement?: Recipe['characterPlacement']; textStyle?: Recipe['textStyle']; foregroundText?: Recipe['foregroundText']; foregroundImage?: Recipe['foregroundImage'];
+  subject?: Recipe['subject']; characterPlacement?: Recipe['characterPlacement']; textStyle?: Recipe['textStyle']; foregroundText?: Recipe['foregroundText']; foregroundImage?: Recipe['foregroundImage']; solidText?: Recipe['solidText'];
 };
 
 const TONS: Record<string, string> = { amarelo: C.yellow, vermelho: C.red, azul: C.blue, branco: C.white, verde: '#7CFF3A' };
@@ -124,19 +124,22 @@ const PalavraLayout: React.FC<{ p: ThumbProps & { width: number; height: number 
         </>
       ) : null}
       {/* camada de trás: a palavra cheia, brilhando */}
-      {lines.map((line, i) => <div key={`b${i}`} style={{ ...box(i), color: pal.word, textShadow: wordShadow }}>{line}</div>)}
+      {!p.solidText && lines.map((line, i) => <div key={`b${i}`} style={{ ...box(i), color: pal.word, textShadow: wordShadow }}>{line}</div>)}
       {/* o personagem, dentro da palavra */}
       <div style={{ position: 'absolute', ...subjectBox, ...(cutout ? { filter: halo } : { maskImage: fade, WebkitMaskImage: fade }) } as React.CSSProperties}>
         <Subject id={midia} fit={cutout ? 'contain' : 'cover'} foco={foco || (cutout ? '50% 0%' : '50% 25%')} zoom={zoom ?? (cutout ? (portrait ? 1.1 : 1.6) : 1)} />
       </div>
       {/* camada da frente: só o contorno fino, alinhado com a palavra de trás */}
-      {lines.map((line, i) => <div key={`f${i}`} style={{ ...box(i), color: 'transparent', ...(contorno === 'cor' ? { WebkitTextStroke: `${Math.max(1, size * 0.0038)}px ${pal.word}`, filter: `drop-shadow(0 0 ${size * 0.006}px ${pal.glow})` } : { WebkitTextStroke: `${stroke}px ${C.white}` }) }}>{line}</div>)}
+      {!p.solidText && lines.map((line, i) => <div key={`f${i}`} style={{ ...box(i), color: 'transparent', ...(contorno === 'cor' ? { WebkitTextStroke: `${Math.max(1, size * 0.0038)}px ${pal.word}`, filter: `drop-shadow(0 0 ${size * 0.006}px ${pal.glow})` } : { WebkitTextStroke: `${stroke}px ${C.white}` }) }}>{line}</div>)}
       <AbsoluteFill style={{ boxShadow: vignette }} />
       {foreground && <div style={{ position: 'absolute', left: foreground.x * scaleX, top: foreground.y * scaleY,
         width: foreground.width * scaleX, height: foreground.height * scaleY, overflow: 'hidden',
         borderRadius: foreground.round ? '50%' : undefined, boxShadow: `0 ${10 * scaleY}px ${36 * scaleY}px #000b` }}>
         <Subject id={foreground.mediaId} fit="cover" zoom={foreground.zoom}/>
       </div>}
+      {p.solidText && lines.map((line, i) => <div key={`solid${i}`} style={{ ...box(i), color: pal.word,
+        WebkitTextStroke: `${Math.max(2, size * .055)}px #08090b`, paintOrder: 'stroke fill',
+        textShadow: `0 ${size * .04}px ${size * .12}px #000` }}>{line}</div>)}
       {p.foregroundText && <ForegroundWord value={p.foregroundText} width={width} height={height}/>}
       <ThumbnailBorder value={p.border} width={width} height={height}/>
       {humor && <Figura pose={pose} humor={humor} seed="thumb" style={{zIndex:2}} height={figuraH} x={figuraX} y={figuraY} flip={!left} />}
