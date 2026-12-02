@@ -154,7 +154,7 @@ export const timelineSchema = z.object({
  * Tempos em segundos; props das cenas são JSON e citam mídia como `media:<id>`.
  */
 const motionValue = z.lazy(() => z.union([z.string().max(2000), z.number().finite(), z.boolean(), z.null(), z.array(motionValue).max(40), z.record(z.string().max(64), motionValue)]));
-export const MOTION_SCENES = ['titulo', 'frase', 'personagem', 'evidencia', 'pagina', 'numero', 'ficha', 'formula', 'lista', 'comparacao', 'cta', 'aparte', 'paineis3d', 'telafinal', 'carrossel3d', 'tunelQuadros', 'cuboRevelacao', 'paginaDeitada', 'palavraProfunda', 'apresentacaoPersonagem', 'dossie', 'cronologiaRamos', 'revelacaoCamadas', 'contradicao', 'efeitoDomino', 'constelacao', 'lupaEvidencia', 'bifurcacao', 'limiar', 'balancaCusto', 'ecoVisual', 'pecaAusente', 'convergencia', 'vinculo', 'memoria', 'duplaVida', 'trilhaViva', 'personagemClose', 'pensamentoVivo', 'montagemEncaixe', 'enquadramentoAlternado', 'faixasSequenciais', 'anotacaoCena', 'personagemPrimeiroPlano', 'personagemReacao', 'personagemAlternado', 'legendaVirada', 'divisaoResolvida', 'personagemDestaque', 'elencoCinema', 'transicaoLiquida', 'transicaoOnda', 'capaQuadrinho', 'mesaPolaroid', 'mesaQuadrinhos', 'hudGame', 'inserto', 'confronto', 'vozNarrador', 'ranking', 'capitulo'];
+export const MOTION_SCENES = ['titulo', 'frase', 'personagem', 'evidencia', 'pagina', 'numero', 'ficha', 'formula', 'lista', 'comparacao', 'cta', 'aparte', 'paineis3d', 'telafinal', 'carrossel3d', 'tunelQuadros', 'cuboRevelacao', 'paginaDeitada', 'palavraProfunda', 'apresentacaoPersonagem', 'dossie', 'cronologiaRamos', 'revelacaoCamadas', 'contradicao', 'efeitoDomino', 'constelacao', 'lupaEvidencia', 'bifurcacao', 'limiar', 'balancaCusto', 'ecoVisual', 'pecaAusente', 'convergencia', 'vinculo', 'memoria', 'duplaVida', 'trilhaViva', 'personagemClose', 'pensamentoVivo', 'montagemEncaixe', 'enquadramentoAlternado', 'faixasSequenciais', 'anotacaoCena', 'personagemPrimeiroPlano', 'personagemReacao', 'personagemAlternado', 'legendaVirada', 'divisaoResolvida', 'personagemDestaque', 'elencoCinema', 'transicaoLiquida', 'transicaoOnda', 'capaQuadrinho', 'mesaPolaroid', 'mesaQuadrinhos', 'hudGame', 'inserto', 'confronto', 'vozNarrador', 'ranking', 'capitulo', 'lanterna', 'salaProjecao', 'revelacao', 'silhueta', 'persianas'];
 /** Nomes de SFX do kit (lista `sfx` de src/motion/kit/catalog.json; o arquivo fica em assets/kit/sfx). */
 export const MOTION_SFX = kitCatalog.sfx;
 const pontoSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
@@ -175,6 +175,9 @@ export const motionBeatSchema = z.object({
   direcao: z.enum(['esquerda', 'direita', 'cima', 'baixo']).optional(),
   // Texto da janela no `janela` (padrão: a última palavra do título ou o destaque do beat anterior).
   janela: z.string().min(1).max(40).optional(),
+  // Duração da passagem em segundos (vale para fluida, empurrar, glitch e janela; ignorada no corte). Sem o campo, cada
+  // transição usa a própria duração padrão. No render, a passagem nunca ocupa mais que 75% do beat que entra.
+  duracaoTransicao: z.number().min(0.15).max(3).optional(),
   legenda: z.boolean().optional(),
   // Por cima da cena: caixinhas HQ de lembrete e recortes PNG do que está sendo falado (tempos relativos ao beat).
   extras: z.array(z.discriminatedUnion('tipo', [

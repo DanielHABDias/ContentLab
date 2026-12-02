@@ -21,7 +21,8 @@
     "Cena da obra CRUA em tela cheia (evidencia com cheia, sem câmera, fala flutuante ou reação) leva a moldura: marca d'água do canal em cima e caixinha com o nome da obra (`moldura: { obra, subtitulo }` no beat). Mídia dentro de cena do kit não leva moldura",
     "Transições entre beats (`transicao` do beat que entra): fluida é a base; empurrar (wipe, com `direcao`) entre beats de tipos diferentes para manter a sensação de mesmo plano; janela do título do gancho para a primeira cena da obra; glitch nas cores do Nox em erro ou virada; corte seco só como golpe. Movimento sempre com ease (acelera e freia) e rastro quando é rápido.",
     "Textura analógica (`textura` do plano): filme (padrão: poeira, risco de película, exposição e oscilação de projetor sobre o grão), papel (soma fibra de papel) ou nenhuma. Tira a cara de digital sem custo de render relevante.",
-    "Split text: título e frase entram no ritmo da voz (tempos da transcrição dentro do beat, ou `tempos` explícitos); falaFlutuante usa os tempos de cada palavra."
+    "Split text: título e frase entram no ritmo da voz (tempos da transcrição dentro do beat, ou `tempos` explícitos); falaFlutuante usa os tempos de cada palavra.",
+    "Luz e sombra (lanterna, salaProjecao, revelacao, silhueta, persianas): o preto fica EM VOLTA da mídia da obra (sala escura, faixas, vinheta) e a luz revela; a mídia nunca é escurecida nem tingida por cima (só fora do foco da lanterna, com escuro moderado). A vinheta segue o tipo da obra: desenho e animação usam vinheta mais suave (0,42) que filme e série (0,8); `vinheta` força um valor. Persianas não leva mídia de obra."
   ],
   "humores": [
     "bravo",
@@ -3146,6 +3147,193 @@
         }
       },
       "som": "riser curto no começo, impact quando o título assenta (~0,6 s), whoosh-lento no mergulho final"
+    },
+    "lanterna": {
+      "uso": "Lanterna: a cena da obra no escuro e um foco de luz que passeia por ela, revelando um detalhe de cada vez (a câmera acompanha o foco; no 9:16 percorre a mídia larga). Fora do foco a mídia escurece só o bastante para ler como escuro (escuro moderado, ajustável), dentro do foco nada a cobre; no fim a luz abre e mostra a cena inteira com as cores originais. Use para apontar detalhes numa cena da obra: 'repara no fundo', 'olha a mão dele', pistas, easter eggs. Uma mídia por beat, de preferência 3 s ou mais",
+      "props": {
+        "midia": "media:<id> da cena da obra (obrigatório; imagem ou vídeo)",
+        "pontos": "lista de até 8 { x, y (frações 0–1 da mídia ORIGINAL; se ela sair espelhada, o foco espelha junto), raio? (fração do lado menor do quadro, 0,08–0,6, padrão 0,24), at? (segundo no beat em que o foco chega), fala? (palavra dita que move o foco, pela transcrição), texto? (legenda curta em neon de uma cor, fora do foco) }. Omitido: rota automática esquerda → direita → centro-baixo",
+        "escuro": "quanto a mídia escurece fora do foco (0–0,9, padrão 0,55: moderado, preserva a cor de desenho)",
+        "abrir": "a luz abre no fim e revela a cena inteira (padrão true)",
+        "luz": "cor das legendas (padrão amarelo)",
+        "tempos": "segundos no beat de cada ponto (alternativa a at/fala)",
+        "inicio": "vídeo: segundo em que começa",
+        "vinheta": "força dos cantos escuros 0–1 (omitido: pelo tipo da obra — desenho 0,42, filme e série 0,8, outros 0,62)"
+      },
+      "exemplo": {
+        "midia": "media:<id>",
+        "obra": "desenho",
+        "pontos": [
+          {
+            "x": 0.5,
+            "y": 0.5,
+            "raio": 0.2,
+            "texto": "O ESCUDO"
+          },
+          {
+            "x": 0.22,
+            "y": 0.42,
+            "raio": 0.18,
+            "texto": "A PONTA"
+          },
+          {
+            "x": 0.5,
+            "y": 0.85,
+            "raio": 0.22,
+            "texto": "O RODAPÉ"
+          }
+        ]
+      },
+      "previa": {
+        "segundos": 8
+      },
+      "som": "clique baixo (0,3) quando a lanterna acende; whoosh-lento leve (0,25) nas trocas de foco mais longas; riser curto antes da luz abrir"
+    },
+    "salaProjecao": {
+      "uso": "Sala de projeção: o trecho da obra numa tela dentro de uma sala preta, com o cone de luz do projetor vindo de trás por cima da plateia (poeira no feixe, tremor e cintilação de projetor), cortinas nas laterais e duas fileiras de silhuetas da plateia na frente, em 2.5D com parallax. A mídia mantém as cores originais: o feixe passa por baixo da tela e o preto fica em volta. Use para 'quando isso estreou', bilheteria, a reação do público, ver a cena 'no cinema' ou abrir um trecho com som original",
+      "props": {
+        "midia": "media:<id> da cena da obra (obrigatório; imagem ou vídeo)",
+        "inicio": "vídeo: segundo em que começa",
+        "som": "true deixa ouvir o áudio original (trecho com pausa na narração)",
+        "volume": "volume do áudio original (padrão 1)",
+        "texto": "letreiro neon curto acima da tela (opcional, ex.: ESTREIA 1989)",
+        "luz": "cor do feixe e do letreiro (padrão luz quente do projetor; letreiro amarelo)",
+        "plateia": "false tira as silhuetas da plateia",
+        "vinheta": "força dos cantos escuros 0–1 (omitido: pelo tipo da obra — desenho 0,42, filme e série 0,8, outros 0,62)"
+      },
+      "exemplo": {
+        "midia": "media:<id>",
+        "obra": "filme",
+        "texto": "ESTREIA 1989"
+      },
+      "variantes": {
+        "desenho": {
+          "uso": "desenho animado na tela, sem letreiro: vinheta mais suave em volta, cores do desenho intactas",
+          "exemplo": {
+            "midia": "media:<id>",
+            "obra": "desenho"
+          },
+          "previa": {
+            "segundos": 6
+          }
+        }
+      },
+      "previa": {
+        "segundos": 7
+      },
+      "som": "riser curto antes do projetor ligar; com som:true, o áudio original da obra no lugar de SFX"
+    },
+    "revelacao": {
+      "uso": "Revelação: faixas de cinema (letterbox) entram, a câmera faz um push-in lento no rosto do personagem, o título neon de uma cor acende ATRÁS dele (profundidade 2.5D) e a luz de contorno acende com um clarão curto. Com só a cena da obra (midia), ela preenche o quadro entre as faixas e o título fica na frente, no terço de baixo. Use para apresentar o vilão, a virada 'era ele o tempo todo', a primeira aparição ou o personagem do capítulo",
+      "props": {
+        "titulo": "texto do título neon (obrigatório, curto: nome ou 2–3 palavras)",
+        "personagem": "media:<id> do PNG recortado (rosto/corpo): título atrás dele",
+        "midia": "media:<id> da cena da obra: sem personagem, é a imagem inteira; com personagem, vira o fundo levemente desfocado (sem escurecer)",
+        "rosto": "{ x, y } do rosto em frações da imagem (padrão { x: 0,5, y: 0,26 }): alvo do push-in",
+        "luz": "cor do neon e do contorno (padrão amarelo)",
+        "fundo": "fundo do kit sem midia (padrão solido)",
+        "tom": "cor do fundo",
+        "inicio": "vídeo: segundo em que começa",
+        "vinheta": "força dos cantos escuros 0–1 (omitido: pelo tipo da obra — desenho 0,42, filme e série 0,8, outros 0,62)"
+      },
+      "exemplo": {
+        "personagem": "media:<recorte>",
+        "titulo": "O VILÃO",
+        "luz": "vermelho",
+        "rosto": {
+          "x": 0.5,
+          "y": 0.2
+        }
+      },
+      "variantes": {
+        "cena": {
+          "uso": "só a cena da obra entre as faixas, push-in no rosto e título neon na frente",
+          "exemplo": {
+            "midia": "media:<id>",
+            "obra": "desenho",
+            "titulo": "A PRIMEIRA APARIÇÃO",
+            "rosto": {
+              "x": 0.5,
+              "y": 0.45
+            }
+          },
+          "previa": {
+            "segundos": 6
+          }
+        }
+      },
+      "previa": {
+        "segundos": 7
+      },
+      "som": "riser-reverso terminando quando o contorno acende (~42% do beat); impacto-grave-eco opcional na revelação máxima"
+    },
+    "silhueta": {
+      "uso": "Silhueta: o personagem (PNG recortado ou uma pose do personagem do projeto) entra como silhueta preta contra uma contraluz forte, o contorno acende na cor da luz e a cor dele se revela com um clarão, com brilho de contorno e sombra projetada no chão iluminado. Use para 'quem é esse?', mistério, apresentação de personagem com suspense e o Nox chegando com uma revelação",
+      "props": {
+        "personagem": "media:<id> do PNG recortado (ou mídia com recorte)",
+        "pose": "pose do personagem do projeto (Nox), no lugar de personagem",
+        "luz": "cor da contraluz e do contorno (padrão azul)",
+        "texto": "nome em neon que acende junto com a cor (opcional)",
+        "lado": "esquerda | centro | direita (padrão: centro; com texto no 16:9, esquerda)",
+        "revela": "fração do beat em que a cor aparece (0,15–0,85, padrão 0,45)",
+        "fundo": "fundo do kit (padrão solido)",
+        "tom": "cor do fundo"
+      },
+      "exemplo": {
+        "personagem": "media:<recorte>",
+        "texto": "QUEM É ELE?",
+        "luz": "azul"
+      },
+      "variantes": {
+        "nox": {
+          "uso": "pose do personagem do projeto no lugar do PNG",
+          "exemplo": {
+            "pose": "parado",
+            "luz": "vermelho",
+            "texto": "O NOX"
+          },
+          "previa": {
+            "segundos": 5
+          }
+        }
+      },
+      "previa": {
+        "segundos": 6
+      },
+      "som": "riser até a revelação da cor; impact (0,7) no clarão"
+    },
+    "persianas": {
+      "uso": "Persianas (noir): faixas de luz de uma persiana cortam a sala e uma frase grande de abertura ou gancho em neon de uma cor; as lâminas abrem com estouro e depois inclinam e andam devagar. O texto fica legível nas faixas escuras e acende inteiro nas de luz. Opcionalmente sobre uma imagem (foto, arte, retrato). NÃO usar com mídia de obra (cena de filme, desenho ou série): para ela, use lanterna",
+      "props": {
+        "texto": "frase de abertura ou gancho (obrigatório, curta)",
+        "imagem": "media:<id> de foto ou arte atrás das persianas (opcional; nunca cena de obra)",
+        "luz": "cor do neon (padrão amarelo)",
+        "angulo": "inclinação das faixas em graus (−60 a 60, padrão −22)",
+        "laminas": "quantas faixas cabem no quadro (3–14, padrão 7)",
+        "fundo": "fundo do kit sem imagem (padrão solido; também gradiente, grade-neon, espiral, quadrinhos)",
+        "tom": "cor do fundo"
+      },
+      "exemplo": {
+        "texto": "NINGUÉM VIU ISSO VINDO",
+        "luz": "vermelho"
+      },
+      "variantes": {
+        "gradiente": {
+          "uso": "sobre o gradiente vermelho do canal, neon amarelo",
+          "exemplo": {
+            "texto": "O CASO DO CAVALEIRO",
+            "fundo": "gradiente",
+            "angulo": 18
+          },
+          "previa": {
+            "segundos": 5
+          }
+        }
+      },
+      "previa": {
+        "segundos": 6
+      },
+      "som": "whoosh-lento quando as lâminas abrem; sub (0,4) quando o neon firma"
     }
   },
   "thumbnail": {
@@ -3414,7 +3602,7 @@
     }
   },
   "transicoes": {
-    "uso": "campo `transicao` do beat que ENTRA (o beat anterior continua montado por baixo durante a passagem). `direcao` e `janela` são campos do beat. Prévias na Documentação como `transicao:<variante>`",
+    "uso": "campo `transicao` do beat que ENTRA (o beat anterior continua montado por baixo durante a passagem). `direcao`, `janela` e `duracaoTransicao` são campos do beat. Prévias na Documentação como `transicao:<variante>`",
     "regra": "Fluida é a base. Empurrar (wipe) entre beats de tipos diferentes dá a sensação de mesmo plano com beat novo: é a passagem preferida do canal; mantenha a mesma direção numa sequência (esquerda no 16:9, cima no 9:16) e inverta só para voltar a um assunto. Janela no gancho: a última palavra do título vira a janela para a primeira cena da obra. Glitch em erro, desmentido ou virada (no máximo um a cada ~20 s, com o SFX glitch). Corte seco só para golpe proposital, com flash. O plano automático (motion_plan_auto, transicoes: empurrar) já aplica essas regras",
     "tipos": {
       "fluida": {
@@ -3567,8 +3755,8 @@
         }
       },
       "janela": {
-        "uso": "track match: a palavra do beat anterior vira uma janela recortada nas letras (contorno neon amarelo); a cena nova aparece dentro dela e a janela cresce até ocupar a tela (0,73 s). Texto em `janela` ou a última palavra do título anterior",
-        "segundos": 0.73,
+        "uso": "track match: a palavra do beat anterior vira uma janela recortada nas letras (contorno neon amarelo que acende no tamanho do título, piscando como neon ligando, no primeiro quarto); a cena nova aparece dentro dela e a janela cresce em ease-in-out suave até ocupar a tela (1,3 s). Texto em `janela` ou a última palavra do título anterior",
+        "segundos": 1.3,
         "props": {
           "janela": "texto da janela (até 40 caracteres; padrão: última palavra do título, destaque ou texto do beat anterior)"
         },
@@ -3605,9 +3793,48 @@
             "previa": {
               "segundos": 4
             }
+          },
+          "janela-lenta": {
+            "uso": "a mesma janela com duracaoTransicao: 2 (passagem mais longa, para gancho com respiro)",
+            "exemplo": {
+              "beats": [
+                {
+                  "scene": "titulo",
+                  "duration": 1.6,
+                  "props": {
+                    "palavras": [
+                      "OLHA",
+                      "ISSO"
+                    ],
+                    "fundo": "solido"
+                  }
+                },
+                {
+                  "scene": "evidencia",
+                  "duration": 3,
+                  "props": {
+                    "midia": "media:b",
+                    "cheia": true,
+                    "movimento": "entrar"
+                  },
+                  "moldura": false,
+                  "transicao": "janela",
+                  "duracaoTransicao": 2
+                }
+              ]
+            },
+            "previa": {
+              "segundos": 4.6
+            }
           }
         }
       }
+    },
+    "duracao": {
+      "campo": "duracaoTransicao",
+      "min": 0.15,
+      "max": 3,
+      "uso": "segundos da passagem no beat que entra, para fluida, empurrar, glitch e janela (ignorado no corte). Sem o campo, vale o padrão de cada tipo (fluida 0,33, empurrar 0,53, glitch 0,33, janela 1,3). No render, a passagem nunca passa de 75% da duração do beat que entra. motion_plan_auto aceita duracaoTransicao para todas as passagens que cria"
     }
   },
   "posts": {

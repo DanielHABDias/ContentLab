@@ -128,7 +128,7 @@ export function timeSentences(windows, words = []) {
  * quando é citada; frases longas viram dois beats; o mesmo tipo de cena não se repete 3 vezes seguidas.
  * `poses`: catálogo do personagem do projeto (pose → { tons }); sem ele não há aparte, cena `personagem` nem humor.
  */
-export function planMotion({ windows, words = [], media = [], title = '', question = '', end = null, vertical = false, poses = null, report = {}, transicoes = 'empurrar' }) {
+export function planMotion({ windows, words = [], media = [], title = '', question = '', end = null, vertical = false, poses = null, report = {}, transicoes = 'empurrar', duracaoTransicao }) {
   const timed = timeSentences(windows, words);
   // Diversidade dentro do contexto: poses especiais exigem um gatilho textual; não há cota de catálogo.
   const catalog = Object.fromEntries(Object.entries(poses || {}).map(([name, entry]) => [name, Array.isArray(entry) ? entry : entry?.tons || []]));
@@ -249,6 +249,8 @@ export function planMotion({ windows, words = [], media = [], title = '', questi
       if (beat.scene !== prev.scene) { beat.transicao = 'empurrar'; beat.direcao = beat.scene === 'cta' ? 'cima' : base; }
     });
   }
+  // Duração pedida para as passagens: vai em cada beat que entra com transição (o render ainda limita a 75% do beat).
+  if (Number.isFinite(duracaoTransicao)) { const d = Math.max(0.15, Math.min(3, duracaoTransicao)); beats.forEach((beat, i) => { if (i > 0 && (beat.transicao ?? 'fluida') !== 'corte') beat.duracaoTransicao = d; }); }
   report.posesUsadas = [...used].filter(([, count]) => count > 0).map(([name]) => name);
   report.posesFaltando = [...used].filter(([, count]) => count === 0).map(([name]) => name);
   // Legenda: nos Shorts o tempo todo; no vídeo longo só no gancho (primeiros 6 s) e nos apartes do personagem.

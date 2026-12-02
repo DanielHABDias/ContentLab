@@ -159,7 +159,7 @@ test('catalog documents every transition and the Documentation previews them as 
   expect(catalog.cenas.frase.variantes.mascara.previa.segundos).toBeGreaterThan(0);
   const docs = await new BrandDocs().docs();
   const ids = docs.scenes.filter(s => s.scene === 'transicao').map(s => s.id).sort();
-  expect(ids).toEqual(['transicao:empurrar', 'transicao:empurrar-cima', 'transicao:glitch', 'transicao:janela']);
+  expect(ids).toEqual(['transicao:empurrar', 'transicao:empurrar-cima', 'transicao:glitch', 'transicao:janela', 'transicao:janela-lenta']);
   const janela = docs.scenes.find(s => s.id === 'transicao:janela');
   expect(janela.example.beats[1].props.midia).toMatch(/^media:demo\d$/);
   const beats = beatsDaPrevia(janela.example.beats);

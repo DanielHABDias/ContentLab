@@ -68,7 +68,7 @@ A tela inicial cria, abre, importa e retoma projetos locais reais. Não são ins
 
 ### Documentação
 
-A aba **Documentação**, na barra lateral, mostra o que todo projeto traz do kit de motion do Content Lab. Nela as cenas de exemplo tocam ao vivo no navegador (16:9 ou 9:16), os fundos (estrelas, meio-tom, espiral, halftone, a cor sólida `solido` e o papel amassado em dois modos: papel e papel-dobras) aparecem com seletor de cor, cada SFX toca com um clique e há as regras de legenda e de som. Os dados vêm de `GET /api/v1/brand/docs` e os arquivos de `GET /api/v1/brand/file?kind=sfx|font&name=…`, que só servem nomes do kit. Pelo MCP, use `kit_docs`. As transições entre beats (`fluida`, `corte`, `empurrar`, `glitch` e `janela`) também tocam ali, como `transicao:<variante>`; detalhes em [docs/MOTION.md](docs/MOTION.md#transições-movimento-e-textura).
+A aba **Documentação**, na barra lateral, mostra o que todo projeto traz do kit de motion do Content Lab. Nela as cenas de exemplo tocam ao vivo no navegador (16:9 ou 9:16), os fundos (estrelas, meio-tom, espiral, halftone, a cor sólida `solido` e o papel amassado em dois modos: papel e papel-dobras) aparecem com seletor de cor, cada SFX toca com um clique e há as regras de legenda e de som. Os dados vêm de `GET /api/v1/brand/docs` e os arquivos de `GET /api/v1/brand/file?kind=sfx|font&name=…`, que só servem nomes do kit. Pelo MCP, use `kit_docs`. As transições entre beats (`fluida`, `corte`, `empurrar`, `glitch` e `janela`) também tocam ali, como `transicao:<variante>`; a duração de cada uma muda com `duracaoTransicao` (0,15–3 s) no beat; detalhes em [docs/MOTION.md](docs/MOTION.md#transições-movimento-e-textura).
 
 ### Minha voz
 

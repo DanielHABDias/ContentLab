@@ -731,7 +731,7 @@ export class ProductionOperations {
    * assunto na ordem de importação (citados pelo nome entram quando são citados). Sem narração montada,
    * estima 15 caracteres por segundo e gera um vídeo sem narração. Grava no projeto (apply=false só devolve).
    */
-  async motionPlanAuto({ path: directory, apply = true, music = true, transicoes = 'empurrar' }) {
+  async motionPlanAuto({ path: directory, apply = true, music = true, transicoes = 'empurrar', duracaoTransicao }) {
     const project = await readProjectDirectory(directory);
     const scenes = scenesFromScript(project.creative?.script);
     if (!scenes.length) throw new Error('Escreva o roteiro antes de planejar o vídeo');
@@ -746,7 +746,7 @@ export class ProductionOperations {
     else { let cursor = 0; windows = scenes.map(scene => { const window = { scene, start: cursor, length: Math.max(2, scene.text.length / 15) }; cursor += window.length; return window; }); }
     const media = project.media.filter(item => ['image', 'video'].includes(item.kind) && !['slide', 'thumbnail', 'background', 'character'].includes(item.role) && item.rights !== 'pending').map(item => ({ id: item.id, name: item.name, kind: item.kind }));
     const poses = project.character?.poses || null; const report = {};
-    const plan = planMotion({ windows, words, media, title: project.creative?.packaging?.titleA || project.title, end: narration?.metadata?.durationSeconds ? narration.metadata.durationSeconds + 0.8 : null, vertical: project.aspectRatio === '9:16', poses, report, transicoes });
+    const plan = planMotion({ windows, words, media, title: project.creative?.packaging?.titleA || project.title, end: narration?.metadata?.durationSeconds ? narration.metadata.durationSeconds + 0.8 : null, vertical: project.aspectRatio === '9:16', poses, report, transicoes, duracaoTransicao });
     plan.narration = Boolean(narration);
     plan.music = music && project.media.some(item => item.role === 'music') ? { volume: 0.5, duck: 0.25 } : null;
     const warnings = [

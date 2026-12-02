@@ -20,11 +20,13 @@ import { GlitchNox, Rastro, curvaEmpurrao } from './movimento';
  *   das letras e a janela cresce até ocupar a tela. Texto em `janela` ou a última palavra do título anterior.
  */
 /** Beat do plano (contrato `contentlab-motion-v1`). */
-export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; transicao?: Transicao; direcao?: Direcao; janela?: string; legenda?: boolean; extras?: Extra[]; faixas?: 'cinema' | 'ornamento'; obra?: string; espelhar?: boolean; moldura?: boolean | Moldura };
+export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; transicao?: Transicao; direcao?: Direcao; janela?: string; duracaoTransicao?: number; legenda?: boolean; extras?: Extra[]; faixas?: 'cinema' | 'ornamento'; obra?: string; espelhar?: boolean; moldura?: boolean | Moldura };
 export type Transicao = 'fluida' | 'corte' | 'empurrar' | 'glitch' | 'janela';
 export type Direcao = 'esquerda' | 'direita' | 'cima' | 'baixo';
-/** Duração de cada transição em segundos (o beat anterior continua montado por baixo durante esse tempo). */
-export const DURACAO_TRANSICAO: Record<Exclude<Transicao, 'corte'>, number> = { fluida: 10 / 30, empurrar: 16 / 30, glitch: 10 / 30, janela: 22 / 30 };
+/** Duração padrão de cada transição em segundos (o beat anterior continua montado por baixo durante esse tempo). */
+export const DURACAO_TRANSICAO: Record<Exclude<Transicao, 'corte'>, number> = { fluida: 10 / 30, empurrar: 16 / 30, glitch: 10 / 30, janela: 39 / 30 };
+/** Limites de `duracaoTransicao` (segundos) e a fração máxima do beat que entra que a passagem pode ocupar. */
+export const LIMITES_TRANSICAO = { min: 0.15, max: 3, fracaoBeat: 0.75 } as const;
 const VETOR: Record<Direcao, [number, number]> = { esquerda: [-1, 0], direita: [1, 0], cima: [0, -1], baixo: [0, 1] };
 const lim01 = (v: number) => Math.max(0, Math.min(1, v));
 const suave = Easing.inOut(Easing.cubic);
@@ -46,8 +48,18 @@ export const palavraJanela = (beat: Beat, anterior?: Beat) => {
   return String(texto).replace(/[.!?…]+$/, '').toUpperCase() || null;
 };
 
-/** Progresso da janela: segura 3 quadros no tamanho do título (a janela "acende"), depois cresce em escala exponencial (zoom uniforme). */
-const escalaJanela = (k: number) => { const q = Easing.in(Easing.cubic)(lim01((k - 0.12) / 0.88)); return { q, s: Math.exp(Math.log(70) * q) }; };
+/** Fração da janela em que ela só "acende" no tamanho do título, antes de crescer. */
+const ACENDE_JANELA = 0.2;
+/** Escala final das letras: o resto da tela é coberto pelo círculo que abre do centro, então a freada fica visível. */
+const ESCALA_JANELA = 14;
+/**
+ * Progresso da janela: o primeiro quarto acende o contorno no tamanho do título (a palavra pisca como neon ligando);
+ * depois a janela cresce em escala exponencial (zoom uniforme) com ease-in-out suave: sai devagar, acelera e freia
+ * quando termina de cobrir a tela (a freada acontece à vista, não depois de a janela já ter tomado o quadro).
+ */
+const escalaJanela = (k: number) => { const q = Easing.inOut(Easing.cubic)(lim01((k - ACENDE_JANELA) / (1 - ACENDE_JANELA))); return { q, s: Math.exp(Math.log(ESCALA_JANELA) * q) }; };
+/** Brilho do contorno enquanto acende: duas piscadas curtas de neon e firma; some enquanto a janela cresce. */
+const acendeJanela = (k: number, q: number) => { const a = lim01(k / ACENDE_JANELA); const pisca = a < 0.18 ? a / 0.18 : a < 0.3 ? 0.35 : a < 0.42 ? 1 : a < 0.5 ? 0.55 : 1; return pisca * (1 - q); };
 
 /**
  * Janela em forma de texto: clipPath com as letras (Anton) no tamanho e no lugar da palavra do título, crescendo até cobrir a tela.
@@ -58,7 +70,7 @@ const JanelaTexto: React.FC<{ texto: string; titulo: boolean; k: number; childre
   const size = titulo ? fit(texto, W - 180, V ? 260 : 320, V ? 3 : 2) * 1.07 : fit(texto, W * 0.8, V ? 240 : 300, 2);
   const linhas = linhasJanela(texto, size, W - 340);
   const { q, s } = escalaJanela(k);
-  const r = lim01((q - 0.5) / 0.5) * Math.hypot(W, H) * 0.55;
+  const r = Easing.inOut(Easing.quad)(lim01((q - 0.45) / 0.55)) * Math.hypot(W, H) * 0.56;
   // clipPath só aceita formas e texto (não <g>): a escala vai em cada <text>.
   const t = `translate(${W / 2} ${H / 2}) scale(${s.toFixed(4)}) translate(${-W / 2} ${-H / 2})`;
   const letras = (extra: Record<string, unknown> = {}) => linhas.map((linha, i) => <text key={i} transform={t} x={W / 2} y={H / 2 + (i - (linhas.length - 1) / 2) * size * 0.95} textAnchor="middle" dominantBaseline="central" fontFamily={ANTON} fontSize={size} letterSpacing={size * 0.01} {...extra}>{linha}</text>);
@@ -66,7 +78,7 @@ const JanelaTexto: React.FC<{ texto: string; titulo: boolean; k: number; childre
     <AbsoluteFill data-janela={texto}>
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden><defs><clipPath id={id} clipPathUnits="userSpaceOnUse">{letras()}{r > 0 && <circle cx={W / 2} cy={H / 2} r={r} />}</clipPath></defs></svg>
       <AbsoluteFill style={{ clipPath: `url(#${id})` }}><AbsoluteFill style={{ transform: `scale(${(1.25 - 0.25 * q).toFixed(4)})` }}>{children}</AbsoluteFill></AbsoluteFill>
-      <svg width={W} height={H} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 1 - q, filter: `drop-shadow(0 0 ${(size * 0.05).toFixed(1)}px ${C.yellow})` }} aria-hidden>{letras({ fill: 'none', stroke: C.yellow, strokeWidth: Math.max(3, size * 0.018), vectorEffect: 'non-scaling-stroke' })}</svg>
+      <svg width={W} height={H} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: acendeJanela(k, q), filter: `drop-shadow(0 0 ${(size * 0.05).toFixed(1)}px ${C.yellow})` }} aria-hidden>{letras({ fill: 'none', stroke: C.yellow, strokeWidth: Math.max(3, size * 0.018), vectorEffect: 'non-scaling-stroke' })}</svg>
     </AbsoluteFill>
   );
 };
@@ -80,10 +92,11 @@ type Passagem = { modo: Transicao; quadros: number; direcao: Direcao; janela?: s
 export const PassagemBeat: React.FC<{ len: number; entra: Passagem | null; sai: Passagem | null; seed: string; children: React.ReactNode }> = ({ len, entra, sai, seed, children }) => {
   const f = useCurrentFrame(); const { width: W, height: H } = useVideoConfig();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const fluidIn = entra?.modo === 'fluida';
-  const bgIn = fluidIn ? suave(lim01(f / 8)) : 1;
-  const fgIn = fluidIn ? suave(lim01((f - 4) / 6)) : 1;
-  const fgOut = sai?.modo === 'fluida' ? suave(lim01((f - len) / 5)) : 0;
+  // Fusão fluida proporcional à duração (padrão 10 quadros): fundo novo em 80%, elementos novos dos 40% ao fim; os velhos saem na metade.
+  const fluidIn = entra?.modo === 'fluida'; const qIn = Math.max(4, entra?.quadros ?? 10); const qOut = Math.max(4, sai?.quadros ?? 10);
+  const bgIn = fluidIn ? suave(lim01(f / (qIn * 0.8))) : 1;
+  const fgIn = fluidIn ? suave(lim01((f - qIn * 0.4) / (qIn * 0.6))) : 1;
+  const fgOut = sai?.modo === 'fluida' ? suave(lim01((f - len) / (qOut * 0.5))) : 0;
   let conteudo = (
     <AbsoluteFill>
       <AbsoluteFill ref={setSlot} style={{ opacity: bgIn }} />
@@ -118,12 +131,23 @@ export const PassagemBeat: React.FC<{ len: number; entra: Passagem | null; sai: 
   return conteudo;
 };
 
+/**
+ * Quadros da passagem: `duracaoTransicao` do beat (limitada a 0,15–3 s) ou a duração padrão do modo, nunca mais que 75% do
+ * beat que entra (a cena nova precisa aparecer inteira depois da passagem) e nunca menos de 4 quadros.
+ */
+export const quadrosTransicao = (modo: Transicao, beat: Pick<Beat, 'duration' | 'duracaoTransicao'>, fps: number) => {
+  if (modo === 'corte') return 0;
+  const pedido = typeof beat.duracaoTransicao === 'number' && Number.isFinite(beat.duracaoTransicao) ? Math.max(LIMITES_TRANSICAO.min, Math.min(LIMITES_TRANSICAO.max, beat.duracaoTransicao)) : DURACAO_TRANSICAO[modo];
+  const teto = Math.floor(Math.max(0, beat.duration) * fps * LIMITES_TRANSICAO.fracaoBeat);
+  return Math.max(4, Math.min(Math.round(pedido * fps), teto));
+};
+
 /** Modo efetivo da passagem para o beat `beat` (a janela sem texto vira empurrão). */
 export const passagemDe = (beat: Beat, anterior: Beat | undefined, fps: number): Passagem => {
   const pedido = beat.transicao ?? 'fluida';
   const janela = pedido === 'janela' ? palavraJanela(beat, anterior) : null;
   const modo: Transicao = pedido === 'janela' && !janela ? 'empurrar' : pedido;
-  return { modo, quadros: modo === 'corte' ? 0 : Math.max(4, Math.round(DURACAO_TRANSICAO[modo] * fps)), direcao: beat.direcao || 'esquerda', janela, titulo: anterior?.scene === 'titulo' };
+  return { modo, quadros: quadrosTransicao(modo, beat, fps), direcao: beat.direcao || 'esquerda', janela, titulo: anterior?.scene === 'titulo' };
 };
 
 /**
