@@ -198,13 +198,14 @@ export class GoogleSync {
     async syncProject(cfg, project, { record = async () => {}, manual = false } = {}) {
         const key = hash(project.id);
         const prior = cfg.projects[key];
-        if (prior?.revision === project.revision && (!manual || prior.manualRevision === project.revision))
-            return { id: prior.id, unchanged: true };
         const pack = project.creative?.packaging || {};
-        const variants = [['A',pack.thumbnailA||pack.thumbnailMediaId],...(project.type==='short'?[]:[['B',pack.thumbnailB]])];
-        const chosen = project.type==='short'?'A':pack.selectedThumbnail || 'A';
-        if(manual && variants.some(([,mediaId])=>mediaId) && !variants.find(([label,mediaId])=>label===chosen&&mediaId))throw new Error('Escolha uma thumbnail disponível antes de sincronizar.');
-        if(manual)for(const [,mediaId] of variants.filter(([label])=>label===chosen)){if(mediaId){const item=project.media?.find(m=>m.id===mediaId);if(!item||item.kind!=='image'||!['owned','licensed','authorized'].includes(item.rights))throw new Error('Thumbnail escolhida aguarda arquivo e direitos confirmados.');}}
+        const variants = [['A', pack.thumbnailA || pack.thumbnailMediaId]];
+        if (project.type !== 'short') variants.push(['B', pack.thumbnailB]);
+        // Older project syncs could record a revision after uploading only the selected thumbnail.
+        const hasThumbnails = variants.some(([, mediaId]) => mediaId);
+        if (prior?.revision === project.revision && (!manual || prior.manualRevision === project.revision) &&
+            (!hasThumbnails || prior.allThumbnailVariantsSynced))
+            return { id: prior.id, unchanged: true };
         if (!prior?.id && !/\b(?:VD|SH)_\d{4,}\b/.test(project.title) && this.api.reserveId) { await record({ phase:'Reservando ID', projectId: project.id }); const reserved = await this.api.reserveId(cfg.spreadsheetId,project.type==='short'?'SH':'VD',key); if(reserved){cfg.projects[key]={id:reserved};await writePrivate(this.file,cfg);} }
         const snap = await this.snapshot(cfg.spreadsheetId);
         if (schemaIssues(snap.meta, snap.values).length)
@@ -253,7 +254,6 @@ export class GoogleSync {
                 if (String(existing[Number(c)] ?? '') !== v)
                     throw new Error(`${id}: célula editada no Google. Reconcilie antes de sincronizar.`);
         let checkpoint = cfg.projects[key];
-        if (manual && !checkpoint?.docId) checkpoint = cfg.projects[key] = { ...checkpoint, id };
         const folder = checkpoint?.folderId || this.groupFolder(cfg, 'Roteiros', project.type);
         if (!checkpoint?.docId) {
             const documentKey = `${cfg.installation}:${key}:script`;
@@ -311,8 +311,9 @@ export class GoogleSync {
         if (project.type === 'short') managed[8] = '';
         // Primeira adoção de uma linha preenchida à mão: tese e título B já escritos e diferentes não são sobrescritos.
         if (!prior?.managed && index < rows.length) for (const col of [2, 6]) if (String(existing[col] ?? '').trim() && String(existing[col]) !== String(managed[col] ?? '')) managed[col] = existing[col];
-        if (manual && prior?.managed) for (const col of [7,8]) if (prior.managed[col] !== undefined && !(project.type==='short' && col===8)) managed[col]=prior.managed[col];
-        for(const [variant,mediaId] of (manual ? variants.filter(([label])=>label===chosen) : variants)) {
+        for (const [variant, mediaId] of variants) {
+            const column = variant === 'A' ? 7 : 8;
+            if (prior?.managed?.[column] !== undefined) managed[column] = prior.managed[column];
             if(!mediaId)continue;
             const media=project.media?.find(m=>m.id===mediaId);
             if(!media||media.kind!=='image'||!['owned','licensed','authorized'].includes(media.rights)){cfg.warnings||=[];cfg.warnings.push(`${id}: thumbnail ${variant} aguarda arquivo e direitos confirmados.`);continue;}
@@ -326,7 +327,7 @@ export class GoogleSync {
             const uploaded=files[0]||await this.api.uploadImage(project.type==='short'?`TH_${String(id).replace(/\D/g,'')}`:`TH_${String(id).replace(/\D/g,'')}_${variant}`,file,mime,parent,keyName);
             const verified=await this.api.file(uploaded.id);if(verified.mimeType!==mime||!verified.parents?.includes(parent)||verified.trashed)throw new Error('Thumbnail enviada para um destino incompatível.');
             await record({phase:'Thumbnail conferida '+variant,id,variant,fileId:uploaded.id,parent,sha256:digest});
-            managed[variant==='A'?7:8]=`https://drive.google.com/file/d/${uploaded.id}/view`;
+            managed[column]=`https://drive.google.com/file/d/${uploaded.id}/view`;
         }
         const stage = project.stages?.find(s => s.state === 'active' || s.state === 'changes_requested')?.id;
         const status = ({ brief: 'PESQUISA', packaging: 'PLANEJADO', script: 'ROTEIRO', media: 'ASSETS', narration: 'ASSETS', edit: 'EDIÇÃO', review: 'REVISÃO FINAL' })[stage] || (project.stages?.length && project.stages.every(s => s.state === 'approved') ? 'PRONTO' : 'PLANEJADO');
@@ -357,7 +358,7 @@ export class GoogleSync {
         if (confirmed.length !== 1 || Object.entries(managed).some(([c, v]) => String(confirmed[0][Number(c)] ?? '') !== v))
             throw new Error('Linha da produção divergiu na leitura de retorno.');
         await record({ phase:'Planilha conferida', id, spreadsheetId:cfg.spreadsheetId });
-        cfg.projects[key] = { ...checkpoint, managed, revision: project.revision, ...(manual?{manualRevision:project.revision}:{}), syncedAt: new Date().toISOString() };
+        cfg.projects[key] = { ...checkpoint, managed, revision: project.revision, allThumbnailVariantsSynced: true, ...(manual ? { manualRevision: project.revision } : {}), syncedAt: new Date().toISOString() };
         return { id, docId, revision: project.revision };
     }
     async archive({query='',type='',status=''}={}) {

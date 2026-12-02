@@ -274,7 +274,7 @@ export const projectSchema = z.object({
   creative: z.object({
     brief: z.object({ thesis: z.string(), audience: z.string(), promise: z.string(), notes: z.string() }),
     script: z.object({ hook: z.string().default(''), development: z.string().default(''), payoff: z.string().default(''), visual: z.string().default(''), sources: z.string().default(''), chapters: scriptChaptersSchema.nullable().default(null) }),
-    packaging: z.object({ titleA: z.string(), titleB: z.string(), description: z.string(), tags: z.string(), seo: z.string(), thumbnailMediaId: idSchema.nullable(), thumbnailA: idSchema.nullable().default(null), thumbnailB: idSchema.nullable().default(null), selectedThumbnail: z.enum(['A','B']).optional(), thumbnailVariants: z.array(thumbnailVariantSchema).max(2).default([]) }),
+    packaging: z.object({ titleA: z.string(), titleB: z.string(), description: z.string(), tags: z.string(), seo: z.string(), thumbnailMediaId: idSchema.nullable(), thumbnailA: idSchema.nullable().default(null), thumbnailB: idSchema.nullable().default(null), thumbnailVariants: z.array(thumbnailVariantSchema).max(2).default([]) }),
   }).default({
     brief: { thesis: '', audience: '', promise: '', notes: '' },
     script: { hook: '', development: '', payoff: '', visual: '', sources: '' },

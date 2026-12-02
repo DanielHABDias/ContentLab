@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, expect, test, vi } from 'vitest';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { GoogleAuth, readPrivate, writePrivate } from './google-auth.js';
@@ -82,4 +82,36 @@ test('estrutura plana: Roteiros e Thumbnails sem subpastas Longos/Shorts, e dest
   expect(JSON.stringify(api.files)).not.toContain('Longos');
   expect(sync.groupFolder(cfg, 'Thumbnails', 'short')).toBe(cfg.folders.Thumbnails);
   expect(sync.groupFolder({ folders: { Thumbnails: 'flat', 'Thumbnails/Shorts': 'legacy' } }, 'Thumbnails', 'short')).toBe('legacy');
+});
+
+test('reenvio de um longo sincroniza as duas variantes mesmo após uma sincronização antiga de uma só', async () => {
+  const { sync, api } = await service();
+  await sync.prepare();
+  const cfg = await sync.config();
+  const image = path.join(await temp(), 'thumbnail.png');
+  await writeFile(image, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+A7ioAAAAASUVORK5CYII=', 'base64'));
+  sync.app.resolveMediaPath = async () => image;
+  api.uploadImage = vi.fn((name, file, mime, parent, key) => api.create(name, mime, parent, key));
+  const media = ['a', 'b'].map(id => ({ id, kind: 'image', rights: 'owned' }));
+  const withThumbnails = { ...project, media, creative: { ...project.creative, packaging: {
+    ...project.creative.packaging, thumbnailA: 'a', thumbnailB: 'b', selectedThumbnail: 'A',
+  } } };
+
+  await sync.syncProject(cfg, { ...withThumbnails, creative: { ...project.creative,
+    packaging: { ...withThumbnails.creative.packaging, thumbnailB: null },
+  } });
+  const checkpoint = Object.values(cfg.projects)[0];
+  delete checkpoint.allThumbnailVariantsSynced;
+  checkpoint.manualRevision = project.revision;
+  await sync.syncProject(cfg, withThumbnails, { manual: true });
+
+  const row = api.values['Produções'][1];
+  expect(api.uploadImage.mock.calls.map(([name]) => name)).toEqual(['TH_0013_A', 'TH_0013_B']);
+  expect(row.slice(7, 9)).toEqual(api.files.filter(f => f.mimeType === 'image/png')
+    .map(f => `https://drive.google.com/file/d/${f.id}/view`));
+  expect(await sync.syncProject(cfg, withThumbnails, { manual: true })).toMatchObject({ unchanged: true });
+
+  await sync.syncProject(cfg, { ...withThumbnails, id: 'project_short', type: 'short', title: 'SH_0001 — Short' });
+  expect(api.uploadImage.mock.calls.map(([name]) => name)).toEqual(['TH_0013_A', 'TH_0013_B', 'TH_0001']);
+  expect(api.values['Produções'][2][8]).toBe('');
 });
