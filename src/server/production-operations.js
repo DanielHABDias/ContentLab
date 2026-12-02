@@ -285,7 +285,7 @@ export class ProductionOperations {
       return { ...variant, mediaId: variant.mediaId || content[index % Math.max(1, content.length)]?.id };
     });
     const kit = recipes.map(thumbnailProps);
-    const refs = kit.flatMap(item => [item.midia, item.midiaB, item.midiaFundo]).filter(Boolean).map(ref => ref.slice(6));
+    const refs = kit.flatMap(item => [item.midia, item.midiaB, item.midiaFundo, item.foregroundImage?.mediaId]).filter(Boolean).map(ref => ref.slice(6));
     const missing = refs.filter(id => !project.media.some(item => item.id === id));
     if (missing.length) throw Object.assign(new Error(`Mídia não está no projeto: ${missing.join(', ')}`), { code: 'MEDIA_MISSING' });
     const pending = refs.filter(id => project.media.find(item => item.id === id)?.rights === 'pending');

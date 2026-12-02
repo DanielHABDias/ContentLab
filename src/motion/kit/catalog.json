@@ -3324,6 +3324,7 @@
       "characterPlacement": "{x,y,height} frações da largura/altura do quadro, somente layout palavra; opcional, mantém pose e proporção",
       "textura": "halftone | tv | nenhuma",
       "textStyle": "{size,letterSpacing} em coordenadas1280×720",
+      "foregroundImage": "{mediaId,x,y,width,height,round,zoom}; imagem sobre o assunto no layout palavra, com recorte redondo opcional",
       "foregroundText": "{text,x,y,width,size,letterSpacing,stretch,tone}; Anton sólida apenas na frente; conta no limite4 palavras"
     },
     "regras": [

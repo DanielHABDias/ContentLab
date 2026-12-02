@@ -45,7 +45,7 @@ export type ThumbProps = {
   /** Layout `palavra`: contorno da camada da frente — na cor da palavra, com brilho neon (padrão), ou branco. */
   contorno?: 'branco' | 'cor';
   backgroundEffects?: Recipe['backgroundEffects']; halftone?: Recipe['halftone']; border?: Recipe['border'];
-  subject?: Recipe['subject']; characterPlacement?: Recipe['characterPlacement']; textStyle?: Recipe['textStyle']; foregroundText?: Recipe['foregroundText'];
+  subject?: Recipe['subject']; characterPlacement?: Recipe['characterPlacement']; textStyle?: Recipe['textStyle']; foregroundText?: Recipe['foregroundText']; foregroundImage?: Recipe['foregroundImage'];
 };
 
 const TONS: Record<string, string> = { amarelo: C.yellow, vermelho: C.red, azul: C.blue, branco: C.white, verde: '#7CFF3A' };
@@ -100,12 +100,14 @@ const PalavraLayout: React.FC<{ p: ThumbProps & { width: number; height: number 
   const figuraY = p.characterPlacement ? height * p.characterPlacement.y : portrait ? height - figuraH * 0.74 : height * 0.42;
   const figuraX = p.characterPlacement ? width * p.characterPlacement.x : left ? -width * 0.07 : width - figW(figuraH) + width * 0.07;
   const subjectBox: React.CSSProperties = p.subject ? {left:p.subject.x*scaleX,top:p.subject.y*scaleY,width:p.subject.width*scaleX,height:p.subject.height*scaleY} : portrait ? { top: 0, height: height * 0.78, left: 0, width } : { top: 0, bottom: 0, left: width * 0.15, width: width * 0.7 };
-  const fade = 'radial-gradient(ellipse 48% 70% at 50% 45%, #000 50%, transparent 100%)';
+  const fade = p.foregroundImage ? 'radial-gradient(ellipse 72% 75% at 50% 45%, #000 42%, transparent 81%)'
+    : 'radial-gradient(ellipse 48% 70% at 50% 45%, #000 50%, transparent 100%)';
   const h = p.halftone || (p.fundo === 'quadrinhos' ? {spacing:9,radius:.3,opacity:.595,color:'#000000',full:true} : undefined);
   const e = p.backgroundEffects || (p.fundo === 'quadrinhos' ? {blur:3,brightness:.7,saturation:.65,vignette:.75} : undefined);
   const customDots = h ? `radial-gradient(circle, ${h.color || '#000000'} ${100*(h.radius ?? .3)}%, transparent ${100*(h.radius ?? .3)+3}%)` : undefined;
   const dots = customDots || (light ? `radial-gradient(circle, ${pal.glow}55 28%, transparent 31%)` : 'radial-gradient(circle, rgba(255,255,255,.14) 28%, transparent 31%)');
   // Fundo claro: halo do recorte mais suave, palavra com sombra de profundidade e vinheta leve.
+  const foreground = p.foregroundImage;
   const halo = light ? `drop-shadow(0 ${height * 0.012}px ${height * 0.035}px rgba(10,12,30,.55))` : `drop-shadow(0 0 ${height * 0.04}px rgba(0,0,0,.85))`;
   const wordShadow = light ? `${glow}, 0 ${size * 0.03}px ${size * 0.05}px rgba(10,12,30,.25)` : glow;
   const vignette = light ? `inset 0 0 ${height * 0.22}px ${pal.bg[1]}` : `inset 0 0 ${height * 0.25}px rgba(0,0,0,${e?.vignette ?? .75})`;
@@ -130,6 +132,11 @@ const PalavraLayout: React.FC<{ p: ThumbProps & { width: number; height: number 
       {/* camada da frente: só o contorno fino, alinhado com a palavra de trás */}
       {lines.map((line, i) => <div key={`f${i}`} style={{ ...box(i), color: 'transparent', ...(contorno === 'cor' ? { WebkitTextStroke: `${Math.max(1, size * 0.0038)}px ${pal.word}`, filter: `drop-shadow(0 0 ${size * 0.006}px ${pal.glow})` } : { WebkitTextStroke: `${stroke}px ${C.white}` }) }}>{line}</div>)}
       <AbsoluteFill style={{ boxShadow: vignette }} />
+      {foreground && <div style={{ position: 'absolute', left: foreground.x * scaleX, top: foreground.y * scaleY,
+        width: foreground.width * scaleX, height: foreground.height * scaleY, overflow: 'hidden',
+        borderRadius: foreground.round ? '50%' : undefined, boxShadow: `0 ${10 * scaleY}px ${36 * scaleY}px #000b` }}>
+        <Subject id={foreground.mediaId} fit="cover" zoom={foreground.zoom}/>
+      </div>}
       {p.foregroundText && <ForegroundWord value={p.foregroundText} width={width} height={height}/>}
       <ThumbnailBorder value={p.border} width={width} height={height}/>
       {humor && <Figura pose={pose} humor={humor} seed="thumb" style={{zIndex:2}} height={figuraH} x={figuraX} y={figuraY} flip={!left} />}
