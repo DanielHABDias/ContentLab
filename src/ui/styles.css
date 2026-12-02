@@ -844,3 +844,39 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 @media (max-width: 720px) {
   .packaging-options { grid-template-columns: minmax(0, 1fr); }
 }
+
+.video-packaging .thumbnail-controls { border-color: var(--line); background: var(--panel); }
+.thumbnail-controls[open] > summary { margin-bottom: 16px; }
+.thumbnail-controls fieldset { min-width: 0; }
+.thumbnail-controls label { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
+.thumbnail-controls label > :is(select, input:not([type="checkbox"])) {
+  width: 100%; min-width: 0; min-height: 40px; padding: 9px 12px;
+  border: 1px solid #434654; border-radius: 8px; background-color: #101016;
+  color: var(--ink); color-scheme: dark; font: inherit; font-weight: 400;
+}
+.thumbnail-controls label > select {
+  appearance: none; padding-right: 34px; cursor: pointer; text-overflow: ellipsis;
+  background: #101016 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23bac0ce' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center;
+}
+.thumbnail-controls label > input[type="number"] { font-variant-numeric: tabular-nums; }
+.thumbnail-controls label > input[type="color"] { padding: 5px; cursor: pointer; }
+.thumbnail-controls label:has(> input[type="checkbox"]) {
+  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 10px;
+  background: #101016; border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+}
+.thumbnail-controls label > input[type="checkbox"] {
+  appearance: none; flex: 0 0 19px; width: 19px; height: 19px; margin: 0;
+  border: 1px solid #737888; border-radius: 5px; background: #171820; cursor: pointer;
+}
+.thumbnail-controls label > input[type="checkbox"]:checked {
+  border-color: var(--lime);
+  background: var(--lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 8 3 3 6-6' fill='none' stroke='%2310140b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/15px no-repeat;
+}
+.thumbnail-controls :is(select, input):focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+.thumbnail-controls :is(select, input):disabled { cursor: default; opacity: .65; }
+.thumbnail-controls details { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.thumbnail-controls details[open] > summary { margin-bottom: 10px; }
+.thumbnail-controls > [role="status"] { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 600px) {
+  .thumbnail-control-grid { grid-template-columns: minmax(0, 1fr); }
+}
