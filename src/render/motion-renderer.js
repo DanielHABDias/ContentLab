@@ -309,7 +309,7 @@ export class MotionRenderer {
     const measured = Number(String(probe.stderr || '').match(/I:\s+(-?[\d.]+) LUFS/g)?.at(-1)?.match(/-?[\d.]+/)?.[0]);
     if (!Number.isFinite(measured) || measured < -70) { await copyFile(input, output); return; }
     const gain = Math.max(-12, Math.min(18, target - measured));
-    await run(this.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-c:v', 'copy', '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.7:attack=1:release=60:level=false`, '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', output], { maxBuffer: 16 * 1024 * 1024 });
+    await run(this.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-c:v', 'copy', '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.7:attack=1:release=60:level=false`, '-ar', '48000', '-c:a', 'aac', '-flags:a', '+bitexact', '-b:a', '192k', output], { maxBuffer: 16 * 1024 * 1024 });
   }
 
   async inspect(file) {
