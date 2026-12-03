@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { copyFile, link, mkdir, mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises';
 import { pauseTotal } from '../motion/kit/pausas.js';
 import { execFile } from 'node:child_process';
@@ -183,7 +182,7 @@ export class MotionRenderer {
         await mkdir(sceneClips.directory, { recursive: true });
         const { cancelSignal, cancel } = makeCancelSignal();
         signal?.addEventListener('abort', cancel, { once: true });
-        const results = []; let sceneEnvironment = null; let renderEnvironment = null;
+        const results = []; let sceneEnvironment = null;
         try {
           if (signal?.aborted) return { status: 'cancelled', scenes: [] };
           for (const scene of sceneClips.scenes) {
@@ -200,19 +199,6 @@ export class MotionRenderer {
               const key = incrementalKey(inputProps, frameRange, sceneEnvironment);
               const reused = await sceneClips.reuse?.(scene.id, key, frameRange);
               if (reused) { const row = { state: 'completed', file: reused, frameRange, key, reused: true }; await sceneClips.onScene(scene.id, row); results.push({ id: scene.id, ...row }); continue; }
-              // Mesma cena já pronta no cache do render final (vídeo mudo em tamanho cheio): só reduz, sem abrir o Chromium.
-              const exact = incrementalRanges(plan.beats, fps, composition.durationInFrames).some(range => range[0] === frameRange[0] && range[1] === frameRange[1]);
-              if (exact && scale !== 1) {
-                renderEnvironment ||= await this.#environment(publicDir, 1, chromiumOptions);
-                const cached = path.join(this.root, 'motion-incremental-v1', `${incrementalKey(inputProps, frameRange, renderEnvironment)}.mp4`);
-                if (existsSync(cached)) {
-                  await run(this.ffmpeg, ['-v', 'error', '-y', '-i', cached, '-an', '-vf', `scale=${even(Math.round(composition.width * scale))}:-2`, '-c:v', 'libx264', '-crf', '22', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', temporary]);
-                  const pending = `${output}.partial`;
-                  try { await copyFile(temporary, pending); await rename(pending, output); } finally { await rm(pending, { force: true }); }
-                  const row = { state: 'completed', file: scene.file, frameRange, key, fromRender: true };
-                  await sceneClips.onScene(scene.id, row); results.push({ id: scene.id, ...row }); continue;
-                }
-              }
               await renderMedia({ serveUrl, composition, frameRange, codec: 'h264', crf: 22, outputLocation: temporary, inputProps, scale, chromiumOptions, ...renderResources(), logLevel: 'error', cancelSignal });
               if (signal?.aborted) break;
               const inspection = await this.inspect(temporary);

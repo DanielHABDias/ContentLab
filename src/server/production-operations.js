@@ -825,6 +825,32 @@ export class ProductionOperations {
           if (current.revision !== stored.revision) throw new Error('O projeto mudou; gere prévias da revisão atual');
           const project = { ...current, media: await Promise.all(current.media.map(async item => ({ ...item, uri: (await this.app.resolveMediaPath(item)) || item.uri }))) };
           project.motionInputs = await this.motionInputs(directory, project);
+          // Já existe o vídeo final desta revisão: cada prévia é um recorte dele (com a narração e a trilha reais), sem abrir o Chromium.
+          const finals = (await readdir(root).catch(() => [])).filter(name => name.endsWith(`-r${stored.revision}-full-hd.mp4`) || new RegExp(`-r${stored.revision}-[a-z0-9-]+\\.mp4$`).test(name));
+          const finalFile = finals.length ? (await Promise.all(finals.map(async name => ({ name, time: (await stat(path.join(root, name))).mtimeMs })))).sort((x, y) => y.time - x.time)[0].name : null;
+          if (finalFile) {
+            const fps = current.timeline?.fps || 30;
+            const probe = await run(this.app.media?.ffprobe || 'ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(root, finalFile)], { timeout: 30_000 }).then(r => Number(r.stdout.trim()), () => null);
+            if (probe && Math.abs(probe - Math.max(...current.motion.beats.map(b => b.at + b.duration))) < 1.5) {
+              const rows = [];
+              for (const scene of scenes) {
+                if (combined.aborted) break;
+                const beat = current.motion.beats.find(b => b.id === scene.id);
+                const from = Math.round(beat.at * fps); const frames = Math.max(1, Math.round(beat.duration * fps));
+                await update(scene.id, { state: 'running' });
+                try {
+                  const target = path.join(folder, scene.file); const pending = `${target}.partial.mp4`;
+                  await new Promise((resolve, reject) => execFile(this.ffmpeg, ['-v', 'error', '-y', '-ss', String(from / fps), '-i', path.join(root, finalFile), '-t', String(frames / fps), '-vf', 'scale=trunc(iw/4)*2:-2', '-c:v', 'libx264', '-crf', '22', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', pending], error => error ? reject(error) : resolve()));
+                  await rename(pending, target);
+                  const row = { state: 'completed', file: scene.file, frameRange: [from, from + frames - 1], fromFinal: true };
+                  await update(scene.id, row); rows.push({ id: scene.id, ...row });
+                } catch (error) { await update(scene.id, { state: 'failed', error: String(error.message).slice(0, 400) }); }
+                progress({ done: manifest.scenes.filter(item => ids.has(item.id) && ['completed', 'failed'].includes(item.state)).length, total: scenes.length, phase: `Cena ${scene.id}` });
+              }
+              if (combined.aborted) await settleOpen('Prévia cancelada. Gere novamente.');
+              return { status: combined.aborted ? 'cancelled' : 'completed', scenes: rows };
+            }
+          }
           const renderer = new MotionRenderer(path.join(this.app.dataDirectory, 'render'), { ffmpeg: this.ffmpeg });
           const result = await renderer.sceneClips(project, { scenes, directory: root, signal: combined, reuse: async (id, key) => { const hit = manifest.cache[id]; return hit?.key === key && existsSync(path.join(folder, hit.file)) ? hit.file : null; }, onScene: async (id, row) => {
             await update(id, row);
