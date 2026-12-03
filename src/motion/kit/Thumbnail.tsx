@@ -44,7 +44,7 @@ export type ThumbProps = {
   alturaTexto?: number;
   /** Layout `palavra`: contorno da camada da frente — na cor da palavra, com brilho neon (padrão), ou branco. */
   contorno?: 'branco' | 'cor';
-  backgroundEffects?: Recipe['backgroundEffects']; halftone?: Recipe['halftone']; border?: Recipe['border'];
+  backgroundEffects?: Recipe['backgroundEffects']; baseNeon?: Recipe['baseNeon']; halftone?: Recipe['halftone']; border?: Recipe['border'];
   subject?: Recipe['subject']; characterPlacement?: Recipe['characterPlacement']; textStyle?: Recipe['textStyle']; foregroundText?: Recipe['foregroundText']; foregroundImage?: Recipe['foregroundImage']; solidText?: Recipe['solidText'];
 };
 
@@ -132,6 +132,18 @@ const PalavraLayout: React.FC<{ p: ThumbProps & { width: number; height: number 
       {/* camada da frente: só o contorno fino, alinhado com a palavra de trás */}
       {!p.solidText && lines.map((line, i) => <div key={`f${i}`} style={{ ...box(i), color: 'transparent', ...(contorno === 'cor' ? { WebkitTextStroke: `${Math.max(1, size * 0.0038)}px ${pal.word}`, filter: `drop-shadow(0 0 ${size * 0.006}px ${pal.glow})` } : { WebkitTextStroke: `${stroke}px ${C.white}` }) }}>{line}</div>)}
       <AbsoluteFill style={{ boxShadow: vignette }} />
+      {/* neon fraco na base: arco suave (centro mais alto), depois da vinheta (que a apagaria) e antes do texto frontal */}
+      {p.baseNeon && (() => {
+        const n = p.baseNeon;
+        const nh = height * (n.height ?? .07);
+        const spread = width * (1.5 - (n.curve ?? .5)) * .95;
+        const col = n.color || pal.glow;
+        const mask = `radial-gradient(ellipse ${spread}px ${nh}px at 50% 100%, #000 0%, #0008 38%, transparent 100%)`;
+        return <AbsoluteFill style={{ top: 'auto', height: nh * 1.6, opacity: n.intensity ?? .6, pointerEvents: 'none' }}>
+          <AbsoluteFill style={{ background: col, maskImage: mask, filter: `blur(${height * .004}px)` }} />
+          <AbsoluteFill style={{ maskImage: mask, opacity: .12, background: `repeating-linear-gradient(104deg, transparent 0 7px, ${col} 8px, transparent 10px)` }} />
+        </AbsoluteFill>;
+      })()}
       {foreground && <div style={{ position: 'absolute', left: foreground.x * scaleX, top: foreground.y * scaleY,
         width: foreground.width * scaleX, height: foreground.height * scaleY, overflow: 'hidden',
         borderRadius: foreground.round ? '50%' : undefined, boxShadow: `0 ${10 * scaleY}px ${36 * scaleY}px #000b` }}>

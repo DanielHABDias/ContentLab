@@ -279,7 +279,7 @@ export function createMcpServer() {
 
   tool(server, 'thumbnails_generate', 'Gera as thumbnails A e B com o kit (style "kit", padrão); no Short, só a A (Short não tem teste A/B: um título e uma thumbnail): limpas, com fundo preto ou branco e o personagem em destaque (mídia da obra; PNG transparente vira recorte), até 4 palavras em Anton (*palavra* fica amarela; "/" quebra a linha), personagem do projeto na pose do humor (se houver), selo opcional e duas mídias em VS. Grava na embalagem e devolve versões de 320 px em output/previas para conferir no tamanho do celular. A e B devem ter ângulos diferentes. style "simple" usa o título sobre um frame.', {
     path: projectPath, style: z.enum(['kit', 'simple']).default('kit'),
-    variants: z.array(thumbnailVariantSchema).max(2).optional().describe('Receita por variante: background quadrinhos + texture halftone, backgroundEffects, halftone, border, subject, textStyle e foregroundText. Medidas em1280×720, escaladas à saída. Receitas salvas são reutilizadas quando variants é omitido; consulte motion_kit.thumbnail.'),
+    variants: z.array(thumbnailVariantSchema).max(2).optional().describe('Receita por variante: background quadrinhos + texture halftone, backgroundEffects, baseNeon (neon fraco na base), halftone, border, subject, textStyle e foregroundText. Medidas em1280×720, escaladas à saída. Receitas salvas são reutilizadas quando variants é omitido; consulte motion_kit.thumbnail.'),
   }, async ({ path, style, variants }) => api('/production/thumbnails', { path, style, variants }));
 
   const postId = z.string().describe('Id do post (campo `id` de post_list ou `postId` devolvido por post_generate).');

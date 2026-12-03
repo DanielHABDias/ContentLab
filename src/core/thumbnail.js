@@ -12,6 +12,7 @@ export const thumbnailVariantSchema = z.object({
   focus: z.string().max(20).optional(), pose: z.string().max(40).optional(), zoom: z.number().min(.5).max(3).optional(),
   background: z.enum(['preto', 'branco', 'cena', 'quadrinhos']).optional(), frameSeconds: z.number().nonnegative().optional(),
   backgroundEffects: z.object({ blur: z.number().min(0).max(40).optional(), brightness: z.number().min(0).max(2).optional(), saturation: z.number().min(0).max(2).optional(), vignette: z.number().min(0).max(1).optional() }).optional(),
+  baseNeon: z.object({ color: hex.optional(), intensity: z.number().min(0).max(1).optional(), height: z.number().min(.02).max(.25).optional(), curve: z.number().min(0).max(1).optional() }).optional(),
   halftone: z.object({ spacing: z.number().min(3).max(50).optional(), radius: z.number().min(.05).max(.45).optional(), opacity: z.number().min(0).max(1).optional(), color: hex.optional(), full: z.boolean().optional() }).optional(),
   border: z.object({ width: z.number().min(0).max(30), radius: z.number().min(0).max(120).optional(), colors: z.array(hex).min(1).max(6), angle: z.number().min(0).max(360).optional(), stops: z.array(z.number().min(0).max(100)).min(1).max(6).optional() }).refine(v => !v.stops || (v.stops.length === v.colors.length && v.stops.every((s,i) => i === 0 || s >= v.stops[i-1])), 'As posições do gradiente devem corresponder às cores, em ordem crescente.').optional(),
   subject: box.optional(),
@@ -26,5 +27,5 @@ export const thumbnailVariantSchema = z.object({
 export function thumbnailProps(v) {
   return { label: v.label, texto: String(v.text || v.title || '').toUpperCase().replace(/\s*\/\s*/g, '\n'), midia: v.mediaId ? `media:${v.mediaId}` : undefined, midiaB: v.mediaIdB ? `media:${v.mediaIdB}` : undefined,
     humor: v.humor, lado: v.side, tom: v.tone, selo: v.badge, fundo: v.background, layout: v.layout, foco: v.focus, pose: v.pose, zoom: v.zoom, textura: v.texture, midiaFundo: v.backgroundMediaId ? `media:${v.backgroundMediaId}` : undefined, alturaTexto: v.textY, contorno: v.outline,
-    backgroundEffects: v.backgroundEffects, halftone: v.halftone, border: v.border, subject: v.subject, characterPlacement: v.characterPlacement, textStyle: v.textStyle, solidText: v.solidText, foregroundText: v.foregroundText, foregroundImage: v.foregroundImage ? { ...v.foregroundImage, mediaId: `media:${v.foregroundImage.mediaId}` } : undefined };
+    backgroundEffects: v.backgroundEffects, baseNeon: v.baseNeon, halftone: v.halftone, border: v.border, subject: v.subject, characterPlacement: v.characterPlacement, textStyle: v.textStyle, solidText: v.solidText, foregroundText: v.foregroundText, foregroundImage: v.foregroundImage ? { ...v.foregroundImage, mediaId: `media:${v.foregroundImage.mediaId}` } : undefined };
 }

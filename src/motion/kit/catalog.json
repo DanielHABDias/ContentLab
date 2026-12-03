@@ -3318,6 +3318,7 @@
       "layout": "lado | centro | palavra (preenchimento atrás do recorte, contorno fino na frente, texto complementar frontal, personagem do projeto acima da borda)",
       "foco": "parte da mídia no quadro (object-position), ex.: '50% 25%' para manter o rosto",
       "backgroundEffects": "{blur,brightness,saturation,vignette}; blur relativo à altura720, outros fatores0–1 (brilho/saturação até2)",
+      "baseNeon": "{color,intensity,height,curve} opcional; brilho suave na base, arco leve (centro mais alto), atrás da palavra e do personagem; intensity0–1 (padrão .6), height fração da altura (.02–.25, padrão .07), curve0–1 (padrão .5)",
       "halftone": "{spacing,radius,opacity,color,full}; spacing empx/720, radius0.05–0.45; full=true cobre todo o fundo",
       "border": "{width,radius,colors,angle,stops}; largura e raio interno empx/720, coreshex, stops em%; atrás do personagem do projeto",
       "subject": "{x,y,width,height} em coordenadas1280×720, escaladas à saída; somente a caixa do recorte",

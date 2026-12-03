@@ -8,6 +8,8 @@ test('receita rejeita gradiente desalinhado e valores fora do quadro permitido',
   expect(() => thumbnailVariantSchema.parse({label:'A',border:{...border,stops:[0,88]}})).toThrow();
   expect(() => thumbnailVariantSchema.parse({label:'A',border:{...border,stops:[0,88,52]}})).toThrow();
   expect(() => thumbnailVariantSchema.parse({label:'A',backgroundEffects:{vignette:2}})).toThrow();
+  expect(() => thumbnailVariantSchema.parse({label:'A',baseNeon:{intensity:2}})).toThrow();
+  expect(thumbnailProps(thumbnailVariantSchema.parse({label:'A',baseNeon:{color:'#00FF88',intensity:.4,height:.06,curve:.5}})).baseNeon).toEqual({color:'#00FF88',intensity:.4,height:.06,curve:.5});
 });
 
 test('receita salva parâmetros suficientes para renderizar sem composição local', () => {
