@@ -801,7 +801,10 @@ export class ProductionOperations {
       const prior = await this.scenePreviewManifest(directory);
       const ids = new Set(requested.map(beat => beat.id));
       const sameRevision = prior.revision === stored.revision;
-      const manifest = { revision: stored.revision, label, scenes: sameRevision ? prior.scenes.filter(row => !ids.has(row.id) && row.state === 'completed') : [] };
+      const priorRaw = await readFile(path.join(folder, 'manifest.json'), 'utf8').then(JSON.parse).catch(() => null);
+      const cache = { ...(priorRaw?.cache || {}) };
+      for (const row of priorRaw?.scenes || []) if (row.state === 'completed' && row.file && row.key) cache[row.id] = { key: row.key, file: row.file };
+      const manifest = { revision: stored.revision, label, cache, scenes: sameRevision ? prior.scenes.filter(row => !ids.has(row.id) && row.state === 'completed') : [] };
       // Clipe concluído da mesma revisão: se a nova tentativa falhar ou for cancelada, ele volta a valer.
       const previous = new Map((sameRevision ? prior.scenes : []).filter(row => ids.has(row.id) && row.state === 'completed').map(row => [row.id, row]));
       const scenes = requested.map(beat => ({ id: beat.id, file: scenePreviewName(stored.revision, beat.id, runId) }));
@@ -810,6 +813,7 @@ export class ProductionOperations {
       await save();
       const update = async (id, value) => {
         const index = manifest.scenes.findIndex(row => row.id === id);
+        if (value.state === 'completed' && value.key) manifest.cache[id] = { key: value.key, file: value.file };
         manifest.scenes[index] = value.state === 'failed' && previous.has(id) ? { ...previous.get(id), lastError: value.error } : { id, ...value };
         await save();
       };
@@ -822,10 +826,12 @@ export class ProductionOperations {
           const project = { ...current, media: await Promise.all(current.media.map(async item => ({ ...item, uri: (await this.app.resolveMediaPath(item)) || item.uri }))) };
           project.motionInputs = await this.motionInputs(directory, project);
           const renderer = new MotionRenderer(path.join(this.app.dataDirectory, 'render'), { ffmpeg: this.ffmpeg });
-          const result = await renderer.sceneClips(project, { scenes, directory: root, signal: combined, onScene: async (id, row) => {
+          const result = await renderer.sceneClips(project, { scenes, directory: root, signal: combined, reuse: async (id, key) => { const hit = manifest.cache[id]; return hit?.key === key && existsSync(path.join(folder, hit.file)) ? hit.file : null; }, onScene: async (id, row) => {
             await update(id, row);
             progress({ done: manifest.scenes.filter(item => ids.has(item.id) && ['completed','failed'].includes(item.state)).length, total: scenes.length, phase: `Cena ${id}` });
           } });
+          const keep = new Set([...manifest.scenes.map(row => row.file), ...Object.values(manifest.cache).map(row => row.file), ...[...previous.values()].map(row => row.file), 'manifest.json']);
+          for (const name of await readdir(folder).catch(() => [])) if (name.endsWith('.mp4') && !keep.has(name)) await rm(path.join(folder, name), { force: true });
           if (result.status === 'cancelled') await settleOpen('Prévia cancelada. Gere novamente.');
           if (result.status === 'partial') throw new Error('Uma ou mais cenas falharam. As demais continuam disponíveis.');
           return result;
