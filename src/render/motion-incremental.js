@@ -19,7 +19,8 @@ export function incrementalRanges(beats, fps, totalFrames) {
 
 /** Muted video dependencies: scenes, nearby flash/overlays and global caption/time settings. */
 export function incrementalKey(props, frameRange, environment) {
-  const { beats, ...global } = props.plan;
+  // O vídeo do intervalo é mudo: trilha, volume da voz e duração total só afetam o áudio e não entram na chave.
+  const { beats, duration, musicVolume, duck, musicPause, musicFade, musicStart, musicParts, voiceVolume, ...global } = props.plan;
   const [from,to] = frameRange;
   const fps = global.fps;
   const local = beats.filter(beat => {
@@ -35,14 +36,14 @@ async function fileDigest(file) {
   return hash.digest('hex');
 }
 /** Hash source and staged bytes, not mtimes. Conservatively invalidates all on shared asset changes. */
-export async function treeDigest(root) {
+export async function treeDigest(root, skip = () => false) {
   const entries=[];
   async function walk(directory) {
     const children=(await readdir(directory,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name));
     for(const item of children) {
       const file=path.join(directory,item.name);
       if(item.isDirectory()) await walk(file);
-      else if(item.isFile()) entries.push([path.relative(root,file),await fileDigest(file)]);
+      else if(item.isFile()) { if(!skip(path.relative(root,file))) entries.push([path.relative(root,file),await fileDigest(file)]); }
       else throw new Error('Entrada não regular no cache: '+item.name);
     }
   }

@@ -13,6 +13,11 @@ test('mudança local invalida intervalo afetado e mudança global invalida todos
  b.words=[{start:1,end:2,text:'x'}];
  expect(incrementalKey(a,[0,70],'kit')).not.toBe(incrementalKey(b,[0,70],'kit'));
 });
+test('trilha, volume da voz e duração total não invalidam o vídeo mudo',()=>{
+ const a={plan:{fps:30,duration:9,musicVolume:.3,duck:.5,beats:[beat('a',0,3),beat('b',3,3)]},words:[],assets:{}};
+ const b=structuredClone(a);b.plan.musicVolume=.6;b.plan.musicParts=[{at:0}];b.plan.voiceVolume=1.2;b.plan.duration=12;
+ expect(incrementalKey(a,[0,60],'kit')).toBe(incrementalKey(b,[0,60],'kit'));
+});
 test('falha isolada preserva as demais e não libera montagem; retry reutiliza resultados',async()=>{
  const ranges=[[0,9],[10,19],[20,29]], cache=new Map(), fail=vi.fn(async r=>{if(r[0]===10)throw Error('falha');const file=String(r[0]);cache.set(r[0],file);return file;});
  const resolve=async r=>cache.get(r[0]);

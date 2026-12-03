@@ -220,7 +220,7 @@ export class MotionRenderer {
       const { cancelSignal: cancel, cancel: stop } = makeCancelSignal(); signal?.addEventListener('abort', stop, { once: true });
       try {
         if (signal?.aborted) return { status: 'cancelled', output: null };
-        if (process.env.CONTENTLAB_INCREMENTAL_MOTION === '1') {
+        if (process.env.CONTENTLAB_INCREMENTAL_MOTION !== '0') {
           await this.#incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress });
         } else {
           await renderMedia({ serveUrl, composition, codec: 'h264', crf: 18, outputLocation: raw, inputProps, scale, chromiumOptions, ...renderResources(), logLevel: 'error', cancelSignal: cancel, onProgress: ({ progress }) => onProgress({ phase: 'Renderizando a composição', progress: 0.05 + progress * 0.85 }) });
@@ -245,7 +245,7 @@ export class MotionRenderer {
     const fps=composition.fps;
     const cache=path.join(this.root,'motion-incremental-v1');
     await mkdir(cache,{recursive:true});
-    const environment={kit:await treeDigest(path.resolve(here,'../motion')), assets:await treeDigest(publicDir), scale, chromiumOptions, node:process.versions.node, platform:process.platform, arch:process.arch, dependencies:await dependencyVersions(path.resolve(here,'../..')), encoder:INCREMENTAL_ENCODER, kitAssets:await treeDigest(path.resolve(here,'../../assets/kit/backgrounds')).catch(()=>null)};
+    const environment={kit:await treeDigest(path.resolve(here,'../motion')), assets:await treeDigest(publicDir, relative => /^(sfx\/|media\/trilha\.)/.test(relative.split(path.sep).join('/'))), scale, chromiumOptions, node:process.versions.node, platform:process.platform, arch:process.arch, dependencies:await dependencyVersions(path.resolve(here,'../..')), encoder:INCREMENTAL_ENCODER, kitAssets:await treeDigest(path.resolve(here,'../../assets/kit/backgrounds')).catch(()=>null)};
     const ranges=incrementalRanges(inputProps.plan.beats,fps,composition.durationInFrames);
     const fileFor=range=>path.join(cache,incrementalKey(inputProps,range,environment)+'.mp4');
     const verified=async(file,range)=>{
