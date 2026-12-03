@@ -723,7 +723,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .pixel-x{position:absolute;inset:18%;width:64%;height:64%;fill:#ff4d4d;filter:drop-shadow(2px 2px 0 #000)}
 .failed-tag,.stale-tag{position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:12px;font-weight:800;letter-spacing:.05em;text-align:center;background:#000c;color:#fff}
 .stale-tag{color:#ffd27a}
-.scene-meta{display:grid;gap:2px}.scene-meta small{color:var(--muted,#8b8b99)}
+.scene-meta{display:grid;gap:2px;min-width:0}.scene-meta strong{overflow-wrap:anywhere}.scene-meta small{color:var(--muted,#8b8b99)}
 .scene-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px}
 .scene-player{margin-top:18px;padding:14px;border:1px solid var(--line,#3b3b49);border-radius:12px;display:grid;gap:10px}
 .scene-player-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.scene-player-head span{color:var(--muted,#8b8b99)}

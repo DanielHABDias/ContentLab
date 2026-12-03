@@ -10,7 +10,7 @@ const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 const lim = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export type CartazProps = Base & {
-  personagem?: string; grupo?: string[]; titulo?: string; cor?: string; tom?: string; fundo?: Bg;
+  personagem?: string; grupo?: string[]; titulo?: string; cor?: string; luz?: string; tom?: string; fundo?: Bg;
   foco?: { x: number; y: number }; aproximacao?: boolean; faixas?: boolean; flash?: boolean; atrasoLetra?: number; vinheta?: number;
 };
 
@@ -20,7 +20,7 @@ export type CartazProps = Base & {
  * central (cor chapada, sem neon); a câmera se aproxima sem parar (parallax: laterais andam menos). Perto do fim a palavra
  * escurece e desce, as faixas de cinema entram e a câmera acelera até os olhos do central.
  */
-export const ApresentacaoCartaz: React.FC<CartazProps> = ({ len, personagem, grupo = [], titulo = '', cor, tom, fundo = 'gradiente', foco = { x: 0.5, y: 0.16 }, aproximacao = true, faixas = true, flash = true, atrasoLetra = 0.08, vinheta = 0.8 }) => {
+export const ApresentacaoCartaz: React.FC<CartazProps> = ({ len, personagem, grupo = [], titulo = '', cor, luz: luzCartaz, tom, fundo = 'gradiente', foco = { x: 0.5, y: 0.16 }, aproximacao = true, faixas = true, flash = true, atrasoLetra = 0.08, vinheta = 0.8 }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig(); const { W, H, V } = useStage();
   const central = useAsset(personagem);
   const lados = grupo.slice(0, 9);
@@ -41,28 +41,36 @@ export const ApresentacaoCartaz: React.FC<CartazProps> = ({ len, personagem, gru
   };
   // Clarão de abertura: começa estourado e cai com ease-out.
   const clarao = flash ? interpolate(f, [0, Math.round(fps * 0.4)], [1, 0], { ...clamp, easing: Easing.out(Easing.cubic) }) : 0;
-  const luz = color(cor, '#F0901C');
+  const corTitulo = color(cor, '#F0901C');
+  const luz = color(luzCartaz, '#FF6A3D');
+  const acabamento: React.CSSProperties | undefined = luzCartaz ? {
+    backgroundImage: `linear-gradient(180deg, #e6eee5 8%, ${corTitulo} 46%, #24392d 100%)`,
+    backgroundClip: 'text',
+    WebkitTextFillColor: 'transparent',
+    WebkitTextStroke: `${Math.max(1, W * 0.001)}px ${corTitulo}`,
+    textShadow: 'none',
+  } : undefined;
   const size = fit(titulo, W * 0.95, V ? 300 : H * 0.34, 1);
   const saida = interpolate(f, [tSaida - Math.round(fps * 0.3), tSaida], [0, 1], { ...clamp, easing: Easing.in(Easing.quad) });
   const entra = (i: number) => interpolate(f, [i * 2, i * 2 + 12], [0, 1], { ...clamp, easing: Easing.out(Easing.back(1.6)) });
   return (
-    <AbsoluteFill style={{ overflow: 'hidden', background: '#120000' }}>
+    <AbsoluteFill style={{ overflow: 'hidden', background: color(tom, '#120000') }}>
       <div style={plano(0.25)}><div style={{ position: 'absolute', inset: '-10%' }}><Background kind={fundo} tint={tom} /></div></div>
       {/* Palavra atrás do personagem central (anda com o plano do meio). */}
       {titulo && f >= tTitulo && saida < 1 && <div style={plano(0.6)}>
         <div style={{ position: 'absolute', left: 0, right: 0, top: H * (V ? 0.2 : 0.1), display: 'flex', justifyContent: 'center' }}>
-          <LetrasQueda texto={titulo} size={size} cor={luz} at={tTitulo} atraso={Math.max(1, Math.round(atrasoLetra * fps))} saida={saida} />
+          <LetrasQueda texto={titulo} size={size} cor={corTitulo} estiloLetra={acabamento} at={tTitulo} atraso={Math.max(1, Math.round(atrasoLetra * fps))} saida={saida} />
         </div>
       </div>}
       {/* Laterais: menores, mais escuros, andam menos (parallax). */}
       {lados.map((ref, i) => <Lateral key={i} ref_={ref} i={i} n={lados.length} W={W} H={H} V={V} f={f} entra={entra(i + 1)} estilo={plano(0.75)} />)}
       {central && <div style={plano(1)}>
-        <div style={{ position: 'absolute', left: px, top: py, width: pw, height: ph, transformOrigin: '50% 100%', transform: `translateY(${((1 - entra(0)) * H * 0.08).toFixed(1)}px) scale(${(1 + Math.sin(f / 18) * 0.004).toFixed(4)})`, filter: `brightness(${(1.08 + clarao * 0.6).toFixed(2)}) ${rimLight('#FF6A3D', ph)}` }}>
+        <div style={{ position: 'absolute', left: px, top: py, width: pw, height: ph, transformOrigin: '50% 100%', transform: `translateY(${((1 - entra(0)) * H * 0.08).toFixed(1)}px) scale(${(1 + Math.sin(f / 18) * 0.004).toFixed(4)})`, filter: `brightness(${(1.08 + clarao * 0.6).toFixed(2)}) ${rimLight(luz, ph)}` }}>
           <Img src={central.src} style={{ width: '100%', height: '100%', objectFit: 'contain', objectPosition: '50% 100%' }} />
         </div>
       </div>}
       {/* Poeira de luz na frente, mais rápida que tudo. */}
-      <div style={plano(1.3)}>{Array.from({ length: 14 }, (_, k) => { const s = 5 + random(`cz-s${k}`) * 18; const x = random(`cz-x${k}`) * W + Math.sin(f / 40 + k) * 20; const y = H - ((random(`cz-y${k}`) + f * 0.003) % 1.1) * H; return <div key={k} style={{ position: 'absolute', left: x, top: y, width: s, height: s, borderRadius: '50%', background: '#FFB070', opacity: 0.12 + random(`cz-o${k}`) * 0.2, filter: `blur(${(s / 3).toFixed(1)}px)` }} />; })}</div>
+      <div style={plano(1.3)}>{Array.from({ length: 14 }, (_, k) => { const s = 5 + random(`cz-s${k}`) * 18; const x = random(`cz-x${k}`) * W + Math.sin(f / 40 + k) * 20; const y = H - ((random(`cz-y${k}`) + f * 0.003) % 1.1) * H; return <div key={k} style={{ position: 'absolute', left: x, top: y, width: s, height: s, borderRadius: '50%', background: luzCartaz ? luz : '#FFB070', opacity: 0.12 + random(`cz-o${k}`) * 0.2, filter: `blur(${(s / 3).toFixed(1)}px)` }} />; })}</div>
       <VinhetaCinema forca={vinheta} baixo={0.8} />
       {faixas && <Faixas progresso={(f - tFaixa) / Math.max(1, fps * 0.25)} />}
       {clarao > 0.01 && <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 45%, #FFF1E0, #FF6A4D 60%, #E3001B)', opacity: clarao, mixBlendMode: 'screen', pointerEvents: 'none' }} />}

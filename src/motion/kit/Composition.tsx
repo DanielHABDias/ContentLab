@@ -66,7 +66,9 @@ export const MotionVideo: React.FC<MotionProps> = (raw) => {
   // só volta ao volume cheio depois da última palavra, numa rampa curta.
   const lastWordEnd = words.length ? Math.max(...words.map(w => w.end)) : 0;
   const RISE = 1.5;
-  const inHole = (t: number) => holes.some(h => t >= h.start - 0.2 && t < h.end + 0.2);
+  // Uma pausa no quadro zero dá espaço à trilha antes da voz. Outras pausas dão espaço ao áudio da obra.
+  const openingEnd = holes[0]?.start === 0 ? holes[0].end : 0;
+  const inHole = (t: number) => holes.some(h => h.start > 0 && t >= h.start - 0.2 && t < h.end + 0.2);
   const duck = plan.duck ?? 0.25; const base = plan.musicVolume ?? 0.5; const pauseLevel = plan.musicPause ?? 0.12;
   const fadeOut = plan.musicFade ?? 3;
   const underVoice = (t: number) => {
@@ -76,7 +78,8 @@ export const MotionVideo: React.FC<MotionProps> = (raw) => {
   };
   const musicVolume = (f: number) => {
     const t = f / fps;
-    const level = inHole(t) ? pauseLevel : underVoice(t);
+    const opening = t < openingEnd ? Math.min(1, (openingEnd - t) / 0.22) : 0;
+    const level = opening > 0 ? duck + (1 - duck) * opening : inHole(t) ? pauseLevel : underVoice(t);
     const tail = fadeOut > 0 ? Math.min(1, Math.max(0, (plan.duration - t) / fadeOut)) : 1;
     return base * level * tail;
   };

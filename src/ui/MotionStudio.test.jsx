@@ -122,3 +122,20 @@ test('Editar manualmente (avançado) revela o editor da linha do tempo sem remov
   fireEvent.click(await screen.findByRole('button', { name: /Editar manualmente/ }));
   expect(screen.getByText('Editor manual')).toBeInTheDocument();
 });
+
+test('a abertura cinematográfica usa o quadro da própria cena e abre sem clipe de prévia', async () => {
+  const cinematic = structuredClone(details);
+  cinematic.project.motion.beats[0].scene = 'apresentacaoPersonagem';
+  cinematic.project.motion.beats[0].props = { modo: 'cartaz', titulo: 'DESTINO' };
+  localApi.productionOutputs.mockResolvedValue({ ...outputs, previews: [
+    { name: 'previas/previa-00009.png', second: 0.9 }, ...outputs.previews,
+  ] });
+  const { container } = render(<MotionPanel details={cinematic}/>);
+  const card = screen.getByRole('button', { name: /Cena 1, Apresentação de personagem/ });
+  await waitFor(() => expect(card.querySelector('img')).toHaveAttribute('src', expect.stringContaining('previa-00009.png')));
+  expect(container.querySelector('#scene-node-b2 img')).toBeNull();
+  fireEvent.click(card);
+  expect(screen.getByAltText('Quadro da cena 1')).toBeInTheDocument();
+  fireEvent.error(card.querySelector('img'));
+  expect(card.querySelector('img')).toBeNull();
+});

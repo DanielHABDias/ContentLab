@@ -176,6 +176,6 @@ export class FaceSwapService {
   async reveal({ jobId }) {
     const job = this.app.mediaOps.jobs.list().find(item => item.id === jobId && item.kind === 'face.swap');
     if (job?.state !== 'completed' || !job.result?.output) throw fail('OUTPUT_MISSING', 'Este trabalho ainda não tem saída concluída.');
-    await access(job.result.output); await this.app.opener.reveal(path.dirname(job.result.output)); return { revealed: job.result.output };
+    await access(job.result.output); await this.app.opener.reveal(path.dirname(job.result.output), { file: job.result.output }); return { revealed: job.result.output };
   }
 }

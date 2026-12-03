@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { pathToFileURL } from 'node:url';
+import { afterEach, expect, test, vi } from 'vitest';
 import { LocalApplicationService } from './local-application-service.js';
-import { LifecycleError, SystemTrash } from './project-lifecycle.js';
+import { LifecycleError, SystemOpener, SystemTrash } from './project-lifecycle.js';
 
 const roots = [];
 afterEach(async () => Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))));
@@ -158,4 +159,29 @@ test('não exclui pasta que não é projeto válido', async () => {
   const plain = path.join(root, 'qualquer'); await mkdir(plain);
   await expect(service.deleteProject({ path: plain, confirmation: 'qualquer' })).rejects.toThrow();
   expect(await exists(plain)).toBe(true);
+});
+
+test.runIf(process.platform === 'linux')('seleciona o arquivo no gerenciador de arquivos mesmo sem DISPLAY no servidor', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contentlab-opener-'));
+  roots.push(root);
+  const file = path.join(root, "prévia d'arte.mp4");
+  await writeFile(file, '');
+  const execute = vi.fn().mockResolvedValue({});
+  const opener = new SystemOpener({ env: {}, execute });
+
+  await opener.reveal(root, { file });
+  expect(execute).toHaveBeenCalledExactlyOnceWith('gdbus', expect.arrayContaining([
+    'org.freedesktop.FileManager1.ShowItems', JSON.stringify([pathToFileURL(file).href]),
+  ]), expect.objectContaining({
+    env: { DBUS_SESSION_BUS_ADDRESS: `unix:path=/run/user/${process.getuid()}/bus` },
+  }));
+  await expect(opener.reveal(root, { file: path.join(root, 'sumiu.mp4') })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  expect(execute).toHaveBeenCalledTimes(1);
+});
+
+test.runIf(process.platform === 'linux')('abre a pasta pelo abridor padrão se o desktop não fornece FileManager1', async () => {
+  const execute = vi.fn().mockRejectedValueOnce(new Error('FileManager1 indisponível')).mockResolvedValue({});
+  const opener = new SystemOpener({ env: {}, execute });
+  await opener.reveal('/tmp');
+  expect(execute).toHaveBeenNthCalledWith(2, 'xdg-open', ['/tmp'], expect.any(Object));
 });

@@ -28,9 +28,15 @@ function PixelX() {
 }
 
 function nearestPreview(previews, beat) {
-  if (!previews?.length) return null;
   const middle = beat.at + beat.duration / 2;
-  return previews.reduce((best, item) => Math.abs(item.second - middle) < Math.abs(best.second - middle) ? item : best);
+  return (previews || [])
+    .filter(item => item.second >= beat.at && item.second < beat.at + beat.duration)
+    .reduce((best, item) => !best || Math.abs(item.second - middle) < Math.abs(best.second - middle) ? item : best, null);
+}
+
+function SceneStill({ src }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? <Sparkles size={22} aria-hidden="true"/> : <img loading="lazy" alt="" src={src} onError={() => setFailed(true)}/>;
 }
 
 function StateIcon({ state, stale }) {
@@ -71,7 +77,8 @@ export function SceneFlow({ details, outputs, approvalProps, manualEditor }) {
   };
 
   const completed = rows.filter(row => row.state === 'completed' && !row.stale).length;
-  const hasCurrentRender = Boolean(outputs?.renders?.[0]?.name?.endsWith(`-r${revision}.mp4`));
+  const renderSuffix = new RegExp(`-r${revision}(?:-full-hd|-hd)?\\.mp4$`, 'i');
+  const hasCurrentRender = Boolean(outputs?.renders?.some(item => renderSuffix.test(item.name)));
   const { stage, missing = [], busy, agentWaiting, onApprove, onRequestChanges } = approvalProps || {};
   const open = Boolean(stage) && ['active', 'changes_requested', 'invalidated'].includes(stage.state);
   const blocker = advanceBlocker({ rows, active, hasCurrentRender, missing, open });
@@ -86,6 +93,7 @@ export function SceneFlow({ details, outputs, approvalProps, manualEditor }) {
   const close = () => { const id = openId; setOpenId(null); window.setTimeout(() => document.getElementById(`scene-node-${id}`)?.focus(), 0); };
   const openIndex = beats.findIndex(beat => beat.id === openId);
   const openBeat = beats[openIndex]; const openRow = rows[openIndex];
+  const openStill = openBeat && nearestPreview(outputs?.previews, openBeat);
 
   return <section className={`workflow-card scene-flow-card ${details.project.aspectRatio === '9:16' ? 'portrait-flow' : ''}`} aria-labelledby="scene-flow-title">
     <div className="section-title"><div><h2 id="scene-flow-title">Cenas</h2><span>{clock(duration)} · {plural(beats.length, 'cena', 'cenas')}. As prévias aparecem aqui conforme ficam prontas.</span></div>
@@ -104,8 +112,8 @@ export function SceneFlow({ details, outputs, approvalProps, manualEditor }) {
           <button type="button" id={`scene-node-${beat.id}`} className="scene-node-button" tabIndex={index === 0 ? 0 : -1} aria-expanded={openId === beat.id} aria-controls="scene-player"
             title={beatSummary(beat) || undefined} aria-label={`Cena ${index + 1}, ${SCENES[beat.scene] || beat.scene}, ${clock(beat.at)}: ${status}`}
             onFocus={event => event.currentTarget.tabIndex = 0} onBlur={event => { if (index !== 0) event.currentTarget.tabIndex = -1; }}
-            onClick={() => state === 'completed' || stale ? setOpenId(openId === beat.id ? null : beat.id) : setOpenId(null)}>
-            <span className="scene-thumb">{preview ? <img loading="lazy" alt="" src={outputUrl(projectPath, preview.name, preview.modifiedAt)}/> : <Sparkles size={22} aria-hidden="true"/>}
+            onClick={() => state === 'completed' || stale || preview ? setOpenId(openId === beat.id ? null : beat.id) : setOpenId(null)}>
+            <span className="scene-thumb">{preview ? <SceneStill key={outputUrl(projectPath, preview.name, preview.modifiedAt)} src={outputUrl(projectPath, preview.name, preview.modifiedAt)}/> : <Sparkles size={22} aria-hidden="true"/>}
               {state === 'failed' && <><PixelX/><span className="failed-tag">FALHOU</span></>}
               {stale && <span className="stale-tag">Desatualizada</span>}</span>
             <span className="scene-meta"><strong>{index + 1}. {SCENES[beat.scene] || beat.scene}</strong><small>{clock(beat.at)}</small>
@@ -117,6 +125,7 @@ export function SceneFlow({ details, outputs, approvalProps, manualEditor }) {
     {openBeat && <div id="scene-player" className="scene-player" role="region" aria-label={`Prévia da cena ${openIndex + 1}`} onKeyDown={event => { if (event.key === 'Escape') close(); }}>
       <div className="scene-player-head"><strong>{openIndex + 1}. {SCENES[openBeat.scene] || openBeat.scene}</strong><span>{beatSummary(openBeat)}</span></div>
       {openRow?.file && <video key={openRow.file} className="final-video" controls preload="metadata" aria-label={`Prévia da cena ${openIndex + 1}`} src={outputUrl(projectPath, openRow.file)}/>}
+      {!openRow?.file && openStill && <img className="final-video" alt={`Quadro da cena ${openIndex + 1}`} src={outputUrl(projectPath, openStill.name, openStill.modifiedAt)}/>}
       {openRow?.stale && <p className="notice">Este clipe é de uma revisão anterior do plano. Gere a cena de novo para atualizar.</p>}
       {openRow?.lastError && <p className="notice error">A última tentativa falhou: {openRow.lastError}</p>}
       <div className="take-actions">

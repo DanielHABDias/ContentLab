@@ -32,7 +32,7 @@ test('HTTP entry point configures, queues standalone job, exposes result, reveal
   const job = await response.json(); await app.mediaOps.jobs.waitFor(job.id);
   const queue = await (await fetch(base + '/queue')).json();
   expect(queue.jobs[0]).toMatchObject({ kind: 'face.swap', projectTitle: 'Troca de rosto', state: 'completed', output: path.join(root, 'result.mp4') });
-  expect((await post('/face-swap/reveal', { jobId: job.id })).status).toBe(200); expect(opener.reveal).toHaveBeenCalledWith(root);
+  expect((await post('/face-swap/reveal', { jobId: job.id })).status).toBe(200); expect(opener.reveal).toHaveBeenCalledWith(root, { file: queue.jobs[0].output });
   await post('/queue/clear', {}); expect(await readFile(path.join(root, 'result.mp4'), 'utf8')).toBe('synthetic result');
   expect(await readdir(root)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^\.contentlab-face-/)]));
 });

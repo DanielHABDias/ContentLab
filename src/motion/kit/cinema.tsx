@@ -188,7 +188,7 @@ export const FalaFlutuante: React.FC<{ spec: FalaSpec; posicao?: (p: { x: number
  * Palavra cujas letras caem de cima uma a uma (atraso de `atraso` quadros entre elas), com rotação inicial de até ±15°
  * e assentamento com overshoot (~8%). Cor chapada, sem brilho, com sombra seca curta. `saida` (0–1) escurece e desce a palavra.
  */
-export const LetrasQueda: React.FC<{ texto: string; size: number; cor: string; at: number; atraso?: number; saida?: number; fonte?: string; style?: React.CSSProperties }> = ({ texto, size, cor, at, atraso = 2, saida = 0, fonte = 'Anton, Impact, sans-serif', style }) => {
+export const LetrasQueda: React.FC<{ texto: string; size: number; cor: string; at: number; atraso?: number; saida?: number; fonte?: string; style?: React.CSSProperties; estiloLetra?: React.CSSProperties }> = ({ texto, size, cor, at, atraso = 2, saida = 0, fonte = 'Anton, Impact, sans-serif', style, estiloLetra }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig();
   const dur = Math.max(5, Math.round(fps * 0.28));
   const letras = Array.from(texto);
@@ -201,7 +201,7 @@ export const LetrasQueda: React.FC<{ texto: string; size: number; cor: string; a
         const y = queda(local);
         const r = interpolate(local, [0, dur * 0.6, dur], [giro, -giro * 0.12, 0], { ...clamp, easing: Easing.out(Easing.quad) });
         // Rastro vertical enquanto a letra cai (motion blur proporcional à velocidade).
-        return <Rastro key={i} dy={local >= 0 ? y - queda(local - 1) : 0} forca={0.35} style={{ display: 'inline-block', opacity: local < 0 ? 0 : 1, transform: `translateY(${y.toFixed(1)}px) rotate(${r.toFixed(2)}deg)`, textShadow: `0 ${(size * 0.05).toFixed(1)}px 0 rgba(0,0,0,.35)` }}>{ch}</Rastro>;
+        return <Rastro key={i} dy={local >= 0 ? y - queda(local - 1) : 0} forca={0.35} style={{ display: 'inline-block', opacity: local < 0 ? 0 : 1, transform: `translateY(${y.toFixed(1)}px) rotate(${r.toFixed(2)}deg)`, textShadow: `0 ${(size * 0.05).toFixed(1)}px 0 rgba(0,0,0,.35)`, ...estiloLetra }}>{ch}</Rastro>;
       })}
     </div>
   );

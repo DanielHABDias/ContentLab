@@ -675,7 +675,12 @@ export class LocalApplicationService {
   async cancelRenderJob({ jobId }) { return await this.renderQueue.cancel(jobId); }
   async retryRenderJob({ jobId }) { return await this.renderQueue.retry(jobId); }
   async renderJobLog({ jobId }) { return this.renderQueue.get(jobId); }
-  async revealRenderJob({ jobId }) { const job = this.renderQueue.get(jobId); if (!job.output) throw new Error('Este job ainda não tem arquivo de saída'); await this.opener.reveal(path.dirname(job.output)); return { revealed: job.output }; }
+  async revealRenderJob({ jobId }) {
+    const job = this.renderQueue.get(jobId);
+    if (!job.output) throw new Error('Este job ainda não tem arquivo de saída');
+    await this.opener.reveal(path.dirname(job.output), { file: job.output });
+    return { revealed: job.output };
+  }
 
   async #availableId(root, preferred) {
     const { stat } = await import('node:fs/promises');

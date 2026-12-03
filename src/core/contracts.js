@@ -157,6 +157,8 @@ const motionValue = z.lazy(() => z.union([z.string().max(2000), z.number().finit
 export const MOTION_SCENES = ['titulo', 'frase', 'personagem', 'evidencia', 'pagina', 'numero', 'ficha', 'formula', 'lista', 'comparacao', 'cta', 'aparte', 'paineis3d', 'telafinal', 'carrossel3d', 'tunelQuadros', 'cuboRevelacao', 'paginaDeitada', 'palavraProfunda', 'apresentacaoPersonagem', 'dossie', 'cronologiaRamos', 'revelacaoCamadas', 'contradicao', 'efeitoDomino', 'constelacao', 'lupaEvidencia', 'bifurcacao', 'limiar', 'balancaCusto', 'ecoVisual', 'pecaAusente', 'convergencia', 'vinculo', 'memoria', 'duplaVida', 'trilhaViva', 'personagemClose', 'pensamentoVivo', 'montagemEncaixe', 'enquadramentoAlternado', 'faixasSequenciais', 'anotacaoCena', 'personagemPrimeiroPlano', 'personagemReacao', 'personagemAlternado', 'legendaVirada', 'divisaoResolvida', 'personagemDestaque', 'elencoCinema', 'transicaoLiquida', 'transicaoOnda', 'capaQuadrinho', 'mesaPolaroid', 'mesaQuadrinhos', 'hudGame', 'inserto', 'confronto', 'vozNarrador', 'ranking', 'capitulo', 'lanterna', 'revelacao', 'silhueta', 'persianas'];
 /** Nomes de SFX do kit (lista `sfx` de src/motion/kit/catalog.json; o arquivo fica em assets/kit/sfx). */
 export const MOTION_SFX = kitCatalog.sfx;
+// Efeitos fora do catálogo público ainda são válidos em projetos já montados.
+const archivedMotionSfx = ['queda-grave', 'erro-duplo', 'trombone-triste', 'buzina-tripla', 'fanfarra-curta'];
 const pontoSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
 export const motionBeatSchema = z.object({
   id: z.string().regex(/^[a-z0-9_-]{1,40}$/i),
@@ -164,7 +166,7 @@ export const motionBeatSchema = z.object({
   at: z.number().min(0).max(7200),
   duration: z.number().min(0.2).max(120),
   props: z.record(z.string().max(64), motionValue).default({}),
-  sfx: z.array(z.object({ name: z.enum(MOTION_SFX), at: z.number().min(-2).max(120).default(0), volume: z.number().min(0).max(1).default(0.5) })).max(16).default([]),
+  sfx: z.array(z.object({ name: z.enum([...MOTION_SFX, ...archivedMotionSfx]), at: z.number().min(-2).max(120).default(0), volume: z.number().min(0).max(1).default(0.5) })).max(16).default([]),
   flash: z.boolean().default(true),
   // Como este beat ENTRA: `fluida` (padrão: o anterior se dissolve por baixo e o fundo se transforma), `corte` (troca seca, flash
   // opcional), `empurrar` (wipe: a cena nova empurra a anterior no mesmo plano, com overshoot e rastro), `glitch` (falha nas

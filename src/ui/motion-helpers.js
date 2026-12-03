@@ -1,6 +1,6 @@
 export const outputUrl = (project, name, version = '') => `/api/v1/production/output-file?path=${encodeURIComponent(project)}&name=${encodeURIComponent(name)}${version ? `&v=${encodeURIComponent(version)}` : ''}`;
 export const clock = seconds => { const s = Math.max(0, Math.round(seconds)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-export const SCENES = { titulo: 'Palavras gigantes', frase: 'Frase', personagem: 'Personagem', evidencia: 'Cena da obra', pagina: 'Página HQ', numero: 'Número', ficha: 'Ficha', formula: 'Fórmula', lista: 'Lista', comparacao: 'Comparação', cta: 'Chamada final', aparte: 'Aparte do personagem', paineis3d: 'Painéis 3D', telafinal: 'Tela final' };
+export const SCENES = { titulo: 'Palavras gigantes', frase: 'Frase', personagem: 'Personagem', evidencia: 'Cena da obra', pagina: 'Página HQ', numero: 'Número', ficha: 'Ficha', formula: 'Fórmula', lista: 'Lista', comparacao: 'Comparação', cta: 'Chamada final', aparte: 'Aparte do personagem', paineis3d: 'Painéis 3D', telafinal: 'Tela final', apresentacaoPersonagem: 'Apresentação de personagem', revelacao: 'Revelação', silhueta: 'Silhueta' };
 
 /** Texto curto que resume o beat para quem acompanha (o que aparece na tela). */
 export function beatSummary(beat) {

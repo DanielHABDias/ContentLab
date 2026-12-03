@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { lstat, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -75,12 +76,41 @@ function parseTrashInfo(contents) {
   return { path: decoded, deletedAt: value('DeletionDate') };
 }
 
-/** Abre uma pasta no gerenciador de arquivos do sistema. */
+/** Abre uma pasta ou seleciona seu arquivo no gerenciador do sistema. */
 export class SystemOpener {
-  constructor({ binary = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open' } = {}) { this.binary = binary; }
-  async reveal(directory) {
-    try { await run(this.binary, [directory], { timeout: 10_000 }); }
-    catch (error) { if (this.binary === 'explorer' && error.code === 1) return; throw new Error(`Não foi possível abrir o gerenciador de arquivos: ${error.message}`); }
+  constructor({ binary, env = process.env, execute = run } = {}) {
+    this.binary = binary ?? (process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open');
+    this.useDesktopBus = binary === undefined && process.platform === 'linux';
+    this.env = env;
+    this.execute = execute;
+  }
+
+  async reveal(directory, { file } = {}) {
+    if (file) {
+      const info = await stat(file).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+        return null;
+      });
+      if (!info?.isFile()) throw new LifecycleError('NOT_FOUND', 'O arquivo de saída não está mais no local original.');
+    }
+    if (this.useDesktopBus) {
+      const runtime = this.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`;
+      // O servidor pode iniciar via MCP sem DISPLAY ou o endereço da sessão gráfica.
+      const env = { ...this.env, DBUS_SESSION_BUS_ADDRESS: this.env.DBUS_SESSION_BUS_ADDRESS || `unix:path=${path.join(runtime, 'bus')}` };
+      const method = file ? 'ShowItems' : 'ShowFolders';
+      const target = pathToFileURL(file || directory).href;
+      try {
+        await this.execute('gdbus', ['call', '--session', '--timeout', '4', '--dest', 'org.freedesktop.FileManager1', '--object-path', '/org/freedesktop/FileManager1', '--method', `org.freedesktop.FileManager1.${method}`, JSON.stringify([target]), ''], { timeout: 5_000, env });
+        return;
+      } catch {
+        // Ambientes sem FileManager1 ainda podem usar o abridor padrão.
+      }
+    }
+    try { await this.execute(this.binary, [directory], { timeout: 10_000, env: this.env }); }
+    catch (error) {
+      if (this.binary === 'explorer' && error.code === 1) return;
+      throw new LifecycleError('FILE_MANAGER_UNAVAILABLE', 'Não foi possível abrir o gerenciador de arquivos nesta sessão.', { reason: String(error.stderr || error.message).trim() });
+    }
   }
 }
 
