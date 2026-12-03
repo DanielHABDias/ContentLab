@@ -21,3 +21,14 @@ test('vídeo final sai sem metadados (etiquetas, capítulos e assinatura do x264
     expect(md5(output)).toBe(md5(input));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('o áudio final não carrega a assinatura "Lavc" do encoder AAC', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'contentlab-audio-sig-'));
+  try {
+    const raw = path.join(dir, 'raw.mp4'); const out = path.join(dir, 'out.mp4');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=d=2:s=160x90', '-f', 'lavfi', '-i', 'sine=d=2', '-c:v', 'libx264', '-c:a', 'aac', '-shortest', raw]);
+    await cleanMetadata({}, raw, out);
+    const audio = execFileSync('ffmpeg', ['-v', 'error', '-i', out, '-map', '0:a:0', '-c', 'copy', '-f', 'adts', '-'], { maxBuffer: 1 << 26 });
+    expect(audio.includes('Lavc')).toBe(false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -21,6 +21,28 @@ export async function cleanMetadata({ ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' }, 
   try {
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-map', '0', '-c', 'copy', ...sei, '-map_metadata', '-1', '-map_chapters', '-1', '-fflags', '+bitexact', '-movflags', '+faststart', temporary], { maxBuffer: 16 * 1024 * 1024 });
     await rename(temporary, target);
+    await stripAudioSignature({ ffmpeg }, target);
   } catch (error) { await rm(temporary, { force: true }); throw Object.assign(new Error(`Limpeza de metadados falhou: ${String(error.stderr || error.message).split('\n')[0]}`), { code: 'METADATA_CLEAN_FAILED' }); }
   return target;
+}
+
+/**
+ * O encoder AAC do ffmpeg grava "Lavc<versão>" dentro do áudio. Se a assinatura estiver lá, recodifica só o áudio
+ * com o modo bit a bit (sem a assinatura) e copia o vídeo. Sem assinatura, não toca no arquivo.
+ */
+export async function stripAudioSignature({ ffmpeg = 'ffmpeg' }, file) {
+  const target = path.resolve(file);
+  const has = await new Promise(resolve => {
+    const child = spawn(ffmpeg, ['-v', 'error', '-i', target, '-map', '0:a:0', '-c', 'copy', '-f', 'adts', '-'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    let tail = Buffer.alloc(0); let found = false;
+    child.stdout.on('data', chunk => { const joined = Buffer.concat([tail, chunk]); if (joined.includes('Lavc')) found = true; tail = joined.subarray(Math.max(0, joined.length - 8)); });
+    child.on('close', () => resolve(found)); child.on('error', () => resolve(false));
+  });
+  if (!has) return false;
+  const temporary = `${target}.audio.mp4`;
+  try {
+    await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', target, '-map', '0', '-c:v', 'copy', '-c:a', 'aac', '-flags:a', '+bitexact', '-b:a', '192k', '-map_metadata', '-1', '-map_chapters', '-1', '-fflags', '+bitexact', '-movflags', '+faststart', temporary], { maxBuffer: 16 * 1024 * 1024 });
+    await rename(temporary, target);
+    return true;
+  } catch (error) { await rm(temporary, { force: true }); throw error; }
 }
