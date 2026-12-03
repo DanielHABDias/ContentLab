@@ -19,7 +19,7 @@ export type { Beat, Direcao, Transicao } from './passagens';
  */
 export type Word = { start: number; end: number; text: string };
 export type MotionProps = {
-  plan: { fps: number; width: number; height: number; duration: number; beats: Beat[]; captions?: boolean; musicVolume?: number; duck?: number; pausas?: Array<{ em: number; duracao: number }>; musicPause?: number; musicFade?: number; musicStart?: number; musicParts?: Array<{ at: number; inicio?: number; duracao?: number }>; voiceVolume?: number; textura?: Textura };
+  plan: { fps: number; width: number; height: number; duration: number; beats: Beat[]; captions?: boolean; musicVolume?: number; duck?: number; pausas?: Array<{ em: number; duracao: number }>; musicPause?: number; musicFade?: number; musicStart?: number; musicRamp?: number; musicParts?: Array<{ at: number; inicio?: number; duracao?: number }>; voiceVolume?: number; textura?: Textura };
   assets: Record<string, Asset>;
   narration?: string | null; music?: string | null; words?: Word[];
   /** Personagem do projeto: arquivo da pose → PNG pronto (`pose` = nome sem o sufixo da variante) e os tons de cada pose. */
@@ -68,18 +68,26 @@ export const MotionVideo: React.FC<MotionProps> = (raw) => {
   const RISE = 1.5;
   // Uma pausa no quadro zero dá espaço à trilha antes da voz. Outras pausas dão espaço ao áudio da obra.
   const openingEnd = holes[0]?.start === 0 ? holes[0].end : 0;
-  const inHole = (t: number) => holes.some(h => h.start > 0 && t >= h.start - 0.2 && t < h.end + 0.2);
+  // Toda mudança de som é gradual (curva suave): nada sobe ou desce de uma vez.
+  const smooth = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
+  const EDGE = 0.3; // metade da janela de fade nas bordas de uma pausa (o áudio da obra entra e sai junto)
   const duck = plan.duck ?? 0.25; const base = plan.musicVolume ?? 0.5; const pauseLevel = plan.musicPause ?? 0.12;
   const fadeOut = plan.musicFade ?? 3;
+  const ramp = plan.musicRamp ?? 0;
   const underVoice = (t: number) => {
     if (!words.length) return 1;
     const after = t - (lastWordEnd + 0.3);
-    return after <= 0 ? duck : after >= RISE ? 1 : duck + (1 - duck) * (after / RISE);
+    return after <= 0 ? duck : after >= RISE ? 1 : duck + (1 - duck) * smooth(after / RISE);
   };
+  const holeWeight = (t: number) => Math.max(0, ...holes.filter(h => h.start > 0).map(h => smooth((t - (h.start - EDGE)) / (2 * EDGE)) * (1 - smooth((t - (h.end - EDGE)) / (2 * EDGE)))));
   const musicVolume = (f: number) => {
     const t = f / fps;
-    const opening = t < openingEnd ? Math.min(1, (openingEnd - t) / 0.22) : 0;
-    const level = opening > 0 ? duck + (1 - duck) * opening : inHole(t) ? pauseLevel : underVoice(t);
+    let level: number;
+    if (ramp > 0 && openingEnd > 0 && t < openingEnd + ramp) level = t < openingEnd ? 1 : 1 - (1 - duck) * smooth((t - openingEnd) / ramp);
+    else if (openingEnd > 0 && t < openingEnd) level = duck + (1 - duck) * Math.min(1, (openingEnd - t) / 0.22);
+    else level = underVoice(t);
+    const w = holeWeight(t);
+    level = level * (1 - w) + pauseLevel * w;
     const tail = fadeOut > 0 ? Math.min(1, Math.max(0, (plan.duration - t) / fadeOut)) : 1;
     return base * level * tail;
   };

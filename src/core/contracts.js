@@ -206,7 +206,7 @@ export const motionPlanSchema = z.object({
   narration: z.boolean().default(true),
   captions: z.boolean().default(true),
   // mediaId escolhe a trilha (padrão: a última importada); pausa = volume sob o áudio original; fade = saída no fim (s).
-  music: z.object({ volume: z.number().min(0).max(1).default(0.5), duck: z.number().min(0).max(1).default(0.25), mediaId: z.string().max(80).optional(), pausa: z.number().min(0).max(1).optional(), fade: z.number().min(0).max(15).optional(), inicio: z.number().min(0).max(3600).optional(),
+  music: z.object({ volume: z.number().min(0).max(1).default(0.5), duck: z.number().min(0).max(1).default(0.25), mediaId: z.string().max(80).optional(), pausa: z.number().min(0).max(1).optional(), rampa: z.number().min(0).max(10).optional(), fade: z.number().min(0).max(15).optional(), inicio: z.number().min(0).max(3600).optional(),
     // Trechos da trilha no vídeo: { at (vídeo), inicio (trilha), duracao? }. Sem trechos, a trilha toca do início (em loop).
     trechos: z.array(z.object({ at: z.number().min(0).max(7200), inicio: z.number().min(0).max(3600).default(0), duracao: z.number().min(0.5).max(7200).optional() })).max(12).optional() }).nullable().default({ volume: 0.5, duck: 0.25 }),
   // Pausas na narração para trechos com o áudio original da obra: `em` no tempo da narração montada.

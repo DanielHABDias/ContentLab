@@ -144,6 +144,10 @@ export const Camera: React.FC<{ children: React.ReactNode; push?: number; from?:
   return <AbsoluteFill style={{ transform: `scale(${s * (1 + Math.min(f, 300) * push)}) rotate(${Math.sin(f / 40) * 0.4}deg)`, filter: b > 0.2 ? `blur(${b}px)` : undefined }}>{children}</AbsoluteFill>;
 };
 
+/** O áudio original da obra entra e sai em fade (0,6 s): começa antes de a narração acabar e termina com a narração já de volta. */
+const SOM_FADE = 0.6;
+const smoothFade = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
+
 /** Mídia (imagem ou vídeo sem áudio) cobrindo a caixa, com Ken Burns: entrar, sair ou panorâmica. */
 export const Media: React.FC<{ asset: Asset | null; len: number; motion?: 'entrar' | 'sair' | 'panoramica' | 'fixo'; fit?: 'cover' | 'contain'; style?: React.CSSProperties; inicio?: number; som?: boolean; volume?: number; zoom?: number; foco?: string }> = ({ asset, len, motion = 'entrar', fit = 'cover', style: extra, inicio = 0, som = false, volume = 1, zoom = 1, foco }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig(); const beat = useObra();
@@ -157,5 +161,5 @@ export const Media: React.FC<{ asset: Asset | null; len: number; motion?: 'entra
   // Vídeo: `inicio` escolhe o trecho da fonte; `som` deixa ouvir o áudio original (trecho com pausa na narração).
   if (asset.kind !== 'video') return <Img src={asset.src} style={style} />;
   const flip = deveEspelhar(beat, asset);
-  return <OffthreadVideo src={asset.src} muted={!som} volume={som ? volume : 0} trimBefore={Math.max(0, Math.round(inicio * fps))} style={flip ? estiloEspelhado(style) : style} data-espelhada={flip ? '1' : undefined} />;
+  return <OffthreadVideo src={asset.src} muted={!som} volume={som ? (fr: number) => volume * smoothFade(fr / Math.max(1, Math.round(SOM_FADE * fps))) * smoothFade((len - fr) / Math.max(1, Math.round(SOM_FADE * fps))) : 0} trimBefore={Math.max(0, Math.round(inicio * fps))} style={flip ? estiloEspelhado(style) : style} data-espelhada={flip ? '1' : undefined} />;
 };
