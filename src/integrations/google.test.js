@@ -7,6 +7,7 @@ import { GoogleAuth, readPrivate, writePrivate } from './google-auth.js';
 import { GoogleApi, MIME } from './google-api.js';
 import { GoogleSync, documentContent, googleId, schemaIssues } from './google-sync.js';
 import { HEADERS } from './google-schema.js';
+import { ProductionIds } from '../core/production-ids.js';
 const dirs = [];
 const services = [];
 async function temp() { const d = await mkdtemp(path.join(os.tmpdir(), 'contentlab-google-')); dirs.push(d); return d; }
@@ -52,7 +53,7 @@ function fakeApi() { let next = 1; const files = []; let meta = { sheets: [] }; 
         return structuredClone(docs.get(id)); const old = docs.get(id); if (o.body.writeControl.requiredRevisionId !== old.revisionId)
         throw Error('revision conflict'); const text = o.body.requests.find(r => r.insertText).insertText.text; docs.set(id, { revisionId: 'r' + next++, body: { content: [{ endIndex: text.length + 2, paragraph: { elements: [{ textRun: { content: text + '\n' } }] } }] } }); return {}; } }; }
 async function service() { const api = fakeApi(), auth = { file: path.join(await temp(), 'unused.json'), status: async () => ({ connected: true, configured: true }), close() { } }; const sync = new GoogleSync({ dataDirectory: await temp() }, { api, auth }); services.push(sync); await sync.configure({ profile: 'diazverso' }); return { sync, api }; }
-const project = { id: 'project_test', revision: 1, title: 'VD_0013 — Teste', type: 'long', creative: { brief: { thesis: 'Tese' }, packaging: { titleA: 'A', titleB: 'B' }, script: { chapters: [{ title: 'Um', blocks: [{ type: 'narration', text: 'Fala 😀' }] }] } } };
+const project = { id: 'project_test', productionId: 'VD_0013', revision: 1, title: 'Teste', type: 'long', creative: { brief: { thesis: 'Tese' }, packaging: { titleA: 'A', titleB: 'B' }, script: { chapters: [{ title: 'Um', blocks: [{ type: 'narration', text: 'Fala 😀' }] }] } } };
 test('prepare repetido reutiliza pastas e abas; sincronização é idempotente e protege edição manual', async () => { const { sync, api } = await service(); await sync.prepare(); const count = api.files.length; await sync.prepare(); expect(api.files.length).toBe(count); let cfg = await sync.config(); await sync.syncProject(cfg, project); await writePrivate(sync.file, cfg); expect(api.values['Produções'][1].slice(0, 7)).toEqual(['VD_0013', 'LONGO', 'Tese', 'PLANEJADO', undefined, 'A', 'B']); expect(api.values.Config.find(r => r[0] === 'LAST_ID_VD')[1]).toBe('13'); expect(await sync.syncProject(cfg, project)).toMatchObject({ unchanged: true }); api.values['Produções'][1][11] = 'data manual'; await sync.syncProject(cfg, { ...project, revision: 2 }); expect(api.values['Produções'][1][11]).toBe('data manual'); api.values['Produções'][1][5] = 'editado no Google'; await expect(sync.syncProject(cfg, { ...project, revision: 3 })).rejects.toThrow('célula editada'); });
 test('Doc editado externamente bloqueia sobrescrita; UTF16 preserva emoji', async () => { const { sync, api } = await service(); await sync.prepare(); const cfg = await sync.config(); const r = await sync.syncProject(cfg, project); const doc = api.docStore.get(r.docId); expect(JSON.stringify(doc)).toContain('😀'); doc.revisionId = 'remote-change'; await expect(sync.syncProject(cfg, { ...project, revision: 2 })).rejects.toThrow('roteiro editado'); });
 test('row preexistente sem vínculo é conflito e não vira segunda produção', async () => { const { sync, api } = await service(); await sync.prepare(); api.values['Produções'].push(['VD_0013', 'LONGO', 'Outra produção']); const cfg = await sync.config(); await expect(sync.syncProject(cfg, project)).rejects.toThrow('não foi sobrescrito'); expect(api.values['Produções']).toHaveLength(2); });
@@ -68,12 +69,11 @@ test('retomada após criar Doc não assume propriedade de uma linha criada por o
 const connection={schema:'contentlab-google-connection-v1',channel:{name:'Diazverso'},installation:'install-test',rootId:'root-test',bridge:{url:'https://script.google.com/macros/s/deployment-test/exec',secret:'a'.repeat(64)}};
 test('JSON pessoal valida assinatura da conexão e nunca expõe segredo no status',async()=>{const fetcher=vi.fn(async()=>({ok:true,status:200,json:async()=>({ok:true,value:{rootId:'root-test',installation:'install-test'}})}));const auth=new GoogleAuth(await temp(),{fetcher});services.push(auth);await auth.configure(connection);expect(await auth.status()).toMatchObject({connected:true,mode:'personal',channelName:'Diazverso'});expect(JSON.stringify(await auth.status())).not.toContain(connection.bridge.secret);const envelope=JSON.parse(fetcher.mock.calls[0][1].body);expect(envelope.payload).not.toContain(connection.bridge.secret);expect(envelope.signature).toHaveLength(43);});
 test('JSON não pode apontar para servidor externo; redirecionamento inesperado é recusado',async()=>{const auth=new GoogleAuth(await temp(),{fetcher:vi.fn(async()=>({status:302,headers:new Map([['location','https://attacker.example/steal']])}))});services.push(auth);await expect(auth.configure({...connection,bridge:{...connection.bridge,url:'https://attacker.example/exec'}})).rejects.toThrow('inválida');await expect(auth.configure(connection)).rejects.toThrow('destino inesperado');expect((await auth.status()).connected).toBe(false);});
-test('acervo inclui produções ausentes e calcula sequências separadas a partir de registros e ledger',async()=>{const {sync,api}=await service();sync.app.registry={list:async()=>[]};await sync.prepare();api.values['Produções'].push(['VD_0015','LONGO','Tema','PUBLICADO','','Título antigo','','','','https://docs.google.com/document/d/old/edit']);api.values['Produções'].push(['SH_0004','SHORT','Tema curto','PRONTO']);api.values.Config.push(['LAST_ID_SH','7','Histórico']);api.values.Config.push(['OP_OLD','VD_0019','ID de produção removida']);const result=await sync.archive({query:'antigo'});expect(result.records).toHaveLength(1);expect(result.records[0]).toMatchObject({id:'VD_0015',localPath:null,scriptUrl:'https://docs.google.com/document/d/old/edit'});expect(result.next).toEqual({VD:20,SH:8});});
+test('acervo inclui produções ausentes e calcula sequências separadas a partir de registros e ledger',async()=>{const {sync,api}=await service();sync.app.registry={list:async()=>[]};await sync.prepare();api.values['Produções'].push(['VD_0015','LONGO','Tema','PUBLICADO','','Título antigo','','','','https://docs.google.com/document/d/old/edit']);api.values['Produções'].push(['SH_0004','SHORT','Tema curto','PRONTO']);api.values.Config.push(['LAST_ID_SH','7','Histórico']);api.values.Config.push(['OP_OLD','VD_0019','ID de produção removida']);const result=await sync.archive({query:'antigo'});expect(result.records).toHaveLength(1);expect(result.records[0]).toMatchObject({id:'VD_0015',localPath:null,scriptUrl:'https://docs.google.com/document/d/old/edit'});expect(result.next).toBe(20);});
 test('pastas obrigatórias são do canal informado, sem criar raiz Content Lab ou Diazverso fixa',async()=>{const {sync,api}=await service();const cfg=await sync.config();cfg.channelName='Canal Pixel';await writePrivate(sync.file,cfg);await sync.prepare();expect(api.files.some(f=>f.name==='Canal Pixel')).toBe(true);expect(api.files.some(f=>f.name==='Backgrounds')).toBe(true);expect(api.files.some(f=>f.name==='Diazverso')).toBe(false);expect(api.files.some(f=>f.name==='Canal do YT — V1.0 (Canal Pixel)')).toBe(true);});
 test('produção existente com identidade compatível reutiliza Doc e preserva campos manuais',async()=>{const {sync,api}=await service();await sync.prepare();const cfg=await sync.config(),folder=cfg.folders.Roteiros;const old=await api.create('VD_0013 — Teste',MIME.doc,folder,'legacy');api.values['Produções'].push(['VD_0013','LONGO','Tese','PAUSADO','ALTA','A','B','','',`https://docs.google.com/document/d/${old.id}/edit`,'','2026-12-01','','','PENDENTE','Minha observação']);await sync.syncProject(cfg,project);expect(api.files.filter(f=>f.mimeType===MIME.doc)).toHaveLength(1);expect(api.values['Produções'][1][3]).toBe('PAUSADO');expect(api.values['Produções'][1][11]).toBe('2026-12-01');expect(api.values['Produções'][1][15]).toBe('Minha observação');});
 test('acervo recupera hyperlinks de roteiro sem executar fórmulas ou aceitar javascript',async()=>{const {sync,api}=await service();sync.app.registry={list:async()=>[]};await sync.prepare();api.values['Produções'].push(['VD_0001','LONGO','Antigo','','','Vídeo','','','','=HYPERLINK("https://docs.google.com/document/d/real/edit";"Roteiro")']);const result=await sync.archive();expect(result.records[0].scriptUrl).toBe('https://docs.google.com/document/d/real/edit');api.values['Produções'][1][9]='=HYPERLINK("javascript:alert(1)";"Roteiro")';expect((await sync.archive()).records[0].scriptUrl).toBe('');});
 
- test('modo manual não reserva título remoto ao criar projeto offline',async()=>{const {sync,api}=await service();await sync.prepare();api.reserveId=vi.fn();expect(await sync.reserveTitle('Novo','long','op')).toBe('Novo');expect(api.reserveId).not.toHaveBeenCalled();});
 
 test('estrutura plana: Roteiros e Thumbnails sem subpastas Longos/Shorts, e destino legado continua valendo', async () => {
   const { sync, api } = await service(); await sync.prepare(); const cfg = await sync.config();
@@ -111,7 +111,88 @@ test('reenvio de um longo sincroniza as duas variantes mesmo após uma sincroniz
     .map(f => `https://drive.google.com/file/d/${f.id}/view`));
   expect(await sync.syncProject(cfg, withThumbnails, { manual: true })).toMatchObject({ unchanged: true });
 
-  await sync.syncProject(cfg, { ...withThumbnails, id: 'project_short', type: 'short', title: 'SH_0001 — Short' });
+  await sync.syncProject(cfg, { ...withThumbnails, id: 'project_short', productionId: 'SH_0001', type: 'short', title: 'Short' });
   expect(api.uploadImage.mock.calls.map(([name]) => name)).toEqual(['TH_0013_A', 'TH_0013_B', 'TH_0001']);
   expect(api.values['Produções'][2][8]).toBe('');
+});
+
+
+// --- ID de produção do app como ID da planilha, do Doc e das thumbnails ---
+const withIds = async () => { const ctx = await service(); const ids = new ProductionIds(await temp()); ctx.sync.app.registry = { productionIds: ids }; await ctx.sync.prepare(); return { ...ctx, ids }; };
+
+test('o productionId do app vira o ID da linha, do Doc e das thumbnails; sem reservar outro e sem prefixo no título', async () => {
+  const { sync, api, ids } = await withIds(); const cfg = await sync.config();
+  const image = path.join(await temp(), 'thumbnail.png');
+  await writeFile(image, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+A7ioAAAAASUVORK5CYII=', 'base64'));
+  sync.app.resolveMediaPath = async () => image; api.uploadImage = vi.fn((name, file, mime, parent, key) => api.create(name, mime, parent, key)); api.reserveId = vi.fn();
+  const media = ['a', 'b'].map(id => ({ id, kind: 'image', rights: 'owned' }));
+  const longo = { ...project, productionId: 'VD_0007', media, creative: { ...project.creative, packaging: { ...project.creative.packaging, thumbnailA: 'a', thumbnailB: 'b' } } };
+  const first = await sync.syncProject(cfg, longo);
+  expect(api.values['Produções'][1][0]).toBe('VD_0007');
+  expect(api.files.find(f => f.id === first.docId).name).toBe('VD_0007 — Teste');
+  expect(api.uploadImage.mock.calls.map(([name]) => name)).toEqual(['TH_0007_A', 'TH_0007_B']);
+  expect(api.values.Config.find(r => r[0] === 'LAST_ID_VD')[1]).toBe('7');
+  const docs = api.files.length;
+  expect(await sync.syncProject(cfg, longo)).toMatchObject({ unchanged: true });
+  await sync.syncProject(cfg, { ...longo, revision: 2 }); // reenvio da mesma produção não duplica linha nem arquivo
+  expect(api.values['Produções'].filter(r => r[0] === 'VD_0007')).toHaveLength(1); expect(api.files.length).toBe(docs);
+  // Short compartilha a mesma sequência: SH_0008 depois de VD_0007
+  await sync.syncProject(cfg, { id: 'short_1', productionId: 'SH_0008', revision: 1, title: 'Curto', type: 'short', creative: {} });
+  expect(api.values['Produções'].map(r => r[0]).slice(1)).toEqual(['VD_0007', 'SH_0008']);
+  expect(api.reserveId).not.toHaveBeenCalled();
+  expect((await ids.read()).last).toBe(7); // o contador do app alcançou a planilha (VD_0007) lida antes de gravar o Short
+});
+
+test('conflito: o app diz VD_0007 mas a planilha já tem outra produção VD_0007 — erro claro, nada gravado', async () => {
+  const { sync, api } = await withIds(); const cfg = await sync.config();
+  api.values['Produções'].push(['VD_0007', 'LONGO', 'Outra produção', 'PUBLICADO', '', 'Título alheio']);
+  const before = JSON.stringify(api.values), files = api.files.length;
+  await expect(sync.syncProject(cfg, { ...project, productionId: 'VD_0007' })).rejects.toThrow('ID já usado na planilha');
+  expect(JSON.stringify(api.values)).toBe(before); expect(api.files.length).toBe(files);
+});
+
+test('conflito entre prefixos: SH_0007 não entra se a planilha já tem VD_0007 (mesmo número)', async () => {
+  const { sync, api } = await withIds(); const cfg = await sync.config();
+  api.values['Produções'].push(['VD_0007', 'LONGO', 'Alheia']);
+  const before = JSON.stringify(api.values);
+  await expect(sync.syncProject(cfg, { id: 'short_1', productionId: 'SH_0007', revision: 1, title: 'Curto', type: 'short', creative: {} })).rejects.toThrow('ID já usado na planilha');
+  expect(JSON.stringify(api.values)).toBe(before);
+});
+
+test('ID reservado antes para outro projeto (ledger ou operação) também conta como usado', async () => {
+  const { sync, api } = await withIds(); const cfg = await sync.config();
+  api.values.Config.push(['CONTENTLAB_PROJECT_outro', 'VD_0009', 'Content Lab'], ['OP_x', 'VD_0010', 'Reserva antiga']);
+  await expect(sync.syncProject(cfg, { ...project, productionId: 'VD_0009' })).rejects.toThrow('ID já usado na planilha');
+  await expect(sync.syncProject(cfg, { ...project, productionId: 'VD_0010' })).rejects.toThrow('ID já usado na planilha');
+  expect(api.values['Produções']).toHaveLength(1);
+});
+
+test('planilha à frente do contador: o contador do app avança até o maior número, sem baixar nem reaproveitar', async () => {
+  const { sync, api, ids } = await withIds(); const cfg = await sync.config();
+  api.values['Produções'].push(['VD_0015', 'LONGO', 'Antiga'], ['SH_0004', 'SHORT', 'Curto antigo']);
+  api.values.Config.push(['LAST_ID_VD', '20', 'Histórico']);
+  await sync.syncProject(cfg, { ...project, productionId: 'VD_0003' }); // não colide: grava a linha VD_0003
+  expect(api.values['Produções'].map(r => r[0]).slice(1)).toEqual(['VD_0015', 'SH_0004', 'VD_0003']);
+  expect((await ids.read()).last).toBe(20);
+  expect(api.values.Config.find(r => r[0] === 'LAST_ID_VD')[1]).toBe('20'); // a marca-d'água não diminui
+  expect(await ids.assign({ projectId: 'proximo', type: 'short' })).toBe('SH_0021');
+  expect(await ids.advanceTo(5)).toBe(21); // nunca volta
+});
+
+test('reconcileCounter alcança a planilha antes de um projeto novo, só com Drive automático', async () => {
+  const { sync, api, ids } = await withIds();
+  api.values['Produções'].push(['VD_0015', 'LONGO', 'Antiga']);
+  expect(await sync.reconcileCounter()).toBeNull(); expect((await ids.read()).last).toBe(0); // modo manual: nada remoto
+  const cfg = await sync.config(); cfg.automatic = true; await writePrivate(sync.file, cfg);
+  expect(await sync.reconcileCounter()).toBe(15);
+  expect(await ids.assign({ projectId: 'novo', type: 'long' })).toBe('VD_0016');
+});
+
+test('projeto já vinculado a outro ID na planilha não é remapeado; sem productionId não sincroniza', async () => {
+  const { sync, api } = await withIds(); const cfg = await sync.config();
+  await sync.syncProject(cfg, project);
+  await expect(sync.syncProject(cfg, { ...project, productionId: 'VD_0002', revision: 2 })).rejects.toThrow('já está vinculado a VD_0013');
+  expect(api.values['Produções'].map(r => r[0]).slice(1)).toEqual(['VD_0013']);
+  const { productionId: _gone, ...semId } = project;
+  await expect(sync.syncProject(cfg, { ...semId, id: 'outro', revision: 1 })).rejects.toThrow('sem ID de produção');
 });

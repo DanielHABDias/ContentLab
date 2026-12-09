@@ -11,10 +11,6 @@ export class GoogleApi {
         if ((await this.auth.status?.())?.mode === 'personal') return this.auth.bridgeRequest({action:'sheetBatch',spreadsheetId:id,expected,requests});
         return this.sheets(id,':batchUpdate',{method:'POST',body:{requests}});
     }
-    async reserveId(spreadsheetId,prefix,operationId) {
-        if ((await this.auth.status?.())?.mode !== 'personal') return null;
-        return (await this.auth.bridgeRequest({action:'reserve',spreadsheetId,prefix,operationId})).id;
-    }
     async uploadImage(name,file,mime,parent,key) {
         const size=(await stat(file)).size;if(size>8*1024*1024)throw new Error('Thumbnail acima de 8 MB. Reduza a imagem antes de sincronizar.');
         const data=await readFile(file), body={name,mimeType:mime,parents:[parent],appProperties:{contentlabKey:key}};

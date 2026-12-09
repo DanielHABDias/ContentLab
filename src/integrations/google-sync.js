@@ -9,6 +9,17 @@ import { withProjectLock } from '../core/project-lock.js';
 import { readProjectDirectory } from '../server/project-registry.js';
 const hash = v => createHash('sha256').update(String(v)).digest('hex');
 const profileFor = cfg => cfg.channelName ? {rootName:cfg.channelName,sheetName:`Canal do YT — V1.0 (${cfg.channelName})`} : PROFILES[cfg.profile];
+const ID_LABEL = /\b(?:VD|SH)_(\d+)\b/g;
+const idNumber = id => Number(String(id).split('_')[1]);
+const titleWithoutLabel = title => String(title || '').replace(/^\s*(?:VD|SH)_\d{4,}\s*[—–-]\s*/, '');
+/** Maior número de produção já presente na planilha (IDs VD_/SH_ em qualquer aba e marcas-d'água LAST_ID_*). VD e SH dividem uma sequência só. */
+export function sheetHighestNumber(values) {
+    let highest = 0;
+    for (const v of Object.values(values).flat(2)) for (const m of String(v).matchAll(ID_LABEL)) highest = Math.max(highest, Number(m[1]));
+    for (const r of values.Config || []) if (/^LAST_ID_(?:VD|SH)$/.test(r[0] || '') || r[0] === 'LAST_ID') { const n = Number(r[1] || 0); if (Number.isSafeInteger(n) && n > 0) highest = Math.max(highest, n); }
+    if (!Number.isSafeInteger(highest)) throw new Error('ID de produção fora do intervalo suportado.');
+    return highest;
+}
 const cell = v => ({ userEnteredValue: { stringValue: String(v ?? '') } });
 export function googleId(v) { const s = String(v || '').trim(); if (!s || /^[\w-]+$/.test(s))
     return s; const u = new URL(s); if (!['drive.google.com', 'docs.google.com'].includes(u.hostname))
@@ -102,7 +113,7 @@ export class GoogleSync {
         // Drives já preparados com subpastas legadas continuam usando-as (ver groupFolder).
         cfg.folders[group] = (await this.ensure(group, MIME.folder, root.id, `${cfg.installation}:${group}`)).id;
         await save();
-    } await this.repair(cfg); cfg.prepared = true; cfg.error = null; await save(); return this.status(); }); }
+    } await this.repair(cfg); await this.#advanceCounter((await this.snapshot(cfg.spreadsheetId)).values); cfg.prepared = true; cfg.error = null; await save(); return this.status(); }); }
     row(sheetId, row, values) { return { updateCells: { range: { sheetId, startRowIndex: row, endRowIndex: row + 1, startColumnIndex: 0, endColumnIndex: values.length }, rows: [{ values: values.map(cell) }], fields: 'userEnteredValue' } }; }
     async repair(cfg) {
         let snap = await this.snapshot(cfg.spreadsheetId);
@@ -174,7 +185,9 @@ export class GoogleSync {
             if (['missing', 'invalid'].includes(entry.status)) { cfg.attempt.done++; continue; }
             try {
                 await record({ phase:'Conferindo projeto', projectPath: entry.path });
-                results.push(await this.syncProject(cfg, await readProjectDirectory(entry.path), { record, manual: Boolean(directory) }));
+                const local = await readProjectDirectory(entry.path);
+                const productionId = await this.app.registry?.productionIdFor?.(local, entry.path).catch(() => null) || local.productionId;
+                results.push(await this.syncProject(cfg, productionId ? { ...local, productionId } : local, { record, manual: Boolean(directory) }));
                 cfg.attempt.done++;
             } catch (error) { failures.push(`${entry.title || path.basename(entry.path)}: ${error.message}`); break; }
             await writePrivate(this.file, cfg);
@@ -197,16 +210,16 @@ export class GoogleSync {
     } }); }
     async syncProject(cfg, project, { record = async () => {}, manual = false } = {}) {
         const key = hash(project.id);
-        const prior = cfg.projects[key];
+        const id = project.productionId;
+        const early = cfg.projects[key];
         const pack = project.creative?.packaging || {};
         const variants = [['A', pack.thumbnailA || pack.thumbnailMediaId]];
         if (project.type !== 'short') variants.push(['B', pack.thumbnailB]);
         // Older project syncs could record a revision after uploading only the selected thumbnail.
         const hasThumbnails = variants.some(([, mediaId]) => mediaId);
-        if (prior?.revision === project.revision && (!manual || prior.manualRevision === project.revision) &&
-            (!hasThumbnails || prior.allThumbnailVariantsSynced))
-            return { id: prior.id, unchanged: true };
-        if (!prior?.id && !/\b(?:VD|SH)_\d{4,}\b/.test(project.title) && this.api.reserveId) { await record({ phase:'Reservando ID', projectId: project.id }); const reserved = await this.api.reserveId(cfg.spreadsheetId,project.type==='short'?'SH':'VD',key); if(reserved){cfg.projects[key]={id:reserved};await writePrivate(this.file,cfg);} }
+        if (early?.revision === project.revision && early.id === id && (!manual || early.manualRevision === project.revision) &&
+            (!hasThumbnails || early.allThumbnailVariantsSynced))
+            return { id: early.id, unchanged: true };
         const snap = await this.snapshot(cfg.spreadsheetId);
         if (schemaIssues(snap.meta, snap.values).length)
             throw new Error('As abas mudaram. Valide a estrutura novamente.');
@@ -217,33 +230,37 @@ export class GoogleSync {
             throw new Error('Vínculo da planilha alterado.');
         const rows = snap.values['Produções'];
         const prefix = project.type === 'short' ? 'SH' : 'VD';
-        const labels = project.title.match(/\b(?:VD|SH)_\d{4,}\b/g) || [];
-        if (labels.length > 1)
-            throw new Error('Título com IDs ambíguos.');
-        let id = cfg.projects[key]?.id || labels[0];
-        if (id && !id.startsWith(prefix + '_'))
+        // O ID da linha, do Doc e das thumbnails é o ID de produção do projeto no app; a planilha nunca aloca outro.
+        if (!/^(?:VD|SH)_\d{4,}$/.test(id || ''))
+            throw new Error('Projeto sem ID de produção. Abra-o no app para receber o ID antes de sincronizar.');
+        if (!id.startsWith(prefix + '_'))
             throw new Error('ID incompatível com o tipo do projeto.');
-        const counter = config.find(r => r[0] === `LAST_ID_${prefix}`);
-        if (!id && !counter && rows.slice(1).some(r => String(r[0] || '').startsWith(prefix + '_'))) throw new Error('Inicialize o contador com o histórico completo de IDs antes de reservar uma nova produção.');
-        let last = Number(counter?.[1] || 0);
-        if (!Number.isSafeInteger(last) || last < 0)
-            throw new Error('Contador de produção inválido.');
-        for (const v of [...rows, ...snap.values.Ideias, ...config].flat())
-            for (const m of String(v).matchAll(new RegExp(`\\b${prefix}_(\\d+)\\b`, 'g')))
-                last = Math.max(last, Number(m[1]));
-        if (!id) id = `${prefix}_${String(last + 1).padStart(4, '0')}`;
-        if (!prior) { cfg.projects[key] = {id}; await writePrivate(this.file,cfg); }
-        last = Math.max(last, Number(id.split('_')[1]));
-        if (!Number.isSafeInteger(last)) throw new Error('ID de produção fora do intervalo suportado.');
+        const number = idNumber(id);
+        if (!Number.isSafeInteger(number)) throw new Error('ID de produção fora do intervalo suportado.');
+        const linked = cfg.projects[key];
+        if (linked?.id && linked.id !== id) {
+            if (linked.docId || linked.managed) throw new Error(`${id}: este projeto já está vinculado a ${linked.id} na planilha. Nada foi gravado; confira o vínculo antes de continuar.`);
+            delete cfg.projects[key]; // só havia uma reserva antiga, sem Doc nem linha
+        }
+        const prior = cfg.projects[key];
+        // A sequência da planilha pode estar à frente do contador do app: o contador avança, nunca volta nem reaproveita.
+        const appLast = await this.#advanceCounter(snap.values);
+        const ledgerKey = `CONTENTLAB_PROJECT_${key}`;
+        const taken = message => new Error(`${id}: ID já usado na planilha${message}. Nada foi gravado.`);
+        const owner = config.find(r => String(r[0] || '').startsWith('CONTENTLAB_PROJECT_') && r[1] === id && r[0] !== ledgerKey);
+        if (owner) throw taken(' por outro projeto');
+        if (config.some(r => String(r[0] || '').startsWith('OP_') && r[1] === id)) throw taken(' (reservado antes)');
+        const sameNumber = rows.slice(1).find(r => r[0] !== id && /^(?:VD|SH)_\d+$/.test(r[0] || '') && idNumber(r[0]) === number);
+        if (sameNumber) throw taken(` (a linha ${sameNumber[0]} tem o mesmo número; longos e Shorts dividem a sequência)`);
         const hits = rows.map((r, i) => r[0] === id ? i : -1).filter(i => i >= 0);
         if (hits.length > 1)
             throw new Error(`${id} duplicado na planilha.`);
         const index = hits[0] ?? rows.length;
-        const ledgerKey = `CONTENTLAB_PROJECT_${key}`;
+        if (!prior) { cfg.projects[key] = {id}; await writePrivate(this.file,cfg); }
         if (index < rows.length && !prior?.managed && config.find(r=>r[0]===ledgerKey)?.[1]!==id) {
             const row=rows[index], pack=project.creative?.packaging||{}, thesis=project.creative?.brief?.thesis||'';
             const agrees=row[1]===(project.type==='short'?'SHORT':'LONGO')&&((pack.titleA&&row[5]===pack.titleA)||(thesis&&row[2]===thesis));
-            if(!agrees)throw new Error(`${id} já existe na planilha com outro conteúdo. Confira o vínculo; não foi sobrescrito.`);
+            if(!agrees)throw taken(' por outra produção (não foi sobrescrito)');
             const url=safeGoogleLink(row[9]);
             if(row[9]&&!url)throw new Error(`${id}: vínculo de roteiro inválido na planilha.`);
             if(url){const docId=googleId(url), expectedFolder=cfg.projects[key]?.folderId || this.groupFolder(cfg, 'Roteiros', project.type), f=await this.api.file(docId);if(f.mimeType!==MIME.doc||f.trashed||!f.parents?.includes(expectedFolder))throw new Error(`${id}: confira a identidade e pasta do roteiro existente.`);const remote=await this.api.docs(docId);cfg.projects[key]={...cfg.projects[key],id,docId,docHash:hash(docText(remote)),docRevision:remote.revisionId};await writePrivate(this.file,cfg);}
@@ -261,7 +278,7 @@ export class GoogleSync {
             if (files.length > 1)
                 throw new Error('Documentos duplicados.');
             await record({ phase:'Localizando ou criando roteiro', id, key:documentKey });
-            const f = files[0] || await this.api.create(`${id} — ${project.title}`, MIME.doc, folder, documentKey);
+            const f = files[0] || await this.api.create(`${id} — ${titleWithoutLabel(project.title)}`, MIME.doc, folder, documentKey);
             checkpoint = cfg.projects[key] = { ...checkpoint, id, docId: f.id };
             await writePrivate(this.file, cfg);
         }
@@ -321,10 +338,10 @@ export class GoogleSync {
             if((await stat(file)).size>8*1024*1024)throw new Error(`${id}: thumbnail acima de 8 MB.`);const bytes=await readFile(file);const digest=createHash('sha256').update(bytes).digest('hex');
             const mime=bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'image/png':bytes[0]===255&&bytes[1]===216?'image/jpeg':bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'?'image/webp':null;
             if(!mime)throw new Error(`${id}: formato da thumbnail ${variant} inválido.`);
-            const parent=this.groupFolder(cfg, 'Thumbnails', project.type),keyName=`${cfg.installation}:${key.slice(0,24)}:${variant}:${digest.slice(0,16)}`;
+            const digits=String(number).padStart(4,'0'),parent=this.groupFolder(cfg, 'Thumbnails', project.type),keyName=`${cfg.installation}:${key.slice(0,24)}:${variant}:${digest.slice(0,16)}`;
             const files=await this.api.list(`appProperties has { key='contentlabKey' and value='${quote(keyName)}' }`);if(files.length>1)throw new Error('Thumbnails duplicadas no Drive.');
             await record({phase:'Enviando thumbnail '+variant,id,variant,key:keyName,parent,sha256:digest,bytes:bytes.length});
-            const uploaded=files[0]||await this.api.uploadImage(project.type==='short'?`TH_${String(id).replace(/\D/g,'')}`:`TH_${String(id).replace(/\D/g,'')}_${variant}`,file,mime,parent,keyName);
+            const uploaded=files[0]||await this.api.uploadImage(project.type==='short'?`TH_${digits}`:`TH_${digits}_${variant}`,file,mime,parent,keyName);
             const verified=await this.api.file(uploaded.id);if(verified.mimeType!==mime||!verified.parents?.includes(parent)||verified.trashed)throw new Error('Thumbnail enviada para um destino incompatível.');
             await record({phase:'Thumbnail conferida '+variant,id,variant,fileId:uploaded.id,parent,sha256:digest});
             managed[column]=`https://drive.google.com/file/d/${uploaded.id}/view`;
@@ -338,7 +355,8 @@ export class GoogleSync {
         const updates = Object.entries(managed).map(([c, v]) => ({ updateCells: { range: { sheetId: props.sheetId, startRowIndex: index, endRowIndex: index + 1, startColumnIndex: Number(c), endColumnIndex: Number(c) + 1 }, rows: [{ values: [cell(v)] }], fields: 'userEnteredValue' } }));
         if (index >= props.gridProperties.rowCount)
             updates.unshift({ appendDimension: { sheetId: props.sheetId, dimension: 'ROWS', length: 100 } });
-        for (const [k, v] of [[`LAST_ID_${prefix}`, String(last)], [ledgerKey, id]]) {
+        const watermark = Math.max(appLast, sheetHighestNumber(snap.values), number);
+        for (const [k, v] of [['LAST_ID_VD', String(watermark)], [ledgerKey, id]]) {
             let i = config.findIndex(r => r[0] === k);
             if (i < 0) {
                 i = config.length;
@@ -363,26 +381,28 @@ export class GoogleSync {
     }
     async archive({query='',type='',status=''}={}) {
         const cfg=await this.config();
-        if(!cfg.spreadsheetId||!cfg.prepared)return {connected:false,records:[],next:{VD:1,SH:1},channelName:cfg.channelName||''};
+        if(!cfg.spreadsheetId||!cfg.prepared)return {connected:false,records:[],next:(await this.app.registry?.productionIds?.read().then(l=>l.last+1).catch(()=>1))||1,channelName:cfg.channelName||''};
         const snapshot=await this.snapshot(cfg.spreadsheetId);
         if(schemaIssues(snapshot.meta,snapshot.values).length)throw new Error('A planilha está fora do padrão. Confira os cabeçalhos.');
         const records=snapshot.values['Produções'].slice(1).filter(row=>/^(VD|SH)_\d+$/.test(row[0]||'')).map(row=>Object.fromEntries(HEADERS['Produções'].map((name,i)=>[name,row[i]??''])));
-        const next={VD:1,SH:1};
-        for(const prefix of Object.keys(next)){
-            let last=Number(snapshot.values.Config.find(r=>r[0]==='LAST_ID_'+prefix)?.[1]||0);
-            for(const row of Object.values(snapshot.values).flat())for(const value of row)for(const m of String(value).matchAll(new RegExp('\\b'+prefix+'_(\\d+)\\b','g')))last=Math.max(last,Number(m[1]));
-            next[prefix]=last+1;
-        }
+        // Uma sequência só para longos e Shorts: o próximo número passa do maior da planilha e do contador do app.
+        const appLast=await this.app.registry?.productionIds?.read().then(l=>l.last).catch(()=>0)||0;
+        const next=Math.max(sheetHighestNumber(snapshot.values),appLast)+1;
         const localProjects=await this.app.registry.list({withSize:false,discover:true});
         const linked=Object.entries(cfg.projects).map(([key,p])=>({...p,key}));
         const enriched=records.map(row=>{const link=linked.find(p=>p.id===row.ID);const local=link&&localProjects.find(p=>hash(p.id)===link.key&&!['missing','invalid'].includes(p.status));return {id:row.ID,type:row.TIPO,title:row['TÍTULO A']||row['TEMA / CONTEXTO']||row.ID,status:row.STATUS,topic:row['TEMA / CONTEXTO'],scriptUrl:safeGoogleLink(row.ROTEIRO),thumbnailA:safeGoogleLink(row['THUMBNAIL A']),thumbnailB:safeGoogleLink(row['THUMBNAIL B']),videoUrl:safeVideoLink(row['LINK YOUTUBE']),kitUrl:safeGoogleLink(row['KIT PUBLICAÇÃO']),notes:row['OBSERVAÇÕES'],localPath:local?.path||null};});
         const search=String(query).toLocaleLowerCase('pt-BR');
         return {connected:true,channelName:cfg.channelName||profileFor(cfg).rootName,next,records:enriched.filter(r=>(!type||r.type===type)&&(!status||r.status===status)&&(!search||[r.id,r.title,r.topic,r.notes].join(' ').toLocaleLowerCase('pt-BR').includes(search)))};
     }
-    async reserveTitle(title,type,operationId) {
+    /** Antes de atribuir o ID de um projeto novo: o contador do app alcança a sequência da planilha (só avança). Sem Drive automático, não faz nada. */
+    async reconcileCounter() {
         const cfg=await this.config();
-        if(!cfg.prepared||!cfg.automatic||/\b(?:VD|SH)_\d{4,}\b/.test(title))return title;
-        return this.exclusive(async()=>{const prefix=type==='short'?'SH':'VD';const id=await this.api.reserveId?.(cfg.spreadsheetId,prefix,hash(operationId));return id?`${id} — ${title}`:title;});
+        if(!cfg.prepared||!cfg.automatic||!this.app.registry?.productionIds)return null;
+        return this.exclusive(async()=>this.#advanceCounter((await this.snapshot(cfg.spreadsheetId)).values));
+    }
+    async #advanceCounter(values) {
+        const highest=sheetHighestNumber(values), ids=this.app.registry?.productionIds;
+        return ids?Math.max(highest,await ids.advanceTo(highest)):highest;
     }
     schedule(){clearTimeout(this.scheduled);this.scheduled=setTimeout(()=>this.tick(),2000);this.scheduled.unref();}
     start() { if (this.timer)

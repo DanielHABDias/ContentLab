@@ -39,11 +39,12 @@ Outras bibliotecas podem ser criadas pela pessoa. Não há pasta por vídeo. Pas
 
 ## Numeração e vínculos
 
-Vídeos longos usam VD e Shorts SH em sequências independentes. O maior ID encontrado na planilha e no ledger, mais o contador persistido, determina o próximo. Exemplo: VD_0015 → VD_0016, sem afetar SH. IDs já emitidos não são reutilizados após remoção de linha.
+O ID de produção do projeto no app (`VD_0003` longo, `SH_0004` Short; uma sequência só entre longos e Shorts, nunca reutilizada) é o mesmo ID da linha da planilha, do Doc de roteiro (`VD_0003 — título`) e das thumbnails (`TH_0003_A` e `TH_0003_B` no longo, `TH_0004` no Short). A planilha não aloca ID próprio e o título do projeto não recebe prefixo.
 
-No conector pessoal, a reserva acontece sob `ScriptLock`, com contador e operação idempotente escritos juntos. Novos projetos conectados recebem seu ID antes da criação local. Uma reserva interrompida pode deixar um número sem projeto; esse número permanece emitido e não é reciclado. Quando o mesmo pedido é retomado, ele devolve o mesmo ID.
-
-Projetos locais antigos com ID no título mantêm esse ID. Uma linha existente só é vinculada automaticamente quando ID/tipo e título A ou tese coincidem; o Doc precisa ter MIME/pasta válidos. Conteúdo incompatível vira pendência, em vez de outra produção ou sobrescrita cega. Campos manuais são preservados.
+- **Sequência da planilha à frente do app.** Ao preparar a estrutura, antes de criar um projeto novo (com Drive automático) e a cada sincronização, o contador do app sobe para pelo menos o maior número encontrado na planilha (IDs VD_/SH_ em qualquer aba e marcas `LAST_ID_*` da aba Config). Ele só avança: nunca baixa nem reaproveita número. A marca `LAST_ID_VD` da Config recebe o maior número da sequência compartilhada e também nunca diminui.
+- **Conflito.** Se a planilha já tem outra produção com o mesmo número (mesmo ID, ou o mesmo número com outro prefixo), ou o ID foi reservado antes para outro projeto, a sincronização falha com `ID já usado na planilha`, sem gravar planilha, Doc nem thumbnail. Uma linha só é assumida quando ID, tipo e título A ou tese coincidem; o Doc precisa ter MIME/pasta válidos. Campos manuais são preservados.
+- **Projeto já vinculado a outro ID.** Um projeto com Doc ou linha sob outro ID não é remapeado: a sincronização falha explicando o vínculo. Um projeto sem ID de produção não sincroniza; abra-o no app para recebê-lo.
+- **Idempotência.** Reenviar o mesmo projeto reutiliza a linha, o Doc e as thumbnails (identificados por hash e chave de operação) e não duplica nada.
 
 ## Segurança e limites
 
@@ -55,7 +56,7 @@ O JSON importado fica na pasta privada `google/` dos dados do aplicativo (arquiv
 
 **Desconectar remove a credencial deste computador**, preservando os arquivos e vínculos. Para revogar uma cópia do JSON em outro lugar, desative a implantação ou altere `SECRET` nas propriedades do script e gere outro JSON.
 
-Planilhas não oferecem compare-and-swap. O conector serializa reservas e compara os valores lidos antes de aplicar o batch sob a mesma trava; outros escritores que não usam esse conector e edições humanas ainda exigem coordenação. Docs editados externamente são detectados por conteúdo/revisão e bloqueiam sobrescrita posterior. Respostas perdidas são reconciliadas pelo conteúdo esperado e pelos ledgers. Há limites e quotas do Apps Script/Google; erros ficam visíveis e os arquivos locais são preservados.
+Planilhas não oferecem compare-and-swap. O conector serializa as gravações e compara os valores lidos antes de aplicar o batch sob a mesma trava; outros escritores que não usam esse conector e edições humanas ainda exigem coordenação. Docs editados externamente são detectados por conteúdo/revisão e bloqueiam sobrescrita posterior. Respostas perdidas são reconciliadas pelo conteúdo esperado e pelos ledgers. Há limites e quotas do Apps Script/Google; erros ficam visíveis e os arquivos locais são preservados.
 
 A compatibilidade com OAuth desktop anterior permanece no núcleo para instalações existentes, mas não é o tutorial nem o caminho principal desta tela.
 

@@ -21,6 +21,7 @@ test('lê o número que abre o título', () => {
   expect(titleNumber('Short — sem número')).toBeNull();
   expect(titleNumber('12345 — cinco dígitos')).toBeNull();
   expect(titleNumber('000 — zero')).toBeNull();
+  expect(titleNumber('VD_0015 — Rótulo do Drive')).toBe(15);
 });
 
 test('uma sequência só entre longos e Shorts, idempotente por projeto', async () => {
@@ -92,4 +93,12 @@ test('contador corrompido falha alto, sem sobrescrever', async () => {
   await writeFile(path.join(root, 'production-counter.json'), '{ quebrado');
   await expect(new ProductionIds(root).assign({ projectId: 'x', type: 'long' })).rejects.toThrow(/ilegível/);
   expect(await readFile(path.join(root, 'production-counter.json'), 'utf8')).toBe('{ quebrado');
+});
+
+test('advanceTo sobe o contador até o número da planilha, nunca baixa e o próximo passa dele', async () => {
+  const ids = new ProductionIds(await tmp());
+  expect(await ids.advanceTo(15)).toBe(15);
+  expect(await ids.advanceTo(4)).toBe(15);
+  expect(await ids.assign({ projectId: 'a', type: 'long' })).toBe('VD_0016');
+  await expect(ids.advanceTo(-1)).rejects.toThrow('inválido');
 });

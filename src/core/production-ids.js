@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 const SCHEMA = 'contentlab-production-counter-v1';
-const TITLE_NUMBER = /^\s*(\d{1,4})\s*[—–-]/;
+const TITLE_NUMBER = /^\s*(?:(?:VD|SH)_)?(\d{1,4})\s*[—–-]/;
 
 export const productionPrefix = type => (type === 'short' ? 'SH' : 'VD');
 export const formatProductionId = (type, number) => `${productionPrefix(type)}_${String(number).padStart(4, '0')}`;
@@ -34,6 +34,18 @@ export class ProductionIds {
 
   /** ID já atribuído a um projeto (pasta), ou null. Não escreve nada. */
   async get(projectId) { return (await this.#readLedger()).assigned[projectId]?.id ?? null; }
+
+  /** Reconciliação com a planilha: o contador sobe para pelo menos `number`. Nunca baixa nem reaproveita; devolve o maior número emitido. */
+  async advanceTo(number) {
+    if (!Number.isSafeInteger(number) || number < 0) throw new Error('Número de produção inválido.');
+    return await this.#exclusive(async () => {
+      const ledger = await this.#readLedger();
+      if (number <= ledger.last) return ledger.last;
+      ledger.last = number;
+      await this.#write(ledger);
+      return number;
+    });
+  }
 
   /** Criação nova: o próximo número depois do maior já emitido. Idempotente por projeto. */
   async assign({ projectId, type }) {

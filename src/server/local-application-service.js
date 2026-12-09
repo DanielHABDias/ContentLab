@@ -242,7 +242,7 @@ export class LocalApplicationService {
     if (!title?.trim()) throw new Error('Informe o título do projeto');
     if (narrationBy) await this.#requireNarrationChoice(narrationBy);
     await this.ready();
-    title = await this.google.reserveTitle(title,type,randomUUID());
+    await this.google.reconcileCounter().catch(() => null); // o contador alcança a planilha antes de atribuir o ID; offline não bloqueia
     const id = await this.#availableId(parentDirectory || this.projectsDirectory, slug(title));
     const root = path.resolve(parentDirectory || this.projectsDirectory);
     // ID de produção único (VD_ longo, SH_ Short), atribuído uma vez e imutável; o número nunca é reutilizado.
