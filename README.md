@@ -47,6 +47,10 @@ Abra o endereço local mostrado. O comando inicia a interface e a API local junt
 
 Os dados padrão ficam em `.contentlab/`: projetos criados sem pasta escolhida ficam em `.contentlab/projects`, mídias deduplicadas em `.contentlab/media` e o registro de recentes em `.contentlab/recent-projects.json`. Defina `CONTENTLAB_DATA_DIR` para usar outra raiz. O registro de recentes guarda caminho, ID e título; um caminho ausente ou inválido continua listado com aviso até ser removido dos Recentes.
 
+**ID de produção.** Todo projeto tem um ID único entre vídeos longos e Shorts, numa sequência só e nunca reutilizada: `VD_0003` (longo) ou `SH_0004` (Short). Ele é atribuído na criação (interface, `project_create`, CLI `project.create`), é imutável e aparece no cartão e no cabeçalho do projeto e em `project_list`/`project_get`/`project.inspect` (`productionId`). O contador fica em `production-counter.json`, ao lado de `recent-projects.json` (escrita atômica e trava entre processos). Projetos criados antes disso são migrados na primeira leitura: se o título começa com um número (`001 — …`) e ele está livre, o projeto assume esse número; os demais recebem os menores números livres em ordem de criação. Títulos, pastas e `project.json` dos projetos existentes não mudam. O ID de produção do Content Lab é independente dos IDs `VD_`/`SH_` da planilha do Google Drive (sequências separadas por tipo; veja `docs/GOOGLE-DRIVE.md`).
+
+**Publicação e agendamento (registro manual).** O Content Lab nunca publica nem agenda no YouTube: a pessoa registra no app (ou por `project_publication_set`) o que fez lá. A data pode ser futura: marcado com data depois de hoje (data local) o projeto fica **Agendado**; quando o dia chega, vira **Publicado** sozinho (estado derivado na leitura, nada é regravado). Filtros da lista: Em produção, Agendados, Publicados e Todos; agendado não conta como publicado nem como em produção.
+
 No Linux, os seletores nativos usam `zenity`. Se ele não estiver disponível, instale-o pelo gerenciador do sistema. Cancelar um seletor não altera o projeto.
 
 ## Configurações, armazenamento e recuperação

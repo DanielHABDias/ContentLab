@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { readProjectDirectory } from './project-registry.js';
+import { publicationState } from '../core/publication.js';
 import { NarrationStore, scenesFromScript } from '../audio/narration-service.js';
 import { TranscriptStore, validWordTimings, hasRunawayRepetition } from '../media/transcript-store.js';
 import { alignWindows, impact, planMotion } from './motion-planner.js';
@@ -620,7 +621,7 @@ export class ProductionOperations {
     const active = project.stages.find(stage => ['active', 'changes_requested', 'invalidated'].includes(stage.state)) || null;
     const openRequests = (project.changeRequests || []).filter(item => item.status === 'open');
     return {
-      id: project.id, title: project.title, type: project.type, aspectRatio: project.aspectRatio, mode: project.mode, pauseAt: project.pauseAt || [], narrationBy: project.narrationBy ?? null, revision: project.revision,
+      id: project.id, productionId: await this.app.registry.productionIdFor(project, directory).catch(() => project.productionId ?? null), title: project.title, type: project.type, publicationState: publicationState(project.publication, this.app.registry.today()), publishedAt: project.publication?.publishedAt ?? null, aspectRatio: project.aspectRatio, mode: project.mode, pauseAt: project.pauseAt || [], narrationBy: project.narrationBy ?? null, revision: project.revision,
       currentStage: active ? { id: active.id, state: active.state, revision: active.revision, missing: missingStageArtifacts(project, active.id) } : null,
       stages: project.stages.map(stage => ({ id: stage.id, state: stage.state })),
       changeRequests: openRequests.map(item => ({ stageId: item.stageId, reason: item.reason, author: item.author })),

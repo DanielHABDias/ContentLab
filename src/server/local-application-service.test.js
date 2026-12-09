@@ -17,6 +17,25 @@ test('cria projeto real e o registra nos recentes', async () => {
   expect(await service.listProjects()).toMatchObject([{ id: 'meu_video_real', path: path.join(root, 'workspace', 'meu_video_real') }]);
 });
 
+test('cada projeto novo recebe um ID de produção único, numa sequência só entre longos e Shorts, e a cópia ganha outro', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'contentlab-prodid-')); roots.push(root);
+  const service = new LocalApplicationService({ dataDirectory: path.join(root, 'data') });
+  const parentDirectory = path.join(root, 'w');
+  const [one, two, three] = await Promise.all([
+    service.createProject({ title: 'Longo um', type: 'long', aspectRatio: '16:9', parentDirectory }),
+    service.createProject({ title: 'Short dois', type: 'short', aspectRatio: '9:16', parentDirectory }),
+    service.createProject({ title: 'Longo três', type: 'long', aspectRatio: '16:9', parentDirectory }),
+  ]);
+  const ids = [one, two, three].map(item => item.project.productionId);
+  expect(new Set(ids.map(id => id.slice(3))).size).toBe(3);
+  expect(ids.map(id => id.slice(3)).sort()).toEqual(['0001', '0002', '0003']);
+  expect(two.project.productionId).toMatch(/^SH_000\d$/); expect(one.project.productionId).toMatch(/^VD_000\d$/);
+  expect(one.card.productionId).toBe(one.project.productionId);
+  const copy = await service.duplicateProject({ path: one.path });
+  expect(copy.project.productionId).toBe('VD_0004');
+  expect((await service.listProjects()).find(card => card.id === one.project.id).productionId).toBe(one.project.productionId);
+});
+
 test('guarda o modo de produção e deixa quem narra para a etapa Narração', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'contentlab-flow-')); roots.push(root);
   const service = new LocalApplicationService({ dataDirectory: path.join(root, 'data') });

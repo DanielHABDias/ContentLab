@@ -96,7 +96,7 @@ export function createMcpServer() {
 
   tool(server, 'contentlab_stop', 'Desliga o Content Lab. Sem force, recusa e lista o trabalho em andamento.', { force: z.boolean().default(false) }, async ({ force }) => api('/server/shutdown', { force }));
 
-  tool(server, 'project_list', 'Lista os projetos dos Recentes (título, tipo, etapa, caminho).', {}, async () => ({ projects: (await api('/projects')).projects.map(item => ({ id: item.id, title: item.title, type: item.type, aspectRatio: item.aspectRatio, stage: item.stage, status: item.status, path: item.path })) }));
+  tool(server, 'project_list', 'Lista os projetos dos Recentes (productionId VD_0003/SH_0004, título, tipo, etapa, estado de publicação none/scheduled/published, caminho).', {}, async () => ({ projects: (await api('/projects')).projects.map(item => ({ id: item.id, productionId: item.productionId ?? null, title: item.title, type: item.type, aspectRatio: item.aspectRatio, stage: item.stage, status: item.status, publicationState: item.publicationState ?? 'none', publishedAt: item.publishedAt ?? null, path: item.path })) }));
 
   const flowFields = {
     mode: z.enum(['review', 'autonomous']).describe('"autonomous": vai da ideia ao render sozinho e entrega; "review": para ao fim de cada etapa e espera o OK da pessoa'),
@@ -104,10 +104,10 @@ export function createMcpServer() {
   };
   const flowOf = project => ({ mode: project.mode, narrationBy: project.narrationBy ?? null });
 
-  tool(server, 'project_create', 'Cria um projeto real (aparece nos Recentes do app) com o fluxo combinado com a pessoa: tudo automático até o render ou etapa por etapa. Quem narra NÃO se decide aqui: fica para a etapa Narração.', {
+  tool(server, 'project_create', 'Cria um projeto real (aparece nos Recentes do app) com ID de produção próprio (productionId: VD_0003 para longo, SH_0004 para Short; uma sequência só, nunca reutilizada, imutável; não digite número no título) e o fluxo combinado com a pessoa: tudo automático até o render ou etapa por etapa. Quem narra NÃO se decide aqui: fica para a etapa Narração.', {
     title: z.string().min(1).max(120), type: z.enum(['long', 'short']), aspectRatio: z.enum(['16:9', '9:16', '1:1', '4:5']).optional(),
     mode: flowFields.mode.default('review'),
-  }, async ({ title, type, aspectRatio, mode }) => { const created = await api('/projects/create', { title, type, aspectRatio: aspectRatio || (type === 'short' ? '9:16' : '16:9'), mode }); return { path: created.path, id: created.project.id, revision: created.project.revision, ...flowOf(created.project), aspectRatio: created.project.aspectRatio }; });
+  }, async ({ title, type, aspectRatio, mode }) => { const created = await api('/projects/create', { title, type, aspectRatio: aspectRatio || (type === 'short' ? '9:16' : '16:9'), mode }); return { path: created.path, id: created.project.id, productionId: created.project.productionId ?? null, revision: created.project.revision, ...flowOf(created.project), aspectRatio: created.project.aspectRatio }; });
 
   tool(server, 'project_flow_set', 'Muda o fluxo de um projeto: o modo (automático ou etapa por etapa) e, na etapa Narração, quem narra. narrationBy="ai" é recusado enquanto não houver perfil de voz gravado.', { path: projectPath, mode: flowFields.mode.optional(), narrationBy: flowFields.narrationBy.optional() }, async ({ path, ...changes }) => {
     const { project } = await openProject(path);
@@ -115,10 +115,10 @@ export function createMcpServer() {
     return { revision: updated.project.revision, ...flowOf(updated.project) };
   });
 
-  tool(server, 'project_publication_set', 'Marca ou desmarca o projeto como publicado (a pessoa publica; o Content Lab nunca publica). Só use quando a pessoa disser que o vídeo já está no ar. Publicados somem do filtro “Em produção”. publishedAt AAAA-MM-DD; null = data desconhecida.', { path: projectPath, published: z.boolean(), publishedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), url: z.string().url().nullable().optional() }, async ({ path, ...value }) => {
+  tool(server, 'project_publication_set', 'Registra, ou desfaz, a publicação do projeto: marcação manual da pessoa. O Content Lab nunca publica nem agenda no YouTube; isto só guarda o que ela fez lá. Só use quando a pessoa disser que o vídeo já está no ar ou que já agendou. publishedAt AAAA-MM-DD pode ser FUTURA: published=true com data depois de hoje (data local) = “agendado”; quando o dia chega, vira “publicado” sozinho, sem nova chamada. null = data desconhecida (conta como publicado). Publicados e agendados somem do filtro “Em produção”.', { path: projectPath, published: z.boolean(), publishedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), url: z.string().url().nullable().optional() }, async ({ path, ...value }) => {
     const { project } = await openProject(path);
     const updated = await api('/projects/action', { path, baseRevision: project.revision, action: { type: 'publication.set', ...value } });
-    return { revision: updated.project.revision, publication: updated.project.publication };
+    return { revision: updated.project.revision, publication: updated.project.publication, publicationState: updated.card?.publicationState ?? 'none' };
   });
 
   tool(server, 'project_get', 'Resumo do projeto: etapa atual e o que falta, estados das etapas, pedidos de mudança, textos, mídias e timeline.', { path: projectPath }, async ({ path }) => summary(path));

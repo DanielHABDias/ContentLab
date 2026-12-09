@@ -4,7 +4,7 @@ import { localApi } from './local-api.js';
 import { mediaUrl } from './MediaLibrary.jsx';
 import { outputUrl } from './MotionStudio.jsx';
 import { packagingVariants } from '../core/workflow.js';
-import { PublicationControl, PublishedBadge } from './Publication.jsx';
+import { ProductionIdTag, PublicationControl, PublishedBadge, ScheduledBadge, stateOf } from './Publication.jsx';
 
 /** O projeto chegou ao fim da edição: a tela de apresentação substitui o fluxo ao abrir. */
 export const isProjectFinished = project => project.stages.some(stage => stage.id === 'edit' && stage.state === 'approved');
@@ -58,9 +58,9 @@ export function PublishView({ details, busy = false, onSetPublication, onBack, o
     <button className="text-button" aria-label="Voltar aos projetos" onClick={onBack}><ArrowLeft size={16}/> Projetos</button>
     <header className="publish-hero">
       <div>
-        <span className="eyebrow">{vertical ? 'Short · 9:16' : `Vídeo longo · ${project.aspectRatio}`}</span>
+        <span className="eyebrow"><ProductionIdTag id={project.productionId}/>{vertical ? 'Short · 9:16' : `Vídeo longo · ${project.aspectRatio}`}</span>
         <h1>{project.title}</h1>
-        {project.publication?.published ? <PublishedBadge at={project.publication.publishedAt}/> : <span className={`publish-status ${reviewed ? 'ready' : ''}`}><Check size={14} aria-hidden="true"/> {reviewed ? 'Pronto para publicar' : 'Edição concluída'}</span>}
+        {project.publication?.published ? (stateOf(project) === 'scheduled' ? <ScheduledBadge at={project.publication.publishedAt}/> : <PublishedBadge at={project.publication.publishedAt}/>) : <span className={`publish-status ${reviewed ? 'ready' : ''}`}><Check size={14} aria-hidden="true"/> {reviewed ? 'Pronto para publicar' : 'Edição concluída'}</span>}
       </div>
       <div className="publish-actions">
         {onSetPublication && <PublicationControl project={project} busy={busy} onSet={onSetPublication} showBadge={false}/>}

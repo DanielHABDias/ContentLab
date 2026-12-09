@@ -50,6 +50,7 @@ export class ProjectStore {
       const current = await this.read(projectId);
       if (current.revision !== expectedRevision) throw new Error(`Conflito de revisão: esperado ${expectedRevision}, atual ${current.revision}`);
       const next = parseProject(await mutate(structuredClone(current)));
+      if (current.productionId !== next.productionId) throw new Error('O ID de produção é imutável');
       if (next.id !== current.id || next.revision !== current.revision + 1) throw new Error('Atualização deve preservar o ID e incrementar uma revisão');
       await this.#commit(directory, next, event);
       return next;

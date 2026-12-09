@@ -254,6 +254,8 @@ export const characterSchema = z.object({
 export const projectSchema = z.object({
   schema: z.literal('contentlab-project-v1'),
   id: idSchema,
+  // ID de produção (VD_0003 longo, SH_0004 Short): uma sequência só, atribuída na criação e imutável.
+  productionId: z.string().regex(/^(?:VD|SH)_\d{4,}$/).optional(),
   title: z.string().min(1),
   type: z.enum(['long', 'short', 'custom']),
   aspectRatio: aspectRatioSchema,
@@ -271,7 +273,9 @@ export const projectSchema = z.object({
   timeline: timelineSchema,
   motion: motionPlanSchema.nullable().default(null),
   character: characterSchema.nullable().default(null),
-  // Marcado pela pessoa depois de publicar (o Content Lab nunca publica). Não é etapa de aprovação: reabrir etapas não desfaz.
+  // Registro manual da pessoa (o Content Lab nunca publica nem agenda no YouTube). `publishedAt` pode ser FUTURA: published + data
+  // depois de hoje = “agendado”, derivado na leitura (core/publication.js); ao chegar a data vira “publicado” sem gravar nada.
+  // Não é etapa de aprovação: reabrir etapas não desfaz.
   publication: z.object({ published: z.boolean().default(false), publishedAt: z.string().max(40).nullable().default(null), url: z.string().max(500).nullable().default(null) }).default({ published: false, publishedAt: null, url: null }),
   creative: z.object({
     brief: z.object({ thesis: z.string(), audience: z.string(), promise: z.string(), notes: z.string() }),

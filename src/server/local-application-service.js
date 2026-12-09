@@ -224,7 +224,8 @@ export class LocalApplicationService {
     const project = await readProjectDirectory(directory);
     const history = await this.#history(directory);
     const mediaStatus = await Promise.all(project.media.map(async item => { const resolved = await this.resolveMediaPath(item); return { id: item.id, available: Boolean(resolved), ...(resolved && resolved !== item.uri ? { resolvedPath: resolved } : {}) }; }));
-    return { project, history, mediaStatus, path: path.resolve(directory) };
+    const productionId = await this.registry.productionIdFor(project, directory).catch(() => null);
+    return { project: productionId ? { ...project, productionId } : project, history, mediaStatus, path: path.resolve(directory) };
   }
 
   async registerProject(directory) {
@@ -244,8 +245,10 @@ export class LocalApplicationService {
     title = await this.google.reserveTitle(title,type,randomUUID());
     const id = await this.#availableId(parentDirectory || this.projectsDirectory, slug(title));
     const root = path.resolve(parentDirectory || this.projectsDirectory);
+    // ID de produção único (VD_ longo, SH_ Short), atribuído uma vez e imutável; o número nunca é reutilizado.
+    const productionId = await this.registry.productionIds.assign({ projectId: id, type });
     const project = {
-      schema: 'contentlab-project-v1', id, title: title.trim(), type, aspectRatio, mode, pauseAt: [...new Set(pauseAt)], narrationBy, revision: 1,
+      schema: 'contentlab-project-v1', id, productionId, title: title.trim(), type, aspectRatio, mode, pauseAt: [...new Set(pauseAt)], narrationBy, revision: 1,
       stages: createWorkflow(), media: [],
       timeline: { schema: 'contentlab-timeline-v1', fps: 30, durationInFrames: 300, aspectRatio, safeArea: { top: .05, right: .05, bottom: aspectRatio === '9:16' ? .15 : .08, left: .05 }, tracks: [
         { id: 'visual_main', kind: 'visual', name: 'Principal', muted: false, locked: false, clips: [] },
@@ -350,7 +353,9 @@ export class LocalApplicationService {
     const parent = path.dirname(absolute);
     const target = path.join(parent, id);
     await this.activities.track(absolute, 'mudança de ID', async () => {
+      await this.registry.productionIdFor(project, absolute).catch(() => null); // garante o ID de produção antes de a pasta mudar
       const next = await new ProjectStore(parent).changeId(project.id, baseRevision, id);
+      await this.registry.productionIds.rekey(project.id, next.id).catch(() => null);
       await this.registry.relocate(absolute, target, { id: next.id, title: next.title });
     });
     return await this.registerProject(target);
@@ -363,7 +368,8 @@ export class LocalApplicationService {
     const parent = path.dirname(absolute);
     const nextTitle = title?.trim() || `${source.title} (cópia)`;
     const id = await this.#availableId(parent, slug(nextTitle));
-    const copy = { ...structuredClone(source), id, title: nextTitle, revision: 1 };
+    const { productionId: _original, ...rest } = structuredClone(source);
+    const copy = { ...rest, id, title: nextTitle, revision: 1 }; // a cópia é outra produção: ganha ID próprio ao registrar
     await new ProjectStore(parent).create(copy, { duplicatedFrom: { id: source.id, path: absolute, revision: source.revision } });
     return await this.registerProject(path.join(parent, id));
   }

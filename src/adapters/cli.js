@@ -3,12 +3,14 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { AgentService } from '../core/agent-service.js';
 import { ProjectStore } from '../core/project-store.js';
+import { ProductionIds } from '../core/production-ids.js';
 import { PackageService } from '../package/package-service.js';
 import { readCharacterPack } from '../core/character-pack.js';
 
 const [command, argument] = process.argv.slice(2);
 const root = process.env.CONTENTLAB_DATA_DIR || path.resolve('.contentlab/projects');
-const service = new AgentService(new ProjectStore(root));
+// O contador de IDs de produção fica ao lado do registro de projetos (a pasta de dados, pai de `projects`; CONTENTLAB_APP_DATA_DIR força outra).
+const service = new AgentService(new ProjectStore(root), { productionIds: new ProductionIds(process.env.CONTENTLAB_APP_DATA_DIR || (path.basename(root) === 'projects' ? path.dirname(root) : root)) });
 const packages = new PackageService();
 
 /** Chama a API local do app aberto (porta CONTENTLAB_PORT, padrão 4173). */

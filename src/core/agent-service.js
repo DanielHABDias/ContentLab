@@ -1,14 +1,21 @@
 import { parseOperation, parseProject } from './contracts.js';
 import { approveStage, planAutonomousStage, reopenStage, requestChanges } from './workflow.js';
+import { localToday } from './publication.js';
 import { applyTimelineCommands, validateTimeline } from '../timeline/timeline-engine.js';
 
 export class AgentService {
-  constructor(store) { this.store = store; }
+  /** `productionIds` (opcional): atribui o ID de produção único na criação (CLI); o app usa o próprio registro. */
+  constructor(store, { productionIds = null } = {}) { this.store = store; this.productionIds = productionIds; }
 
-  async create(input) { return compactProject(await this.store.create(parseProject(input))); }
+  async create(input) {
+    const parsed = parseProject(input);
+    if (this.productionIds && !parsed.productionId) parsed.productionId = await this.productionIds.assign({ projectId: parsed.id, type: parsed.type });
+    return compactProject(await this.store.create(parsed));
+  }
 
   async inspect(projectId, { compact = true } = {}) {
     const project = await this.store.read(projectId);
+    if (this.productionIds && !project.productionId) { const known = await this.productionIds.get(project.id); if (known) project.productionId = known; }
     return compact ? compactProject(project) : project;
   }
 
@@ -51,7 +58,7 @@ function applyActions(project, actions, operationId) {
     else if (action.type === 'publication.set') {
       const previous = draft.publication || {};
       draft.publication = action.published
-        ? { published: true, publishedAt: action.publishedAt !== undefined ? action.publishedAt : previous.publishedAt || new Date().toISOString(), url: action.url !== undefined ? action.url : previous.url ?? null }
+        ? { published: true, publishedAt: action.publishedAt !== undefined ? action.publishedAt : previous.publishedAt || localToday(), url: action.url !== undefined ? action.url : previous.url ?? null }
         : { published: false, publishedAt: null, url: null };
     }
     else if (action.type === 'narration.set') {
@@ -144,7 +151,7 @@ function summarizeDiff(before, after) {
 }
 
 function compactProject(project) {
-  return { id: project.id, title: project.title, revision: project.revision, type: project.type, aspectRatio: project.aspectRatio, mode: project.mode, stages: project.stages.map(({ id, state, revision }) => ({ id, state, revision })), openChangeRequests: (project.changeRequests || []).filter(item => item.status === 'open').length, latestWorkflowJob: project.workflowJobs?.[0] || null, mediaCount: project.media.length, trackCount: project.timeline.tracks.length, clipCount: project.timeline.tracks.reduce((sum, track) => sum + track.clips.length, 0) };
+  return { id: project.id, ...(project.productionId ? { productionId: project.productionId } : {}), title: project.title, revision: project.revision, type: project.type, aspectRatio: project.aspectRatio, mode: project.mode, stages: project.stages.map(({ id, state, revision }) => ({ id, state, revision })), openChangeRequests: (project.changeRequests || []).filter(item => item.status === 'open').length, latestWorkflowJob: project.workflowJobs?.[0] || null, mediaCount: project.media.length, trackCount: project.timeline.tracks.length, clipCount: project.timeline.tracks.reduce((sum, track) => sum + track.clips.length, 0) };
 }
 
 function revisionConflict(expected, actual, current) {

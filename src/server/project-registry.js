@@ -1,11 +1,16 @@
-import { copyFile, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, open as openFile, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { parseProject } from '../core/contracts.js';
+import { ProductionIds } from '../core/production-ids.js';
+import { localToday, publicationState } from '../core/publication.js';
 import { directorySize } from './project-lifecycle.js';
 
 export class ProjectRegistry {
-  constructor(dataDirectory, { scanRoots = () => [] } = {}) {
+  /** `today`: data local de hoje (injetável em testes) para derivar agendado → publicado na leitura. */
+  constructor(dataDirectory, { scanRoots = () => [], today = localToday } = {}) {
+    this.today = today;
+    this.productionIds = new ProductionIds(dataDirectory);
     this.dataDirectory = path.resolve(dataDirectory);
     this.file = path.join(this.dataDirectory, 'recent-projects.json');
     this.backupsDirectory = path.join(this.dataDirectory, 'backups');
@@ -47,16 +52,47 @@ export class ProjectRegistry {
       const known = new Set(entries.map(entry => path.resolve(entry.path)));
       entries.push(...(await this.#scan()).filter(entry => !known.has(path.resolve(entry.path))));
     }
-    return await Promise.all(entries.map(async entry => {
+    const loaded = await Promise.all(entries.map(async entry => {
       try {
         const project = await readProjectDirectory(entry.path);
         const modified = await stat(path.join(entry.path, 'project.json'));
-        return toCard(project, entry.path, entry.openedAt, { modifiedAt: modified.mtime.toISOString(), sizeBytes: withSize ? await directorySize(entry.path) : null });
-      } catch (error) {
-        const status = error.code === 'ENOENT' && error.path === path.resolve(entry.path) ? 'missing' : 'invalid';
-        return { id: entry.id || path.basename(entry.path), title: entry.title || path.basename(entry.path), path: entry.path, openedAt: entry.openedAt || null, status, problem: status === 'missing' ? 'Pasta não encontrada' : `Projeto inválido: ${error.message}` };
-      }
+        return { entry, project, modified };
+      } catch (error) { return { entry, error }; }
     }));
+    const lookup = await this.#productionIds(loaded.filter(item => item.project).map(item => ({ project: item.project, directory: item.entry.path })));
+    const today = this.today();
+    return await Promise.all(loaded.map(async ({ entry, project, modified, error }) => {
+      if (project) return toCard(project, entry.path, entry.openedAt, { modifiedAt: modified.mtime.toISOString(), sizeBytes: withSize ? await directorySize(entry.path) : null, productionId: lookup(project), today });
+      const status = error.code === 'ENOENT' && error.path === path.resolve(entry.path) ? 'missing' : 'invalid';
+      return { id: entry.id || path.basename(entry.path), title: entry.title || path.basename(entry.path), path: entry.path, openedAt: entry.openedAt || null, status, problem: status === 'missing' ? 'Pasta não encontrada' : `Projeto inválido: ${error.message}` };
+    }));
+  }
+
+  /**
+   * ID de produção (VD_0003 / SH_0004) de cada projeto lido. Quem ainda não tem entrada no contador é migrado agora:
+   * assume o número que abre o título se estiver livre; os demais recebem os menores números livres em ordem de
+   * criação. Nada é renumerado depois e nenhum project.json é reescrito.
+   */
+  async #productionIds(items) {
+    try { return await this.#resolveProductionIds(items); }
+    catch (error) { this.productionIdProblem = error.message; return () => null; } // contador ilegível: a lista continua abrindo, sem IDs
+  }
+
+  async #resolveProductionIds(items) {
+    const ledger = await this.productionIds.read();
+    const missing = items.filter(({ project }) => !ledger.assigned[project.id]);
+    const assigned = new Map(items.filter(({ project }) => ledger.assigned[project.id]).map(({ project }) => [project.id, ledger.assigned[project.id].id]));
+    if (missing.length) {
+      const candidates = await Promise.all(missing.map(async ({ project, directory }) => ({ projectId: project.id, type: project.type, title: project.title, hint: project.productionId, createdAt: await createdAtOf(directory) })));
+      for (const [id, value] of await this.productionIds.reconcile(candidates)) assigned.set(id, value);
+    }
+    return project => assigned.get(project.id) ?? null;
+  }
+
+  /** ID de produção de um projeto aberto (atribui na hora se ainda não houver). */
+  async productionIdFor(project, directory) {
+    const lookup = await this.#productionIds([{ project, directory: path.resolve(directory) }]);
+    return lookup(project);
   }
 
   async open(directory) {
@@ -67,7 +103,8 @@ export class ProjectRegistry {
     entries.unshift({ path: absolute, openedAt, id: project.id, title: project.title });
     await this.#write(entries.slice(0, 50));
     const modified = await stat(path.join(absolute, 'project.json'));
-    return { project, card: toCard(project, absolute, openedAt, { modifiedAt: modified.mtime.toISOString(), sizeBytes: await directorySize(absolute) }) };
+    const productionId = await this.productionIdFor(project, absolute);
+    return { project: { ...project, ...(productionId ? { productionId } : {}) }, card: toCard(project, absolute, openedAt, { modifiedAt: modified.mtime.toISOString(), sizeBytes: await directorySize(absolute), productionId, today: this.today() }) };
   }
 
   /** Remove somente a entrada do registro; a pasta do projeto nunca é tocada. */
@@ -127,6 +164,15 @@ export class ProjectRegistry {
   }
 }
 
+/** Data de criação: o primeiro evento do histórico (project.created); sem ele, a data da pasta. */
+export async function createdAtOf(directory) {
+  try {
+    const handle = await openFile(path.join(directory, 'history.ndjson'), 'r');
+    try { const { buffer, bytesRead } = await handle.read(Buffer.alloc(4096), 0, 4096, 0); const at = JSON.parse(buffer.toString('utf8', 0, bytesRead).split('\n')[0]).at; if (at) return String(at); } finally { await handle.close(); }
+  } catch { /* sem histórico legível: usa a pasta */ }
+  try { const info = await stat(directory); return (info.birthtime.getTime() ? info.birthtime : info.mtime).toISOString(); } catch { return ''; }
+}
+
 export async function readProjectDirectory(directory) {
   const absolute = path.resolve(directory);
   if (!(await stat(absolute)).isDirectory()) throw new Error('O caminho escolhido não é uma pasta');
@@ -148,8 +194,12 @@ export function toCard(project, directory, openedAt = null, extra = {}) {
     stage: active?.id || 'brief',
     progress: Math.round((approved / Math.max(1, project.stages.length)) * 100),
     mediaCount: project.media.length,
+    productionId: extra.productionId ?? project.productionId ?? null,
+    // `published` é o registro manual; `publicationState` é o estado derivado: none | scheduled (data futura) | published.
     published: Boolean(project.publication?.published),
     publishedAt: project.publication?.publishedAt || null,
+    publicationUrl: project.publication?.url ?? null,
+    publicationState: publicationState(project.publication, extra.today),
     path: directory,
     openedAt,
     status: 'ready',

@@ -46,6 +46,13 @@ test('marca e desmarca a publicação sem mexer nas etapas', async () => {
   expect((await service.inspect('agent_demo', { compact: false })).publication).toEqual({ published: false, publishedAt: null, url: null });
 });
 
+test('registra publicação com data futura (agendamento) e o ID de produção é imutável', async () => {
+  const { service } = await setup(); const store = service.store;
+  await service.run({ schema: 'contentlab-operation-v1', operationId: 'op_agenda', projectId: 'agent_demo', baseRevision: 1, dryRun: false, actions: [{ type: 'publication.set', published: true, publishedAt: '2099-03-10', url: null }] });
+  expect((await service.inspect('agent_demo', { compact: false })).publication).toEqual({ published: true, publishedAt: '2099-03-10', url: null });
+  await expect(store.update('agent_demo', 2, project => ({ ...project, revision: 3, productionId: 'VD_0099' }), { type: 'teste' })).rejects.toThrow(/imutável/);
+});
+
 test('conflito de revisão é estruturado para recarregar e comparar', async () => {
   const { service } = await setup();
   await expect(service.run({ schema: 'contentlab-operation-v1', operationId: 'op_stale', projectId: 'agent_demo', baseRevision: 9, dryRun: false, actions: [{ type: 'project.update', title: 'Outro' }] })).rejects.toMatchObject({ code: 'REVISION_CONFLICT', details: { expected: 9, actual: 1 } });
