@@ -138,7 +138,8 @@ export class MotionRenderer {
       const file = `media/${id}${path.extname(item.uri).toLowerCase()}`; await place(item.uri, path.join(publicDir, file));
       // Largura e altura deixam a cena enquadrar imagem vertical sem cortar o rosto.
       const { width, height } = item.metadata || {};
-      assets[id] = { src: `public:${file}`, kind: item.kind === 'video' ? 'video' : 'image', ...(width && height ? { w: width, h: height } : {}), ...(item.obra ? { obra: item.obra } : {}) };
+      const alfa = item.kind === 'video' ? undefined : await pngAlfa(item.uri);
+      assets[id] = { src: `public:${file}`, kind: item.kind === 'video' ? 'video' : 'image', ...(width && height ? { w: width, h: height } : {}), ...(alfa === undefined ? {} : { alfa }), ...(item.obra ? { obra: item.obra } : {}) };
     }
     return assets;
   }
@@ -325,6 +326,21 @@ export function mediaRefs(plan) {
   const walk = value => { if (typeof value === 'string') { const match = /^media:([\w.-]+)$/.exec(value); if (match) found.add(match[1]); } else if (value && typeof value === 'object') Object.values(value).forEach(walk); };
   for (const beat of plan.beats) { walk(beat.props || {}); walk(beat.extras || []); }
   return [...found];
+}
+
+/** Alfa real de um PNG (color type 4/6 ou chunk tRNS antes do IDAT); `undefined` quando não é PNG legível. */
+export async function pngAlfa(file) {
+  let head;
+  try { const { open } = await import('node:fs/promises'); const fh = await open(file, 'r'); try { head = Buffer.alloc(8192); const { bytesRead } = await fh.read(head, 0, 8192, 0); head = head.subarray(0, bytesRead); } finally { await fh.close(); } } catch { return undefined; }
+  if (head.length < 33 || head.readUInt32BE(0) !== 0x89504e47) return undefined;
+  const tipo = head[25]; if (tipo === 4 || tipo === 6) return true;
+  for (let i = 8; i + 8 <= head.length;) {
+    const nome = head.toString('latin1', i + 4, i + 8);
+    if (nome === 'tRNS') return true;
+    if (nome === 'IDAT' || nome === 'IEND') return false;
+    i += 12 + head.readUInt32BE(i);
+  }
+  return false;
 }
 
 async function place(source, target) {

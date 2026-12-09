@@ -34,7 +34,7 @@ type Moldura = 'capa' | 'painel' | 'polaroide';
 export const CapaQuadrinho: React.FC<Base & { midia: string; moldura?: Moldura; logo?: string; numero?: string; selo?: string; cor?: string; inclinacao?: number; camera?: CameraSpec; textoLateral?: string; vazar?: boolean; inicio?: number; fundo?: Bg; tom?: string }> = ({ len, midia, moldura = 'capa', logo, numero, selo, cor, inclinacao = -4, camera, textoLateral, vazar, inicio, fundo = 'gradiente', tom }) => {
   const f = useCurrentFrame(); const { fps } = useVideoConfig(); const { W, H, V } = useStage();
   const asset = useAsset(midia);
-  const png = vazar ?? (asset?.kind === 'image' && isPng(asset?.src));
+  const png = vazar ?? (asset?.kind === 'image' && (asset.alfa ?? isPng(asset.src)));
   const tinta = color(cor, '#E3001B');
   // Geometria: capa 2:3 (polaroide quase quadrada), deslocada para dar espaço ao texto lateral.
   const ratio = moldura === 'polaroide' ? 0.84 : moldura === 'painel' ? 0.78 : 0.66;
@@ -104,10 +104,21 @@ export const MesaPolaroid: React.FC<Base & { fotos: Foto[]; cor?: string; superf
   const f = useCurrentFrame(); const { W, H, V } = useStage();
   const lista = fotos.slice(0, 6); const n = Math.max(1, lista.length);
   const cartao = color(cor, '#F7D23E');
-  const cw = (V ? W * 0.4 : W * (n <= 3 ? 0.22 : 0.18)); const chh = cw * 1.22;
+  // Com título, reserva uma faixa livre (em cima no 16:9, embaixo no 9:16) e encolhe um pouco os cartões para não encostarem nele.
+  const faixa = titulo ? 0.14 : 0;
+  const cw = (V ? W * 0.36 : W * (n <= 3 ? 0.22 : 0.18) * (titulo ? 0.88 : 1)); const chh = cw * 1.22;
   const foto = { w: cw * 0.86, h: cw * 0.86 };
-  const pos = (V ? LAYOUT_V : LAYOUT_H)[n] || LAYOUT_H[6];
   const giros = lista.map((p, i) => p.giro ?? (random(`mp-g${i}`) > 0.5 ? 1 : -1) * (8 + random(`mp-m${i}`) * 12));
+  // Posições em fração da mesa, comprimidas para fora da faixa do título e presas para que nenhum cartão inclinado saia do quadro
+  // (margem extra para a deriva e o zoom da câmera).
+  const base = (V ? LAYOUT_V : LAYOUT_H)[n] || LAYOUT_H[6];
+  const topo = V ? 0 : faixa; const fundo = V ? faixa : 0;
+  const pos = base.map(([bx, by], i): [number, number] => {
+    const r = Math.abs(giros[i] || 0) * Math.PI / 180;
+    const ex = (cw * Math.cos(r) + chh * Math.sin(r)) / 2 * 1.12 + W * 0.03; const ey = (cw * Math.sin(r) + chh * Math.cos(r)) / 2 * 1.12 + H * 0.025;
+    const x = lim(bx * W, ex, W - ex); const y = lim((topo + by * (1 - faixa)) * H, topo * H + ey, (1 - fundo) * H - ey);
+    return [x / W, y / H];
+  });
   const alvo = lim(Math.round(destaque ?? n - 1), 0, n - 1);
   const passo = Math.max(4, Math.min(10, (len * 0.4) / n));
   // Câmera: deriva e gira ~3°; no mergulho vai até o centro da foto destaque e desfaz a inclinação dela.
@@ -126,8 +137,8 @@ export const MesaPolaroid: React.FC<Base & { fotos: Foto[]; cor?: string; superf
         {/* Luz de janela: faixas claras e escuras na diagonal, andando devagar sobre a mesa e as fotos. */}
         {luzJanela && <div style={{ position: 'absolute', left: -W * 0.3, top: -H * 0.3, width: W * 1.6, height: H * 1.6, backgroundImage: `repeating-linear-gradient(28deg, rgba(255,246,220,.0) 0px, rgba(255,246,220,.0) ${W * 0.06}px, rgba(0,0,0,.10) ${W * 0.07}px, rgba(0,0,0,.10) ${W * 0.13}px, rgba(255,246,220,.0) ${W * 0.14}px)`, backgroundPosition: `${f * 0.6}px 0`, mixBlendMode: 'multiply', filter: 'blur(14px)' }} />}
       </div>
-      {titulo && <div style={{ position: 'absolute', left: W * 0.05, right: W * 0.05, top: H * (V ? 0.74 : 0.06), textAlign: 'center', opacity: lim((f - 6) / 4, 0, 1) * (1 - m) }}>
-        <span style={{ fontFamily: ANTON, fontSize: fit(titulo, W * 0.8, V ? 120 : 110, 2), color: C.ink, textTransform: 'uppercase', textShadow: '0 3px 0 rgba(255,255,255,.6)' }}>{titulo}</span>
+      {titulo && <div style={{ position: 'absolute', left: W * 0.05, right: W * 0.05, top: V ? H * (1 - faixa) : 0, height: H * faixa, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', opacity: lim((f - 6) / 4, 0, 1) * lim(1 - m * 3.5, 0, 1) }}>
+        <span style={{ fontFamily: ANTON, fontSize: fit(titulo, W * 0.8, Math.min(V ? 120 : 110, H * faixa * 0.8), 1), color: C.ink, textTransform: 'uppercase', textShadow: '0 3px 0 rgba(255,255,255,.6)' }}>{titulo}</span>
       </div>}
       <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.35))', pointerEvents: 'none', opacity: 1 - m }} />
     </AbsoluteFill>
@@ -192,7 +203,7 @@ export const MesaQuadrinhos: React.FC<Base & { paineis: Painel[]; superficie?: '
         {lista.map((p, i) => <PainelCaindo key={i} painel={p} i={i} f={f} at={inicios[i]} x={pos[i][0] * W} y={pos[i][1] * H} pw={dims[i].w} ph={dims[i].h} giro={giros[i]} len={len} />)}
         {luzJanela && <div style={{ position: 'absolute', left: -W * 0.3, top: -H * 0.3, width: W * 1.6, height: H * 1.6, backgroundImage: `repeating-linear-gradient(28deg, rgba(255,246,220,0) 0px, rgba(255,246,220,0) ${W * 0.06}px, rgba(0,0,0,.10) ${W * 0.07}px, rgba(0,0,0,.10) ${W * 0.13}px, rgba(255,246,220,0) ${W * 0.14}px)`, backgroundPosition: `${f * 0.6}px 0`, mixBlendMode: 'multiply', filter: 'blur(14px)' }} />}
       </div>
-      {titulo && <div style={{ position: 'absolute', left: W * 0.05, right: W * 0.05, top: H * (V ? 0.74 : 0.06), textAlign: 'center', opacity: lim((f - 6) / 4, 0, 1) * (1 - m) }}>
+      {titulo && <div style={{ position: 'absolute', left: W * 0.05, right: W * 0.05, top: V ? H * (1 - faixa) : 0, height: H * faixa, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', opacity: lim((f - 6) / 4, 0, 1) * lim(1 - m * 3.5, 0, 1) }}>
         <span style={{ fontFamily: ANTON, fontSize: fit(titulo, W * 0.8, V ? 120 : 110, 2), color: superficie === 'escura' ? '#fff' : C.ink, textTransform: 'uppercase', textShadow: superficie === 'escura' ? '0 4px 14px rgba(0,0,0,.7)' : '0 3px 0 rgba(255,255,255,.6)' }}>{titulo}</span>
       </div>}
       <div style={{ opacity: 1 - m }}><LuzCinema de="cima" luz="#FFE9C2" forca={0.6} vinheta={0.5} baixo={0.35} sobe={0} flashes={inicios.map(t => Math.round(t + 8))} /></div>

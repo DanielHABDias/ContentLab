@@ -6,7 +6,7 @@ import { C, Halftone, Espiral, Stars, ease } from './fx';
 import { PapelDobrasReal, PapelFacetado } from './papel';
 
 export const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
-export type Asset = { src: string; kind: 'image' | 'video'; w?: number; h?: number; obra?: string };
+export type Asset = { src: string; kind: 'image' | 'video'; w?: number; h?: number; alfa?: boolean; obra?: string };
 /** Imagem bem mais alta que larga (capa de HQ, pôster). */
 export const isPortrait = (asset?: Asset | null) => Boolean(asset && asset.kind === 'image' && asset.w && asset.h && asset.h > asset.w * 1.1);
 export const Assets = createContext<Record<string, Asset>>({});
