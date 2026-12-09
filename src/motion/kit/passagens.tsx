@@ -96,9 +96,11 @@ export const PassagemBeat: React.FC<{ len: number; entra: Passagem | null; sai: 
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // Fusão fluida proporcional à duração (padrão 10 quadros): fundo novo em 80%, elementos novos dos 40% ao fim; os velhos saem na metade.
   const fluidIn = entra?.modo === 'fluida'; const qIn = Math.max(4, entra?.quadros ?? 10); const qOut = Math.max(4, sai?.quadros ?? 10);
-  const bgIn = fluidIn ? suave(lim01(f / (qIn * 0.8))) : 1;
+  // Passagem longa: o fundo novo chega junto com os elementos novos (se vier antes, cobre a mídia que sai e deixa só o fundo).
+  const bgIn = fluidIn ? (qIn > 15 ? suave(lim01((f - qIn * 0.4) / (qIn * 0.6))) : suave(lim01(f / (qIn * 0.8)))) : 1;
   const fgIn = fluidIn ? suave(lim01((f - qIn * 0.4) / (qIn * 0.6))) : 1;
-  const fgOut = sai?.modo === 'fluida' ? suave(lim01((f - len) / (qOut * 0.5))) : 0;
+  // Passagem curta: os elementos velhos somem logo. Passagem longa (>15 quadros): ficam até o beat novo quase cobrir o quadro e só então somem, senão a mídia em tela cheia some antes da nova chegar e sobra só o fundo.
+  const fgOut = sai?.modo === 'fluida' ? (qOut > 15 ? suave(lim01((f - len - qOut * 0.65) / (qOut * 0.3))) : suave(lim01((f - len) / (qOut * 0.5)))) : 0;
   let conteudo = (
     <AbsoluteFill>
       <AbsoluteFill ref={setSlot} style={{ opacity: bgIn }} />
@@ -107,16 +109,19 @@ export const PassagemBeat: React.FC<{ len: number; entra: Passagem | null; sai: 
       </BackgroundSlot.Provider>
     </AbsoluteFill>
   );
+  // O wrapper do empurrão corta (overflow hidden): o fundo de cada cena é maior que o quadro (escala 1,1) e, sem corte, vazava ~5% por cima da cena vizinha, como uma faixa bege no encontro.
+  // A cena que entra abre 6% maior e assenta em 6 quadros: a borda desfocada da câmera de entrada (primeiros quadros) fica fora do corte e não deixa o fundo aparecer na junção.
   // Empurrão: posição = fração do quadro na direção do movimento; as duas cenas usam a mesma curva e ficam coladas.
   const empurrao = (q: number, saindo: boolean, p: Passagem) => {
     const [dx, dy] = VETOR[p.direcao]; const tam = dx ? W : H;
+    // O overshoot só vale para o beat que sai (já fora do quadro); o que entra para em 1, senão deixa uma faixa sem cena na borda de trás.
     const e = curvaEmpurrao(lim01(q / p.quadros));
-    const k = saindo ? e : e - 1;
+    const k = saindo ? e : Math.min(e, 1) - 1;
     return { x: dx * k * tam, y: dy * k * tam };
   };
   const movendo = (p: Passagem, q: number, saindo: boolean) => {
     const agora = empurrao(q, saindo, p); const antes = empurrao(q - 1, saindo, p);
-    return <Rastro dx={agora.x - antes.x} dy={agora.y - antes.y} forca={0.35} style={{ position: 'absolute', inset: 0, transform: `translate(${agora.x.toFixed(1)}px, ${agora.y.toFixed(1)}px)`, boxShadow: saindo ? undefined : '0 0 60px 10px rgba(0,0,0,.55)' }}>{conteudo}</Rastro>;
+    return <Rastro dx={agora.x - antes.x} dy={agora.y - antes.y} forca={0.35} style={{ position: 'absolute', inset: 0, overflow: 'hidden', transform: `translate(${agora.x.toFixed(1)}px, ${agora.y.toFixed(1)}px)`, boxShadow: saindo ? undefined : '0 0 60px 10px rgba(0,0,0,.55)' }}>{saindo ? conteudo : <AbsoluteFill style={{ transform: `scale(${(1 + 0.06 * lim01(1 - q / 6)).toFixed(4)})` }}>{conteudo}</AbsoluteFill>}</Rastro>;
   };
   if (entra?.modo === 'empurrar' && f <= entra.quadros) conteudo = movendo(entra, f, false);
   else if (sai?.modo === 'empurrar' && f >= len) conteudo = movendo(sai, f - len, true);
