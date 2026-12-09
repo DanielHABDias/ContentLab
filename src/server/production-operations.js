@@ -1,4 +1,5 @@
 import { thumbnailVariantSchema, thumbnailProps } from '../core/thumbnail.js';
+import { scenicTypeLayout } from '../core/scenic-type.js';
 import { scriptMarkdown } from '../core/script.js';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -158,6 +159,12 @@ export const defaultVariants = (project, list) => list.filter(item => packagingV
 
 /** Limite de palavras por layout: `hq` soma afirmação (text) e pergunta (question); os demais contam o texto frontal, até 4. */
 export function checkThumbText(variant) {
+  if (variant.layout === 'cenografico') {
+    const fit = scenicTypeLayout(variant.text || variant.title, variant.scenicType);
+    if (fit.error) throw Object.assign(new Error(fit.error), { code: 'THUMB_SCENIC_TEXT' });
+    if (variant.foregroundText?.text || variant.question) throw Object.assign(new Error('O modelo cenográfico usa apenas uma palavra principal.'), { code: 'THUMB_SCENIC_TEXT' });
+    return;
+  }
   const hq = variant.layout === 'hq';
   const words = [variant.text || '', variant.foregroundText?.text || '', hq ? variant.question || '' : ''].join(' ').replace(/\*/g, '').split(/[\s/]+/).filter(Boolean);
   if (words.length > (hq ? 10 : 4)) throw Object.assign(new Error(hq ? 'A thumbnail hq deve ter até 10 palavras, somando afirmação e pergunta.' : 'A thumbnail deve ter até 4 palavras, incluindo o texto frontal.'), { code: 'THUMB_TEXT_LONG' });
@@ -284,7 +291,7 @@ export class ProductionOperations {
     const fromTitle = title => { const words = impact(title || '', 3); return words.length ? [...words.slice(0, -1), `*${words.at(-1)}*`].join(' ') : ''; };
     const humor = mood => (project.character ? mood : undefined);
     const saved = packaging.thumbnailVariants || [];
-    const list = singleVariant(project, (variants?.length ? variants : saved.length ? saved : defaultVariants(project, [{ label: 'A', text: fromTitle(packaging.titleA), background: 'preto', texture: 'nenhuma', humor: humor('surpreso') }, { label: 'B', text: fromTitle(packaging.titleB || packaging.titleA), background: 'preto', texture: 'nenhuma', humor: humor('determinado'), side: 'direita' }])).map(v => thumbnailVariantSchema.parse(v)));
+    const list = singleVariant(project, (variants?.length ? variants : saved.length ? saved : defaultVariants(project, [{ label: 'A', text: fromTitle(packaging.titleA), layout: 'palavra', background: 'preto', texture: 'nenhuma', humor: humor('surpreso') }, { label: 'B', text: fromTitle(packaging.titleB || packaging.titleA), layout: 'palavra', background: 'preto', texture: 'nenhuma', humor: humor('determinado'), side: 'direita' }])).map(v => thumbnailVariantSchema.parse(v)));
     const recipes = list.map((variant, index) => {
       const text = String(variant.text || variant.title || '').trim();
       const mediaId = variant.mediaId || content[index % Math.max(1, content.length)]?.id;

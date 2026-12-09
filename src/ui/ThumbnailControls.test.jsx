@@ -1,6 +1,6 @@
 import { expect, test, vi, beforeEach } from 'vitest';
 import { useState } from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { ThumbnailEditor } from './ThumbnailControls';
 import { localApi } from './local-api';
 import { CINEMA_GRADE } from '../core/thumbnail.js';
@@ -15,6 +15,19 @@ const packaging = (over = {}) => ({ thumbnailA: 'gen-a', thumbnailMediaId: 'gen-
 const editor = (props = {}) => render(<ThumbnailEditor path="/demo" project={{ type: 'long' }} value={packaging()} media={media} onChange={() => {}} onGenerated={() => {}} onClose={() => {}} {...props}/>);
 const tab = name => fireEvent.click(screen.getByRole('tab', { name, hidden: true }));
 const btn = name => screen.getByRole('button', { name, hidden: true });
+
+test('modelo cenográfico adapta a prévia ao digitar e impede gerar palavra longa ou frase', () => {
+  editor(); tab('Layout'); fireEvent.click(btn(/Palavra cenográfica/));
+  fireEvent.change(screen.getByLabelText('Palavra principal'), { target: { value: 'EGOÍSTA' } });
+  expect(previews.at(-1)).toMatchObject({ layout: 'cenografico', text: 'EGOÍSTA' });
+  expect(screen.queryByLabelText('Tamanho do texto')).toBeNull();
+  expect(btn('Aplicar e gerar A')).toBeEnabled();
+  for (const text of ['PARALELEPÍPEDO', 'DUAS PALAVRAS']) {
+    fireEvent.change(screen.getByLabelText('Palavra principal'), { target: { value: text } });
+    expect(screen.getByRole('alert', { hidden: true })).toBeInTheDocument();
+    expect(btn('Aplicar e gerar A')).toBeDisabled();
+  }
+});
 
 test('abre em modo imagem quando renderedMediaId não bate com a thumbnail vinculada', () => {
   const onChange = vi.fn(); editor({ value: packaging({ thumbnailA: 'import', thumbnailMediaId: 'import' }), onChange });
@@ -65,7 +78,7 @@ test('Esc fecha sem gravar, com confirmação se houver mudanças', () => {
   const onChange = vi.fn(), onClose = vi.fn(); editor({ onChange, onClose });
   fireEvent.keyDown(screen.getByRole('dialog', { hidden: true }), { key: 'Escape' });
   expect(onClose).toHaveBeenCalledTimes(1);
-  expect(screen.getByText('Prévia aproximada; o PNG gerado é a referência.')).toBeInTheDocument();
+  expect(screen.getByText(/A abertura mostra o arquivo salvo/)).toBeInTheDocument();
   tab('Cor e filtro'); fireEvent.click(btn('Cinema'));
   fireEvent.keyDown(screen.getByRole('dialog', { hidden: true }), { key: 'Escape' });
   expect(onClose).toHaveBeenCalledTimes(1); expect(screen.getByRole('alertdialog', { hidden: true })).toBeInTheDocument();
@@ -88,6 +101,7 @@ test('Aplicar espera o salvamento terminar antes de gerar', async () => {
   let finish; const Host = () => { const [saving, setSaving] = useState(false); finish = () => setSaving(false);
     return <ThumbnailEditor path="/demo" project={{ type: 'long' }} value={packaging()} media={media} saving={saving} onChange={() => setSaving(true)} onGenerated={() => {}} onClose={() => {}}/>; };
   render(<Host/>);
+  fireEvent.click(btn('Cinema'));
   fireEvent.click(btn('Aplicar e gerar A'));
   await Promise.resolve(); expect(localApi.productionThumbnails).not.toHaveBeenCalled();
   act(() => finish());
@@ -96,11 +110,12 @@ test('Aplicar espera o salvamento terminar antes de gerar', async () => {
 
 test('modo imagem: Aplicar gera com a imagem vinculada, sem texto e sem exigir palavra', async () => {
   const onChange = vi.fn(); editor({ value: packaging({ thumbnailA: 'import', thumbnailMediaId: 'import' }), onChange });
-  expect(btn('Aplicar e gerar A')).toBeEnabled();
+  expect(btn('Aplicar e gerar A')).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Saturação'), { target: { value: '.9' } });
   fireEvent.click(btn('Aplicar e gerar A'));
   await waitFor(() => expect(localApi.productionThumbnails).toHaveBeenCalled());
   const sent = localApi.productionThumbnails.mock.calls[0][0].variants[0];
-  expect(sent).toEqual({ label: 'A', layout: 'hq', mediaId: 'import', text: '', tone: 'branco', zoom: 1, background: 'cena' });
+  expect(sent).toEqual({ label: 'A', layout: 'hq', mediaId: 'import', text: '', tone: 'branco', zoom: 1, background: 'cena', grade: { saturation: .9 } });
 });
 
 test('texto só é exigido fora do layout hq', () => {
@@ -138,14 +153,15 @@ test('filtro: presets, sliders com valor, mais ajustes e Restaurar', () => {
   fireEvent.click(btn('Cinema')); expect(previews.at(-1).grade).toEqual({ ...CINEMA_GRADE, preset: 'cinema' });
 });
 
-test('layout hq mostra a pergunta e as caixas; Só a imagem limpa o texto', () => {
+test('layout hq mostra pergunta, caixas e imagem de apoio; só existem três modelos', () => {
   const hq = [{ label: 'A', text: 'AFIRMAÇÃO', question: 'E AGORA?', mediaId: 'goblin', layout: 'hq', renderedMediaId: 'gen-a' }];
   editor({ value: packaging({ thumbnailVariants: hq }) });
   tab('Texto'); expect(screen.getByLabelText('Pergunta')).toBeInTheDocument();
   tab('Layout'); expect(screen.getByText('Caixa da afirmação')).toBeInTheDocument(); expect(screen.getByText('Caixa da pergunta')).toBeInTheDocument();
-  fireEvent.click(btn(/^Só a imagem/));
-  expect(previews.at(-1)).toMatchObject({ layout: 'hq', text: '' }); expect(previews.at(-1).question).toBeUndefined();
-  expect(btn('Aplicar e gerar A')).toBeEnabled();
+  expect(within(screen.getByRole('group', { name: 'Layout', hidden: true })).getAllByRole('button', { hidden: true })).toHaveLength(3);
+  expect(screen.queryByRole('button', { name: /Só a imagem/, hidden: true })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Cena de apoio à esquerda'), { target: { value: 'peter' } });
+  expect(previews.at(-1).mediaIdB).toBe('peter');
 });
 
 test('somente leitura mostra o aviso e desabilita os controles e o Aplicar', () => {
@@ -155,11 +171,33 @@ test('somente leitura mostra o aviso e desabilita os controles e o Aplicar', () 
   fireEvent.click(btn('Cancelar')); expect(onChange).not.toHaveBeenCalled();
 });
 
-test('segurar o botão mostra o original (Antes) e soltar volta ao Depois', () => {
+test('abre no arquivo atual e só mostra prévia depois de editar; comparar restaura o mesmo arquivo', () => {
   editor();
-  expect(screen.getByText('Depois')).toBeInTheDocument();
-  const hold = btn('Segurar para ver o original');
-  fireEvent.pointerDown(hold); expect(screen.getByText('Antes')).toBeInTheDocument();
-  expect(screen.getByAltText('Thumbnail original, sem as edições')).toHaveAttribute('src', expect.stringContaining('media=gen-a'));
-  fireEvent.pointerUp(hold); expect(screen.getByText('Depois')).toBeInTheDocument();
+  expect(screen.getByText('Atual')).toBeInTheDocument();
+  expect(screen.getByAltText('Thumbnail atual, como está salva')).toHaveAttribute('src', expect.stringContaining('media=gen-a'));
+  const hold = btn('Segurar para ver a atual'); expect(hold).toBeDisabled();
+  fireEvent.click(btn('Cinema'));
+  expect(screen.getByText('Prévia das alterações')).toBeInTheDocument();
+  expect(screen.queryByAltText('Thumbnail atual, como está salva')).toBeNull();
+  fireEvent.pointerDown(hold); expect(screen.getByText('Atual')).toBeInTheDocument();
+  expect(screen.getByAltText('Thumbnail atual, como está salva')).toHaveAttribute('src', expect.stringContaining('media=gen-a'));
+  fireEvent.pointerUp(hold); expect(screen.getByText('Prévia das alterações')).toBeInTheDocument();
+});
+
+test.each(['A', 'B'])('a abertura de %s usa seu vínculo atual, inclusive com receita incompatível', label => {
+  editor({ label, value: packaging({ [`thumbnail${label}`]: 'import' }) });
+  expect(screen.getByAltText('Thumbnail atual, como está salva')).toHaveAttribute('src', expect.stringContaining('media=import'));
+  expect(previews.at(-1).mediaId).toBe('import');
+  expect(localApi.productionThumbnails).not.toHaveBeenCalled();
+});
+
+test.each(['cenografico', 'palavra', 'hq'])('Nox é opcional nos dois cantos do modelo %s', layout => {
+  editor({ project: { type: 'long', character: { poses: {} } }, value: packaging({ thumbnailVariants: [{ ...saved[0], layout }] }) });
+  tab('Layout');
+  fireEvent.click(screen.getByLabelText('Mostrar reação no canto'));
+  expect(previews.at(-1)).toMatchObject({ humor: 'surpreso', characterCorner: 'direita' });
+  fireEvent.change(screen.getByLabelText('Canto'), { target: { value: 'esquerda' } });
+  expect(previews.at(-1).characterCorner).toBe('esquerda');
+  fireEvent.click(screen.getByLabelText('Mostrar reação no canto'));
+  expect(previews.at(-1).humor).toBeUndefined();
 });

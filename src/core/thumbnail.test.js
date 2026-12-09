@@ -2,6 +2,12 @@ import { expect, test } from 'vitest';
 import { thumbnailVariantSchema, thumbnailProps, CINEMA_GRADE, HQ_DEFAULTS } from './thumbnail.js';
 import { projectSchema } from './contracts.js';
 
+test('iluminação opcional do recorte é persistida sem mudar a grade do fundo', () => {
+  const v = thumbnailVariantSchema.parse({ label: 'B', layout: 'cenografico', subjectLighting: { exposure: 1.08, key: .7, fill: .35, rim: .55, softness: .3 }, grade: { brightness: 1.12 } });
+  expect(thumbnailProps(v)).toMatchObject({ subjectLighting: v.subjectLighting, grade: v.grade });
+  expect(() => thumbnailVariantSchema.parse({ ...v, subjectLighting: { exposure: 2 } })).toThrow();
+});
+
 test('receita rejeita gradiente desalinhado e valores fora do quadro permitido', () => {
   const border = {width:7,radius:24,colors:['#2676E8','#F5C518','#E63946'],stops:[0,52,88]};
   expect(thumbnailVariantSchema.parse({label:'A',text:'O PAI DO',border}).border).toEqual(border);

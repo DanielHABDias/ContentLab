@@ -56,7 +56,7 @@ const SFX_CREATOR = new Set(['ding', 'riser', 'riser-reverso', 'error', 'type'])
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Ficam fora das prévias da documentação as cenas que só fazem sentido com vídeo real (pausa, faixas tocando) ou com WebGL. */
 const NO_PREVIEW = new Set([]);
-const FILES = { font: { anton: 'fonts/Anton-Regular.ttf' } };
+const FILES = { font: { anton: 'fonts/Anton-Regular.ttf', teko: 'fonts/teko/Teko.ttf', 'bebas-neue': 'fonts/bebas-neue/BebasNeue-Regular.ttf', saira: 'fonts/saira-extra-condensed/SairaExtraCondensed-Black.ttf' } };
 
 export const CAPTION_RULES = [
   'Short (9:16): legenda palavra a palavra o tempo todo, acima da interface do Shorts.',

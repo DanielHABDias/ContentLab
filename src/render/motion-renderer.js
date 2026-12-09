@@ -85,6 +85,9 @@ export class MotionRenderer {
     const work = await mkdtemp(path.join(os.tmpdir(), 'contentlab-thumb-')); const publicDir = path.join(work, 'public');
     try {
       await place(path.join(KIT_ASSETS, 'fonts/Anton-Regular.ttf'), path.join(publicDir, 'brand/Anton-Regular.ttf'));
+      await place(path.join(KIT_ASSETS, 'fonts/teko/Teko.ttf'), path.join(publicDir, 'brand/Teko.ttf'));
+      await place(path.join(KIT_ASSETS, 'fonts/bebas-neue/BebasNeue-Regular.ttf'), path.join(publicDir, 'brand/BebasNeue-Regular.ttf'));
+      await place(path.join(KIT_ASSETS, 'fonts/saira-extra-condensed/SairaExtraCondensed-Black.ttf'), path.join(publicDir, 'brand/SairaExtraCondensed-Black.ttf'));
       const personagem = await stageCharacter(project, publicDir);
       const assets = await this.#stageMedia(project, mediaRefs({ beats: variants.map(variant => ({ props: variant })) }), publicDir);
       const { bundle } = await import('@remotion/bundler'); const { renderStill, selectComposition } = await import('@remotion/renderer');

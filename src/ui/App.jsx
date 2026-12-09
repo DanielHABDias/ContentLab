@@ -168,7 +168,7 @@ function PackagingPanel({ path, project, value, media, onPatch, readOnly, saving
         </article>;
       })}
     </div>
-    {editing && <ThumbnailEditor label={editing} path={path} project={project} value={value} media={media}
+    {editing && <ThumbnailEditor key={`${path}:${editing}`} label={editing} path={path} project={project} value={value} media={media}
       onChange={(key, next) => onPatch({ [key]: next })} onGenerated={onGenerated} onClose={closeEditor} readOnly={readOnly} saving={saving}/>}
     <details className="packaging-metadata">
       <summary>Descrição, tags e SEO</summary>

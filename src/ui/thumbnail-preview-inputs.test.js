@@ -11,6 +11,12 @@ const project = {
   character: { poses: { parado: { arquivos: ['parado-1.png', 'sumido.png'], tons: ['neutro'], especial: true } }, files: { 'parado-1.png': 'pose1', 'sumido.png': 'nao-existe' } },
 };
 
+test('recorte PNG preserva o enquadramento do render mesmo com URL da API sem extensão', () => {
+  const { assets, inputProps } = previewInputs('/demo', { media: [{ id: 'png', kind: 'image', uri: '/objects/recorte.png' }] }, { layout: 'cenografico', mediaId: 'png', text: 'EGOÍSTA' });
+  expect(assets.png.format).toBe('png');
+  expect(inputProps.scenicFontUrl).toContain('teko');
+});
+
 test('mapeia mídias citadas para URLs da API local e ignora as ausentes', () => {
   const { inputProps, assets } = previewInputs('/demo', project, { label: 'A', text: 'oi', mediaId: 'goblin', mediaIdB: 'clip', backgroundMediaId: 'fundo', foregroundImage: { mediaId: 'inexistente', x: 0, y: 0, width: 10, height: 10 } });
   expect(inputProps.midia).toBe('media:goblin');

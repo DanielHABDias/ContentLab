@@ -54,12 +54,12 @@ test('hq: patch de hqBoxes preserva a outra caixa; clique sem arrasto só seleci
   expect(onCommit).toHaveBeenCalledWith({ hqBoxes: { dots: .5, question: { x: 90, y: 590, width: 380, size: 46, rotate: 1.5 } } });
 });
 
-test('durante o arraste a prévia roda sem grade', () => {
+test('durante o arraste a prévia mantém a grade', () => {
   const { container } = render(<ThumbnailLivePreview path="/p" project={project} recipe={{ label: 'A', layout: 'palavra', grade: { contrast: 1.2 } }} onCommit={() => {}}/>);
   sized(container.querySelector('.thumbnail-live'));
   expect(shown.props.inputProps.grade).toEqual({ contrast: 1.2 });
   const handle = screen.getByLabelText('Mover Palavra'); drag(handle, [0, 0], [10, 0]);
-  expect(shown.props.inputProps.grade).toBeUndefined();
+  expect(shown.props.inputProps.grade).toEqual({ contrast: 1.2 });
   fireEvent.pointerUp(handle, { pointerId: 1 });
   expect(shown.props.inputProps.grade).toEqual({ contrast: 1.2 });
 });

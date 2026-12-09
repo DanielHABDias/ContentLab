@@ -3304,7 +3304,7 @@
     "contrato": "contentlab-thumb-v1",
     "props": {
       "midia": "media:<id> — assunto dominante (obra com direitos)",
-      "midiaB": "media:<id> — segunda mídia: layout VS",
+      "midiaB": "media:<id> — cena de apoio à esquerda no layout hq, com opacidade reduzida e máscara suave",
       "texto": "até 4 palavras (layout hq: afirmação, até 10 palavras somando com question); *palavra* fica amarela; quebra de linha com \\n",
       "question": "pergunta da caixa vermelha no layout hq, até 60 caracteres; conta no limite de 10 palavras com texto",
       "grade": "{preset,contrast,saturation,brightness,curve,warmth,teal,sharpen,vignette}; preset 'cinema' (padrão nenhum) preenche só os valores ausentes com o look de cinema; contrast .5–2, saturation 0–2, brightness .5–1.5, curve/warmth/teal/sharpen/vignette 0–1; aplica-se só à cena e ao assunto, borda, caixas e selo ficam por cima",
@@ -3315,19 +3315,22 @@
       "tom": "amarelo | vermelho | azul",
       "selo": "selo curto (até 18 caracteres)",
       "fundo": "preto | branco | cena | quadrinhos (colagem original do kit, combinável com textura halftone)",
-      "layout": "lado | centro | palavra | hq (hq sem texto e sem question = só a mídia em tela cheia + grade; preenchimento atrás do recorte, contorno fino na frente, texto complementar frontal, personagem do projeto acima da borda; hq: mídia em tela cheia com caixa amarela da afirmação e caixa vermelha da pergunta, posições em hqBoxes)",
+      "layout": "cenografico (SCENIC_TYPE: palavra alta atrás do recorte); palavra (LAYERED_OUTLINE: preenchimento brilhante atrás e contorno fino à frente); hq (HQ_CAPTION_BOXES: apoio suave à esquerda, principal à direita e caixas inferiores). Somente estes três modelos no editor. Arquivos importados sem texto são editados sobre seus pixels.",
       "foco": "parte da mídia no quadro (object-position), ex.: '50% 25%' para manter o rosto",
       "backgroundEffects": "{blur,brightness,saturation,vignette}; blur relativo à altura720, outros fatores0–1 (brilho/saturação até2)",
       "baseNeon": "{color,intensity,height,curve} opcional; brilho suave na base, arco leve (centro mais alto), atrás da palavra e do personagem; intensity0–1 (padrão .6), height fração da altura (.02–.25, padrão .07), curve0–1 (padrão .5)",
       "halftone": "{spacing,radius,opacity,color,full}; spacing empx/720, radius0.05–0.45; full=true cobre todo o fundo",
       "border": "{width,radius,colors,angle,stops}; largura e raio interno empx/720, coreshex, stops em%; atrás do personagem do projeto",
       "subject": "{x,y,width,height} em coordenadas1280×720, escaladas à saída; somente a caixa do recorte",
-      "characterPlacement": "{x,y,height} frações da largura/altura do quadro, somente layout palavra; opcional, mantém pose e proporção",
+      "characterPlacement": "posição livre de receitas antigas; use characterCorner nos três modelos do editor",
       "textura": "halftone | tv | nenhuma",
       "textStyle": "{size,letterSpacing} em coordenadas1280×720",
-      "solidText": "true coloca a palavra inteira sobre o assunto e a imagem em primeiro plano",
+      "solidText": "campo de receitas antigas preservadas; não é opção de modelo no editor",
       "foregroundImage": "{mediaId,x,y,width,height,round,zoom}; imagem sobre o assunto no layout palavra, com recorte redondo opcional",
-      "foregroundText": "{text,x,y,width,size,letterSpacing,stretch,tone}; Anton sólida apenas na frente; conta no limite4 palavras"
+      "foregroundText": "{text,x,y,width,size,letterSpacing,stretch,tone}; Anton sólida apenas na frente; conta no limite4 palavras",
+      "scenicType": "{font,weight,height,bottom,compactAccents,omitAccents,splitAt,gap,colorUntil,glow,shadow}: font teko (padrão), saira (Saira Extra Condensed Black, OFL) ou bebas-neue (OFL); weight 400/500/600/700 só Teko; height .5–.8 (padrão .67), bottom .7–.9 (padrão .78), compactAccents reduz só a marca acima da letra preservando o acento completo; splitAt separa blocos (0 desliga, quatro letras 2+2 por padrão), gap 0–.3; colorUntil .3–.75 retarda o branco, glow 0–1 brilho suave da parte colorida, shadow habilita sombras do texto e do recorte. Compressão mínima por família: Teko .32, demais .4; encurtar se não couber. omitAccents remove marcas somente na exibição, sem trocar a palavra.",
+      "subjectLighting": "{exposure,key,fill,rim,softness} opcional para recortes PNG: exposição .8–1.3, luz principal, preenchimento e luz das bordas 0–1, suavização 0–1 px/720. Luz através do alpha original, sem regenerar o rosto. Se ativo, remove o contraste/saturação e sharpening acumulados da grade do fundo no recorte. Fundo e texto mantêm a grade original. Mesmos controles e resultado em prévia e PNG.",
+      "characterCorner": "esquerda | direita: personagem do projeto opcional em qualquer um dos três modelos, olhando para dentro; recorte da cabeça e no máximo mãos, corpo abaixo do quadro"
     },
     "regras": [
       "limpa: fundo preto ou branco e o personagem grande (PNG transparente vira recorte)",
@@ -3336,13 +3339,15 @@
       "grade preset cinema para o look de cinema; sem grade a cena sai como está",
       "A e B com ângulos diferentes",
       "conferir no tamanho do celular (320 px)",
-      "thumbnails_generate salva thumbnailVariants na embalagem; sem variants, reutiliza a receita; para alterar sóB envie sóB e preserveA."
+      "thumbnails_generate salva thumbnailVariants na embalagem; sem variants, reutiliza a receita; para alterar sóB envie sóB e preserveA.",
+      "cenografico: Teko 700 licenciada (OFL), palavra automática entre 1.5% e 98.5% da largura, tinta dentro de 2–78% da altura; conferir oclusão pelo recorte em 160 e 320 px."
     ],
     "exemplo": {
       "midia": "media:batman-1986",
       "texto": "O HERÓI\n*QUEBRADO*",
       "fundo": "preto",
-      "lado": "esquerda"
+      "lado": "esquerda",
+      "layout": "palavra"
     }
   },
   "poses": {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Thumbnail as RemotionThumbnail } from '@remotion/player';
 import { Thumbnail } from '../motion/kit/Thumbnail';
-import { HQ_DEFAULTS } from '../core/thumbnail.js';
+import { HQ_DEFAULTS, hqBoxesWithCharacter } from '../core/thumbnail.js';
 import { localApi } from './local-api.js';
 import { previewInputs } from './thumbnail-preview-inputs.js';
 
@@ -41,7 +41,8 @@ export function handlesOf(recipe) {
   if (r.layout === 'hq') {
     for (const [key, label] of [['statement', 'Afirmação'], ['question', 'Pergunta']]) {
       if (key === 'question' ? !r.question : !String(r.text || '').trim()) continue;
-      const b = { ...HQ_DEFAULTS[key], ...r.hqBoxes?.[key] };
+      const boxes = hqBoxesWithCharacter(r.hqBoxes, r.characterCorner || r.side || 'esquerda', r.humor || r.pose);
+      const b = { ...HQ_DEFAULTS[key], ...boxes?.[key] };
       list.push({ id: `hq.${key}`, label, box: { x: b.x, y: b.y, w: b.width, h: b.size * 2.4 }, move: (dx, dy) => ({ hqBoxes: { ...r.hqBoxes, [key]: { ...b, x: round(clamp(b.x + dx, 0, W)), y: round(clamp(b.y + dy, 0, H)) } } }) });
     }
   }
@@ -53,7 +54,7 @@ const merge = (recipe, patch) => ({ ...recipe, ...patch });
 
 /**
  * Prévia ao vivo da thumbnail (aproximada: o PNG do servidor é a referência) com alças arrastáveis.
- * `onCommit(patch)` recebe os campos novos da receita e só dispara no pointerup; durante o arraste o estado é local e sem filtro de cor.
+ * `onCommit(patch)` recebe os campos novos da receita e só dispara no pointerup; durante o arraste o estado é local e mantém o filtro de cor.
  */
 export function ThumbnailLivePreview({ path, project, media, recipe, width = 640, height = 360, onCommit, selected, onSelect }) {
   useKitFont();
@@ -61,7 +62,7 @@ export function ThumbnailLivePreview({ path, project, media, recipe, width = 640
   const [live, setLive] = useState(null);
   const base = recipe || {};
   const shown = useMemo(() => live ? merge(base, live) : base, [base, live]);
-  const effective = useMemo(() => live ? { ...shown, grade: undefined } : shown, [shown, live]);
+  const effective = shown;
   const { inputProps } = useMemo(() => previewInputs(path, media ? { ...project, media } : project, effective), [path, project, media, effective]);
   const handles = handlesOf(shown);
 
