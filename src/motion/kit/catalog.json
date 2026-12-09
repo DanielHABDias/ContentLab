@@ -19,7 +19,7 @@
     "Use imagem grande (pelo menos ~1000 px no lado maior) quando ela ocupa a tela; capa vertical entra em painel em pé (evidencia sem cheia) ou em tela cheia com foco no rosto.",
     "Mídia de filme, desenho ou série sai sempre ESPELHADA (flip horizontal) em qualquer cena, extra ou thumbnail do kit, e com filtro de TV forte na evidência; jogo e HQ não. Marque o tipo na importação (`obra`) ou no beat (`obra`; `espelhar: false` desliga). Texto, legenda, logo e o personagem do canal nunca espelham",
     "Cena da obra CRUA em tela cheia (evidencia com cheia, sem câmera, fala flutuante ou reação) leva a moldura: marca d'água do canal em cima e caixinha com o nome da obra (`moldura: { obra, subtitulo }` no beat). Mídia dentro de cena do kit não leva moldura",
-    "Transições entre beats (`transicao` do beat que entra): fluida é a base; empurrar (wipe, com `direcao`) entre beats de tipos diferentes para manter a sensação de mesmo plano; janela do título do gancho para a primeira cena da obra; glitch nas cores do personagem do projeto em erro ou virada; corte seco só como golpe. Movimento sempre com ease (acelera e freia) e rastro quando é rápido.",
+    "Transições entre beats (`transicao` do beat que entra): fluida é a base; empurrar (wipe, com `direcao`) entre beats de tipos diferentes para manter a sensação de mesmo plano; janela do título do gancho para a primeira cena da obra; glitch nas cores do personagem do projeto em erro ou virada; pixel (degraus de pixel) como passagem curta e marcada entre cenas da obra; corte seco só como golpe. Movimento sempre com ease (acelera e freia) e rastro quando é rápido.",
     "Textura analógica (`textura` do plano): filme (padrão: poeira, risco de película, exposição e oscilação de projetor sobre o grão), papel (soma fibra de papel) ou nenhuma. Tira a cara de digital sem custo de render relevante.",
     "Split text: título e frase entram no ritmo da voz (tempos da transcrição dentro do beat, ou `tempos` explícitos); falaFlutuante usa os tempos de cada palavra.",
     "Luz e sombra (lanterna, revelacao, silhueta, persianas): o preto fica EM VOLTA da mídia da obra (sala escura, faixas, vinheta) e a luz revela; a mídia nunca é escurecida nem tingida por cima (só fora do foco da lanterna, com escuro de 0,93). A vinheta segue o tipo da obra: desenho e animação usam vinheta mais suave (0,42) que filme e série (0,8); `vinheta` força um valor. Persianas não leva mídia de obra."
@@ -3573,7 +3573,7 @@
   },
   "transicoes": {
     "uso": "campo `transicao` do beat que ENTRA (o beat anterior continua montado por baixo durante a passagem). `direcao`, `janela` e `duracaoTransicao` são campos do beat. Prévias na Documentação como `transicao:<variante>`",
-    "regra": "Fluida é a base. Empurrar (wipe) entre beats de tipos diferentes dá a sensação de mesmo plano com beat novo: é a passagem preferida do canal; mantenha a mesma direção numa sequência (esquerda no 16:9, cima no 9:16) e inverta só para voltar a um assunto. Janela no gancho: a última palavra do título vira a janela para a primeira cena da obra. Glitch em erro, desmentido ou virada (no máximo um a cada ~20 s, com o SFX glitch). Corte seco só para golpe proposital, com flash. O plano automático (motion_plan_auto, transicoes: empurrar) já aplica essas regras",
+    "regra": "Fluida é a base. Empurrar (wipe) entre beats de tipos diferentes dá a sensação de mesmo plano com beat novo: é a passagem preferida do canal; mantenha a mesma direção numa sequência (esquerda no 16:9, cima no 9:16) e inverta só para voltar a um assunto. Janela no gancho: a última palavra do título vira a janela para a primeira cena da obra. Glitch em erro, desmentido ou virada (no máximo um a cada ~20 s, com o SFX glitch). Pixel (degraus de pixel) como passagem curta e marcada entre duas cenas da obra, para virada de assunto ou salto de tempo; não repita em sequência. Corte seco só para golpe proposital, com flash. O plano automático (motion_plan_auto, transicoes: empurrar) já aplica essas regras",
     "tipos": {
       "fluida": {
         "uso": "padrão: os elementos do beat que sai somem, o fundo novo cruza por cima e os elementos novos entram (0,33 s, com ease)",
@@ -3724,6 +3724,76 @@
           }
         }
       },
+      "pixel": {
+        "uso": "degraus de pixel: a imagem que sai vira mosaico de blocos cada vez maiores, em degraus discretos, até quase um bloco só; no meio da passagem a cena nova aparece nesse bloco grande e volta à nitidez em degraus no beat seguinte (0,4 s, sem rampa contínua)",
+        "segundos": 0.4,
+        "som": "tick ou glitch curto no início do beat (opcional)",
+        "variantes": {
+          "pixel": {
+            "uso": "degraus de pixel entre duas cenas da obra",
+            "exemplo": {
+              "beats": [
+                {
+                  "scene": "evidencia",
+                  "duration": 1.7,
+                  "props": {
+                    "midia": "media:a",
+                    "cheia": true,
+                    "movimento": "entrar"
+                  },
+                  "moldura": false
+                },
+                {
+                  "scene": "evidencia",
+                  "duration": 1.7,
+                  "props": {
+                    "midia": "media:c",
+                    "cheia": true,
+                    "movimento": "entrar"
+                  },
+                  "moldura": false,
+                  "transicao": "pixel"
+                }
+              ]
+            },
+            "previa": {
+              "segundos": 3.4
+            }
+          },
+          "pixel-lento": {
+            "uso": "os mesmos degraus com duracaoTransicao: 1 (cada degrau dura mais, para um respiro)",
+            "exemplo": {
+              "beats": [
+                {
+                  "scene": "evidencia",
+                  "duration": 1.7,
+                  "props": {
+                    "midia": "media:a",
+                    "cheia": true,
+                    "movimento": "entrar"
+                  },
+                  "moldura": false
+                },
+                {
+                  "scene": "evidencia",
+                  "duration": 2,
+                  "props": {
+                    "midia": "media:c",
+                    "cheia": true,
+                    "movimento": "entrar"
+                  },
+                  "moldura": false,
+                  "transicao": "pixel",
+                  "duracaoTransicao": 1
+                }
+              ]
+            },
+            "previa": {
+              "segundos": 3.7
+            }
+          }
+        }
+      },
       "janela": {
         "uso": "track match: a palavra do beat anterior vira uma janela recortada nas letras (contorno neon amarelo que acende no tamanho do título, piscando como neon ligando, no primeiro quarto); a cena nova aparece dentro dela e a janela cresce em ease-in-out suave até ocupar a tela (1,3 s). Texto em `janela` ou a última palavra do título anterior",
         "segundos": 1.3,
@@ -3804,7 +3874,7 @@
       "campo": "duracaoTransicao",
       "min": 0.15,
       "max": 3,
-      "uso": "segundos da passagem no beat que entra, para fluida, empurrar, glitch e janela (ignorado no corte). Sem o campo, vale o padrão de cada tipo (fluida 0,33, empurrar 0,53, glitch 0,33, janela 1,3). No render, a passagem nunca passa de 75% da duração do beat que entra. motion_plan_auto aceita duracaoTransicao para todas as passagens que cria"
+      "uso": "segundos da passagem no beat que entra, para fluida, empurrar, glitch, pixel e janela (ignorado no corte). Sem o campo, vale o padrão de cada tipo (fluida 0,33, empurrar 0,53, glitch 0,33, pixel 0,4, janela 1,3). No render, a passagem nunca passa de 75% da duração do beat que entra. motion_plan_auto aceita duracaoTransicao para todas as passagens que cria"
     }
   },
   "posts": {

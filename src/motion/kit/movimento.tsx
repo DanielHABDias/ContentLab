@@ -157,6 +157,38 @@ export const GlitchPersonagem: React.FC<{ k: number; seed: string; children: Rea
   );
 };
 
+// ---------------------------------------------------------------- degraus de pixel
+
+/** Lado do bloco, em fração do lado menor do quadro, em cada degrau (do mosaico fino ao quase-bloco-único). */
+export const DEGRAUS_PIXEL = [0.012, 0.03, 0.065, 0.13, 0.26, 0.5] as const;
+/** Degrau (0 = nítido, 1..n = bloco maior) para o progresso `p` (0–1): a imagem fica em cada degrau por vários quadros, sem rampa contínua. */
+export const degrauPixel = (p: number) => (p <= 0 ? 0 : Math.min(DEGRAUS_PIXEL.length, Math.floor(Math.min(1, p) * DEGRAUS_PIXEL.length) + 1));
+
+/**
+ * Mosaico em degraus sobre uma camada inteira: o filtro SVG (flood 2x2 + tile + composite + dilate) amostra um pixel por bloco
+ * e o estende ao bloco todo; a região do filtro passa um bloco da borda para o último bloco (parcial) também ter amostra. `degrau` 0 deixa a camada intacta; cada degrau maior dobra, grosso modo, o lado do bloco.
+ */
+export const PixelarCamada: React.FC<{ degrau: number; children: React.ReactNode }> = ({ degrau, children }) => {
+  const { width: W, height: H } = useVideoConfig(); const id = useIdSvg('pixel');
+  if (degrau <= 0) return <>{children}</>;
+  const lado = Math.max(2, Math.round(DEGRAUS_PIXEL[Math.min(DEGRAUS_PIXEL.length, degrau) - 1] * Math.min(W, H) / 2) * 2);
+  const c = lado / 2;
+  return (
+    <AbsoluteFill data-pixel={degrau} data-pixel-lado={lado}>
+      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden>
+        <filter id={id} filterUnits="userSpaceOnUse" x={-lado} y={-lado} width={W + 2 * lado} height={H + 2 * lado} colorInterpolationFilters="sRGB">
+          <feFlood x={c - 1 - lado} y={c - 1 - lado} width={2} height={2} floodColor="#000" result="ponto" />
+          <feComposite in="ponto" width={lado} height={lado} result="celula" />
+          <feTile in="celula" result="grade" />
+          <feComposite in="SourceGraphic" in2="grade" operator="in" result="amostra" />
+          <feMorphology in="amostra" operator="dilate" radius={c} />
+        </filter>
+      </svg>
+      <AbsoluteFill style={{ filter: `url(#${id})` }}>{children}</AbsoluteFill>
+    </AbsoluteFill>
+  );
+};
+
 // ---------------------------------------------------------------- textura analógica
 
 let tilePapel: string | null | undefined;

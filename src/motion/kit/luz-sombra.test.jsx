@@ -145,8 +145,10 @@ test('duracaoTransicao changes every transition length, within limits and never 
   const a = { id: 'a', scene: 'titulo', at: 0, duration: 2, props: { palavras: ['OLHA', 'ISSO'] } };
   const b = (extra = {}) => ({ id: 'b', scene: 'evidencia', at: 2, duration: 4, props: {}, ...extra });
   expect(DURACAO_TRANSICAO.janela).toBeCloseTo(1.3, 1);
+  expect(passagemDe(b({ transicao: 'pixel' }), a, 30).quadros).toBe(12);
+  expect(passagemDe(b({ transicao: 'pixel', duracaoTransicao: 3, duration: 1 }), a, 30).quadros).toBe(22);
   expect(passagemDe(b({ transicao: 'janela' }), a, 30).quadros).toBe(39);
-  ['fluida', 'empurrar', 'glitch', 'janela'].forEach(transicao => expect(passagemDe(b({ transicao, duracaoTransicao: 2 }), a, 30).quadros).toBe(60));
+  ['fluida', 'empurrar', 'glitch', 'pixel', 'janela'].forEach(transicao => expect(passagemDe(b({ transicao, duracaoTransicao: 2 }), a, 30).quadros).toBe(60));
   expect(passagemDe(b({ transicao: 'corte', duracaoTransicao: 2 }), a, 30).quadros).toBe(0);
   expect(passagemDe(b({ transicao: 'janela', duracaoTransicao: 3, duration: 1 }), a, 30).quadros).toBe(22);
   expect(quadrosTransicao('empurrar', { duration: 4, duracaoTransicao: 9 }, 30)).toBe(LIMITES_TRANSICAO.max * 30);

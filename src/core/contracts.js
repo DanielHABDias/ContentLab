@@ -170,13 +170,13 @@ export const motionBeatSchema = z.object({
   flash: z.boolean().default(true),
   // Como este beat ENTRA: `fluida` (padrão: o anterior se dissolve por baixo e o fundo se transforma), `corte` (troca seca, flash
   // opcional), `empurrar` (wipe: a cena nova empurra a anterior no mesmo plano, com overshoot e rastro), `glitch` (falha nas
-  // cores do personagem) e `janela` (track match: a palavra do beat anterior vira janela para esta cena).
-  transicao: z.enum(['fluida', 'corte', 'empurrar', 'glitch', 'janela']).default('fluida'),
+  // cores do personagem), `pixel` (degraus de pixel: mosaico que engrossa até quase um bloco só e volta nítido no beat novo) e `janela` (track match: a palavra do beat anterior vira janela para esta cena).
+  transicao: z.enum(['fluida', 'corte', 'empurrar', 'glitch', 'pixel', 'janela']).default('fluida'),
   // Para onde o conteúdo anda no `empurrar` (a cena nova vem do lado oposto).
   direcao: z.enum(['esquerda', 'direita', 'cima', 'baixo']).optional(),
   // Texto da janela no `janela` (padrão: a última palavra do título ou o destaque do beat anterior).
   janela: z.string().min(1).max(40).optional(),
-  // Duração da passagem em segundos (vale para fluida, empurrar, glitch e janela; ignorada no corte). Sem o campo, cada
+  // Duração da passagem em segundos (vale para fluida, empurrar, glitch, pixel e janela; ignorada no corte). Sem o campo, cada
   // transição usa a própria duração padrão. No render, a passagem nunca ocupa mais que 75% do beat que entra.
   duracaoTransicao: z.number().min(0.15).max(3).optional(),
   legenda: z.boolean().optional(),

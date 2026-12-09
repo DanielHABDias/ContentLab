@@ -4,7 +4,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 const clock = vi.hoisted(() => ({ frame: 0, width: 1920, height: 1080 }));
 vi.mock('remotion', async original => ({ ...await original(), Img: props => <img {...props}/>, OffthreadVideo: ({ src, style }) => <video src={src} style={style}/>, delayRender: () => 1, continueRender: () => {}, useCurrentFrame: () => clock.frame, useVideoConfig: () => ({ width: clock.width, height: clock.height, fps: 30, durationInFrames: 300 }) }));
-import { GlitchPersonagem, MascaraSobe, PALETA_GLITCH, Rastro, TexturaAnalogica, balancoProjetor, curvaEmpurrao, itemAtual, temposDaFala } from './movimento';
+import { DEGRAUS_PIXEL, GlitchPersonagem, MascaraSobe, PALETA_GLITCH, Rastro, TexturaAnalogica, balancoProjetor, curvaEmpurrao, degrauPixel, itemAtual, temposDaFala } from './movimento';
 import { DURACAO_TRANSICAO, PassagemBeat, palavraJanela, passagemDe } from './passagens';
 import { SCENES } from './scenes';
 import { InicioBeat, NarracaoCtx } from './onda-sonora';
@@ -129,10 +129,29 @@ test('glitch and janela transitions', () => {
   expect(passagemDe({ id: 'b', scene: 'evidencia', at: 2, duration: 2, transicao: 'empurrar', direcao: 'cima' }, titulo, 30)).toMatchObject({ modo: 'empurrar', quadros: Math.round(DURACAO_TRANSICAO.empurrar * 30), direcao: 'cima' });
 });
 
+test('pixel transition: discrete block steps grow on the outgoing beat and shrink back to sharp on the incoming one', () => {
+  expect(DEGRAUS_PIXEL.length).toBeGreaterThan(3);
+  expect([0, 0.01, 0.5, 1, 2].map(degrauPixel)).toEqual([0, 1, 4, DEGRAUS_PIXEL.length, DEGRAUS_PIXEL.length]);
+  const lado = c => Number(c.querySelector('[data-pixel-lado]')?.getAttribute('data-pixel-lado') || 0);
+  const entra = { modo: 'pixel', quadros: 12, direcao: 'esquerda' };
+  const dePasso = (modo, f) => { clock.frame = f; const r = render(<PassagemBeat len={60} entra={modo === 'entra' ? entra : null} sai={modo === 'sai' ? entra : null} seed="p"><i>novo</i></PassagemBeat>); const out = { lado: lado(r.container), opaco: r.container.firstChild.style.opacity, filtro: r.container.querySelector('feTile') !== null }; cleanup(); return out; };
+  const saindo = [0, 1, 2, 3, 4, 5].map(q => dePasso('sai', 60 + q));
+  expect(saindo.map(s => s.lado)).toEqual([...saindo.map(s => s.lado)].sort((a, b) => a - b));
+  expect(new Set(saindo.map(s => s.lado)).size).toBeGreaterThan(3);
+  expect(saindo.every(s => s.filtro && s.opaco === '1')).toBe(true);
+  expect(dePasso('sai', 66).opaco).toBe('0');
+  expect(dePasso('entra', 2).opaco).toBe('0');
+  const entrando = [6, 7, 8, 9, 10, 11].map(f => dePasso('entra', f));
+  expect(entrando.map(s => s.lado)).toEqual([...entrando.map(s => s.lado)].sort((a, b) => b - a));
+  expect(entrando[0].lado).toBeGreaterThan(entrando.at(-1).lado);
+  expect(dePasso('entra', 12).filtro).toBe(false);
+  expect(render(<PassagemBeat len={60} entra={entra} sai={null} seed="p"><i>novo</i></PassagemBeat>).container.querySelector('[data-pixel]')).toBeNull();
+});
+
 test('contract accepts the new transitions, direction, window text and texture', () => {
-  const plan = motionPlanSchema.parse({ schema: 'contentlab-motion-v1', textura: 'papel', beats: [{ id: 'a', scene: 'titulo', at: 0, duration: 2, props: { palavras: ['OI'] } }, { id: 'b', scene: 'evidencia', at: 2, duration: 2, props: { midia: 'media:x' }, transicao: 'empurrar', direcao: 'cima' }, { id: 'c', scene: 'evidencia', at: 4, duration: 2, props: { midia: 'media:x' }, transicao: 'janela', janela: 'OI' }, { id: 'd', scene: 'frase', at: 6, duration: 2, props: { linhas: ['x'] }, transicao: 'glitch' }] });
+  const plan = motionPlanSchema.parse({ schema: 'contentlab-motion-v1', textura: 'papel', beats: [{ id: 'a', scene: 'titulo', at: 0, duration: 2, props: { palavras: ['OI'] } }, { id: 'b', scene: 'evidencia', at: 2, duration: 2, props: { midia: 'media:x' }, transicao: 'empurrar', direcao: 'cima' }, { id: 'c', scene: 'evidencia', at: 4, duration: 2, props: { midia: 'media:x' }, transicao: 'janela', janela: 'OI' }, { id: 'd', scene: 'frase', at: 6, duration: 2, props: { linhas: ['x'] }, transicao: 'glitch' }, { id: 'e', scene: 'frase', at: 8, duration: 2, props: { linhas: ['x'] }, transicao: 'pixel' }] });
   expect(plan.textura).toBe('papel');
-  expect(plan.beats.map(b => b.transicao)).toEqual(['fluida', 'empurrar', 'janela', 'glitch']);
+  expect(plan.beats.map(b => b.transicao)).toEqual(['fluida', 'empurrar', 'janela', 'glitch', 'pixel']);
   expect(() => motionPlanSchema.parse({ schema: 'contentlab-motion-v1', beats: [{ id: 'a', scene: 'titulo', at: 0, duration: 2, props: {}, transicao: 'wipe' }] })).toThrow();
 });
 
@@ -154,12 +173,12 @@ test('planner pushes between different scene types, opens the hook as a window a
 });
 
 test('catalog documents every transition and the Documentation previews them as contiguous beats', async () => {
-  expect(Object.keys(catalog.transicoes.tipos).sort()).toEqual(['corte', 'empurrar', 'fluida', 'glitch', 'janela']);
+  expect(Object.keys(catalog.transicoes.tipos).sort()).toEqual(['corte', 'empurrar', 'fluida', 'glitch', 'janela', 'pixel']);
   expect(catalog.cenas.titulo.variantes.mascara.previa.segundos).toBeGreaterThan(0);
   expect(catalog.cenas.frase.variantes.mascara.previa.segundos).toBeGreaterThan(0);
   const docs = await new BrandDocs().docs();
   const ids = docs.scenes.filter(s => s.scene === 'transicao').map(s => s.id).sort();
-  expect(ids).toEqual(['transicao:empurrar', 'transicao:empurrar-cima', 'transicao:glitch', 'transicao:janela', 'transicao:janela-lenta']);
+  expect(ids).toEqual(['transicao:empurrar', 'transicao:empurrar-cima', 'transicao:glitch', 'transicao:janela', 'transicao:janela-lenta', 'transicao:pixel', 'transicao:pixel-lento']);
   const janela = docs.scenes.find(s => s.id === 'transicao:janela');
   expect(janela.example.beats[1].props.midia).toMatch(/^media:demo\d$/);
   const beats = beatsDaPrevia(janela.example.beats);

@@ -6,7 +6,7 @@ import { FaixasBeat } from './cinema';
 import { BackgroundSlot, ObraCtx, fit } from './stage';
 import { InicioBeat } from './onda-sonora';
 import { Moldura, MolduraObra, molduraDoBeat } from './moldura';
-import { GlitchPersonagem, Rastro, curvaEmpurrao } from './movimento';
+import { GlitchPersonagem, PixelarCamada, Rastro, curvaEmpurrao, degrauPixel } from './movimento';
 
 /**
  * Transições entre beats (campo `transicao` do beat que ENTRA; o beat que sai fica montado alguns quadros por baixo):
@@ -16,15 +16,17 @@ import { GlitchPersonagem, Rastro, curvaEmpurrao } from './movimento';
  * - `empurrar` (wipe): a cena nova EMPURRA a anterior no mesmo plano (as duas andam juntas, coladas), com aceleração,
  *   overshoot leve e rastro de movimento na direção do empurrão. `direcao` = para onde o conteúdo anda.
  * - `glitch`: falha digital nas cores do personagem (canais vermelho/azul separados, faixas escorregando, blocos de cor).
+ * - `pixel`: degraus de pixel: a imagem que sai vira mosaico de blocos cada vez maiores (até quase um bloco só) e a nova
+ *   volta à nitidez em degraus, bloco a bloco, no beat seguinte (curta, sem rampa contínua).
  * - `janela` (track match): a palavra do beat anterior vira uma janela recortada no texto; a cena nova aparece dentro
  *   das letras e a janela cresce até ocupar a tela. Texto em `janela` ou a última palavra do título anterior.
  */
 /** Beat do plano (contrato `contentlab-motion-v1`). */
 export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; transicao?: Transicao; direcao?: Direcao; janela?: string; duracaoTransicao?: number; legenda?: boolean; extras?: Extra[]; faixas?: 'cinema' | 'ornamento'; obra?: string; espelhar?: boolean; moldura?: boolean | Moldura };
-export type Transicao = 'fluida' | 'corte' | 'empurrar' | 'glitch' | 'janela';
+export type Transicao = 'fluida' | 'corte' | 'empurrar' | 'glitch' | 'pixel' | 'janela';
 export type Direcao = 'esquerda' | 'direita' | 'cima' | 'baixo';
 /** Duração padrão de cada transição em segundos (o beat anterior continua montado por baixo durante esse tempo). */
-export const DURACAO_TRANSICAO: Record<Exclude<Transicao, 'corte'>, number> = { fluida: 10 / 30, empurrar: 16 / 30, glitch: 10 / 30, janela: 39 / 30 };
+export const DURACAO_TRANSICAO: Record<Exclude<Transicao, 'corte'>, number> = { fluida: 10 / 30, empurrar: 16 / 30, glitch: 10 / 30, pixel: 12 / 30, janela: 39 / 30 };
 /** Limites de `duracaoTransicao` (segundos) e a fração máxima do beat que entra que a passagem pode ocupar. */
 export const LIMITES_TRANSICAO = { min: 0.15, max: 3, fracaoBeat: 0.75 } as const;
 const VETOR: Record<Direcao, [number, number]> = { esquerda: [-1, 0], direita: [1, 0], cima: [0, -1], baixo: [0, 1] };
@@ -125,6 +127,14 @@ export const PassagemBeat: React.FC<{ len: number; entra: Passagem | null; sai: 
   } else if (sai?.modo === 'glitch' && f >= len) {
     const q = f - len; const corte = Math.round(sai.quadros * 0.45);
     conteudo = <AbsoluteFill style={{ opacity: q < corte && q !== corte - 3 ? 1 : 0 }}><GlitchPersonagem k={Math.min(1, (q + 2) / corte)} seed={`${seed}-out`}>{conteudo}</GlitchPersonagem></AbsoluteFill>;
+  }
+  // Degraus de pixel: a metade final do beat que sai engrossa em degraus; o beat que entra aparece no bloco maior e afina até ficar nítido.
+  if (entra?.modo === 'pixel' && f < entra.quadros) {
+    const meio = Math.max(1, Math.round(entra.quadros / 2));
+    conteudo = <AbsoluteFill style={{ opacity: f >= meio ? 1 : 0 }}><PixelarCamada degrau={f >= meio ? degrauPixel(1 - (f - meio) / Math.max(1, entra.quadros - meio)) : 0}>{conteudo}</PixelarCamada></AbsoluteFill>;
+  } else if (sai?.modo === 'pixel' && f >= len) {
+    const q = f - len; const meio = Math.max(1, Math.round(sai.quadros / 2));
+    conteudo = <AbsoluteFill style={{ opacity: q < meio ? 1 : 0 }}><PixelarCamada degrau={degrauPixel((q + 1) / meio)}>{conteudo}</PixelarCamada></AbsoluteFill>;
   }
   if (entra?.modo === 'janela' && entra.janela && f < entra.quadros) conteudo = <JanelaTexto texto={entra.janela} titulo={Boolean(entra.titulo)} k={f / entra.quadros}>{conteudo}</JanelaTexto>;
   else if (sai?.modo === 'janela' && f >= len) { const { s } = escalaJanela((f - len) / sai.quadros); conteudo = <AbsoluteFill style={{ transform: `scale(${s.toFixed(4)})` }}>{conteudo}</AbsoluteFill>; }
