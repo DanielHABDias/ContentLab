@@ -15,7 +15,7 @@ const Caixa: React.FC<{ box: HqBox; text: string; bg: string; fg: string; dots?:
   </div>
 );
 
-/** Layout `hq`: a mídia em tela cheia e duas caixas de quadrinho, a amarela (afirmação) e a vermelha (pergunta, opcional). */
+/** Layout `hq`: a mídia em tela cheia e duas caixas de quadrinho opcionais: a amarela (afirmação, só com texto) e a vermelha (pergunta, só com pergunta). Sem as duas é o modo imagem. */
 export const HqLayout: React.FC<{ width: number; height: number; texto: string; pergunta?: string; hqBoxes?: HqBoxes; media: React.ReactNode; children?: React.ReactNode }> = ({ width, height, texto, pergunta, hqBoxes, media, children }) => {
   const sx = width / 1280, sy = height / 720;
   const statement = { ...HQ_DEFAULTS.statement, ...hqBoxes?.statement }, question = { ...HQ_DEFAULTS.question, ...hqBoxes?.question };
@@ -24,7 +24,7 @@ export const HqLayout: React.FC<{ width: number; height: number; texto: string; 
   return (
     <AbsoluteFill style={{ background: C.ink, overflow: 'hidden' }}>
       {media}
-      <Caixa testid="hq-afirmacao" box={statement} text={afirmacao} bg={C.yellow} fg={C.ink} dots={hqBoxes?.dots ?? .35} sx={sx} sy={sy} />
+      {afirmacao && <Caixa testid="hq-afirmacao" box={statement} text={afirmacao} bg={C.yellow} fg={C.ink} dots={hqBoxes?.dots ?? .35} sx={sx} sy={sy} />}
       {duvida && <Caixa testid="hq-pergunta" box={question} text={duvida} bg={C.red} fg={C.white} sx={sx} sy={sy} />}
       {children}
     </AbsoluteFill>

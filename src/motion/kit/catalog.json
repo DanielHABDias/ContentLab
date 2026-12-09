@@ -2722,7 +2722,7 @@
         "inclinacao": "−8 a 8 graus (padrão −4)",
         "camera": "o mesmo objeto da evidencia; rosto em frações da CAPA (ex.: {preset:'zoomRosto', rosto:{x:0.5,y:0.35}})",
         "textoLateral": "frase curta ao lado da capa (16:9) ou embaixo (9:16), branca sem caixa",
-        "vazar": "PNG estoura a moldura por cima (padrão: automático para PNG)",
+        "vazar": "PNG recortado estoura a moldura por cima (padrão: automático quando a imagem tem transparência real)",
         "inicio": "vídeo: segundo inicial",
         "fundo": "fundo atrás da capa (padrão gradiente)",
         "tom": "cor do fundo"
@@ -3315,7 +3315,7 @@
       "tom": "amarelo | vermelho | azul",
       "selo": "selo curto (até 18 caracteres)",
       "fundo": "preto | branco | cena | quadrinhos (colagem original do kit, combinável com textura halftone)",
-      "layout": "lado | centro | palavra | hq (preenchimento atrás do recorte, contorno fino na frente, texto complementar frontal, personagem do projeto acima da borda; hq: mídia em tela cheia com caixa amarela da afirmação e caixa vermelha da pergunta, posições em hqBoxes)",
+      "layout": "lado | centro | palavra | hq (hq sem texto e sem question = só a mídia em tela cheia + grade; preenchimento atrás do recorte, contorno fino na frente, texto complementar frontal, personagem do projeto acima da borda; hq: mídia em tela cheia com caixa amarela da afirmação e caixa vermelha da pergunta, posições em hqBoxes)",
       "foco": "parte da mídia no quadro (object-position), ex.: '50% 25%' para manter o rosto",
       "backgroundEffects": "{blur,brightness,saturation,vignette}; blur relativo à altura720, outros fatores0–1 (brilho/saturação até2)",
       "baseNeon": "{color,intensity,height,curve} opcional; brilho suave na base, arco leve (centro mais alto), atrás da palavra e do personagem; intensity0–1 (padrão .6), height fração da altura (.02–.25, padrão .07), curve0–1 (padrão .5)",

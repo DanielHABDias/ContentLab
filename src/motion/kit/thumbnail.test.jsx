@@ -43,6 +43,13 @@ test('layout hq mostra as duas caixas com o texto e a grade só na mídia', () =
   expect(container.querySelector('[data-testid="thumb-grade"] [data-testid="hq-afirmacao"]')).toBeNull();
 });
 
+test('hq sem texto e sem pergunta é só a imagem: nenhuma caixa', () => {
+  const { container } = render(<Thumbnail {...base} texto="" layout="hq" grade={{ preset: 'cinema' }} />);
+  expect(container.querySelector('[data-testid="hq-afirmacao"]')).toBeNull();
+  expect(container.querySelector('[data-testid="hq-pergunta"]')).toBeNull();
+  expect(container.querySelector('[data-testid="thumb-grade"]')).toBeTruthy();
+});
+
 test('hq sem pergunta mostra só a caixa amarela, e hqBoxes move a caixa', () => {
   const { container } = render(<Thumbnail {...base} layout="hq" hqBoxes={{ statement: { x: 100 } }} />);
   const amarela = container.querySelector('[data-testid="hq-afirmacao"]');

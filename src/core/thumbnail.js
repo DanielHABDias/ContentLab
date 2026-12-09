@@ -8,6 +8,7 @@ export const HQ_DEFAULTS = { statement: { x: 40, y: 420, width: 560, size: 80, r
 export const thumbnailVariantSchema = z.object({
   label: z.enum(['A', 'B']), title: z.string().optional(), text: z.string().max(100).optional(), question: z.string().max(60).optional(),
   grade: z.object({ preset: z.enum(['nenhum', 'cinema']).optional(), contrast: num(.5, 2), saturation: num(0, 2), brightness: num(.5, 1.5), curve: num(0, 1), warmth: num(0, 1), teal: num(0, 1), sharpen: num(0, 1), vignette: num(0, 1) }).optional(),
+  renderedMediaId: z.string().optional(),
   hqBoxes: z.object({ statement: hqBox.optional(), question: hqBox.optional(), dots: num(0, 1) }).optional(),
   mediaId: z.string().optional(), mediaIdB: z.string().optional(),
   humor: z.enum(['bravo', 'feliz', 'surpreso', 'tedio', 'confuso', 'piscada', 'determinado', 'triste']).optional(),

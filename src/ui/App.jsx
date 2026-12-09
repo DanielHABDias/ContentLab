@@ -150,6 +150,7 @@ function PackagingPanel({ path, project, value, media, onPatch, readOnly, saving
           <div className={`packaging-preview ${single ? 'vertical-preview' : ''}`}>
             <button type="button" id={`thumbnail-edit-${label}`} className="packaging-preview-button" aria-label={`Editar thumbnail ${label}`} onClick={() => setEditing(label)}>
               {image ? <img src={mediaUrl(path, id)} alt={single ? 'Thumbnail do Short' : `Thumbnail ${label}`}/> : <span>Sem thumbnail</span>}
+              <span className="packaging-edit-hint" aria-hidden="true">Editar</span>
             </button>
           </div>
           <label className="packaging-field">Título{!single && ` ${label}`}

@@ -40,7 +40,7 @@ export function handlesOf(recipe) {
   }
   if (r.layout === 'hq') {
     for (const [key, label] of [['statement', 'Afirmação'], ['question', 'Pergunta']]) {
-      if (key === 'question' && !r.question) continue;
+      if (key === 'question' ? !r.question : !String(r.text || '').trim()) continue;
       const b = { ...HQ_DEFAULTS[key], ...r.hqBoxes?.[key] };
       list.push({ id: `hq.${key}`, label, box: { x: b.x, y: b.y, w: b.width, h: b.size * 2.4 }, move: (dx, dy) => ({ hqBoxes: { ...r.hqBoxes, [key]: { ...b, x: round(clamp(b.x + dx, 0, W)), y: round(clamp(b.y + dy, 0, H)) } } }) });
     }

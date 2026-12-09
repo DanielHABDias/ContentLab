@@ -33,6 +33,10 @@ test('limite de palavras da thumbnail: hq soma afirmação e pergunta até 10; o
   expect(thumbCode({ label: 'A', layout: 'lado', text: 'UM DOIS TRÊS QUATRO' })).toBeNull();
 });
 
+test('checkThumbText aceita hq sem texto e sem pergunta (modo imagem)', () => {
+  expect(thumbCode({ label: 'A', layout: 'hq', mediaId: 'm1' })).toBeNull();
+});
+
 test('schema de thumbnail aceita hq com pergunta, grade, hqBoxes e textX (depende do schema em core/thumbnail.js)', () => {
   const variant = thumbnailVariantSchema.parse({ label: 'A', layout: 'hq', text: 'O herói nunca volta', question: 'Quem ainda acredita?', grade: { preset: 'cinema' }, hqBoxes: { statement: { x: 40, y: 420, width: 560, size: 80, rotate: -2 }, dots: .35 }, textX: .5 });
   expect(variant.question).toBe('Quem ainda acredita?');

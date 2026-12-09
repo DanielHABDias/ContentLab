@@ -70,6 +70,14 @@ test('receitas antigas sem os campos novos continuam parseando iguais', () => {
   }
 });
 
+test('renderedMediaId é aceito no schema mas não entra em thumbnailProps; hq sem texto é válido', () => {
+  const v = thumbnailVariantSchema.parse({ label: 'A', layout: 'hq', mediaId: 'm1', renderedMediaId: 'r1' });
+  expect(v.renderedMediaId).toBe('r1');
+  const props = thumbnailProps(v);
+  expect(JSON.stringify(props)).not.toContain('r1');
+  expect(props.texto).toBe('');
+});
+
 test('thumbnailProps mapeia grade, textoX, pergunta e hqBoxes', () => {
   const grade = { preset: 'cinema', contrast: 1.2 };
   const hqBoxes = { statement: HQ_DEFAULTS.statement, dots: .5 };

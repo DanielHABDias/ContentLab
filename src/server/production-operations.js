@@ -286,9 +286,11 @@ export class ProductionOperations {
     const list = singleVariant(project, (variants?.length ? variants : saved.length ? saved : defaultVariants(project, [{ label: 'A', text: fromTitle(packaging.titleA), background: 'preto', texture: 'nenhuma', humor: humor('surpreso') }, { label: 'B', text: fromTitle(packaging.titleB || packaging.titleA), background: 'preto', texture: 'nenhuma', humor: humor('determinado'), side: 'direita' }])).map(v => thumbnailVariantSchema.parse(v)));
     const recipes = list.map((variant, index) => {
       const text = String(variant.text || variant.title || '').trim();
-      if (!text) throw new Error('Informe o texto curto de cada thumbnail (até 4 palavras; 10 no layout hq)');
+      const mediaId = variant.mediaId || content[index % Math.max(1, content.length)]?.id;
+      // hq sem texto e sem pergunta é o modo imagem: só a mídia em tela cheia + grade.
+      if (!text && !(variant.layout === 'hq' && mediaId)) throw new Error('Informe o texto curto de cada thumbnail (até 4 palavras; 10 no layout hq)');
       checkThumbText({ ...variant, text });
-      return { ...variant, mediaId: variant.mediaId || content[index % Math.max(1, content.length)]?.id };
+      return { ...variant, mediaId };
     });
     const kit = recipes.map(thumbnailProps);
     const refs = kit.flatMap(item => [item.midia, item.midiaB, item.midiaFundo, item.foregroundImage?.mediaId]).filter(Boolean).map(ref => ref.slice(6));
@@ -317,7 +319,7 @@ export class ProductionOperations {
     } finally { await rm(staging, { recursive: true, force: true }); }
     const fresh = await readProjectDirectory(directory);
     const byLabel = new Map((fresh.creative.packaging.thumbnailVariants || []).map(v => [v.label, v]));
-    for (const recipe of recipes) byLabel.set(recipe.label, recipe);
+    for (const recipe of recipes) byLabel.set(recipe.label, { ...recipe, renderedMediaId: result[`thumbnail${recipe.label}`] || recipe.renderedMediaId });
     const next = { ...fresh.creative, packaging: { ...fresh.creative.packaging, ...result, thumbnailVariants: [...byLabel.values()].filter(v => project.type !== 'short' || v.label === 'A'), thumbnailMediaId: result.thumbnailA || fresh.creative.packaging.thumbnailMediaId } };
     const updated = await this.app.runProjectAction({ path: directory, baseRevision: fresh.revision, action: { type: 'creative.update', creative: next } });
     return { ...result, phonePreviews: previews, revision: updated.project.revision, hint: 'Abra as versões de celular (320 px) e confira se o assunto e o texto se leem em 1 segundo.' };
