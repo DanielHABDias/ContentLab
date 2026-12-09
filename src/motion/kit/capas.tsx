@@ -105,8 +105,8 @@ export const MesaPolaroid: React.FC<Base & { fotos: Foto[]; cor?: string; superf
   const lista = fotos.slice(0, 6); const n = Math.max(1, lista.length);
   const cartao = color(cor, '#F7D23E');
   // Com título, reserva uma faixa livre (em cima no 16:9, embaixo no 9:16) e encolhe um pouco os cartões para não encostarem nele.
-  const faixa = titulo ? 0.14 : 0;
-  const cw = (V ? W * 0.36 : W * (n <= 3 ? 0.22 : 0.18) * (titulo ? 0.88 : 1)); const chh = cw * 1.22;
+  const faixa = titulo ? (V ? 0.1 : 0.14) : 0;
+  const cw = (V ? W * 0.3 : W * (n <= 3 ? 0.22 : 0.18) * (titulo ? 0.88 : 1)); const chh = cw * 1.22;
   const foto = { w: cw * 0.86, h: cw * 0.86 };
   const giros = lista.map((p, i) => p.giro ?? (random(`mp-g${i}`) > 0.5 ? 1 : -1) * (8 + random(`mp-m${i}`) * 12));
   // Posições em fração da mesa, comprimidas para fora da faixa do título e presas para que nenhum cartão inclinado saia do quadro

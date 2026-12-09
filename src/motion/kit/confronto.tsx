@@ -73,10 +73,10 @@ export const Confronto: React.FC<Base & { a: Oponente; b: Oponente; falas?: Fala
   const palavras = (p.texto || '').split(/\s+/).filter(Boolean);
   const visiveis = dois ? palavras.length : Math.min(palavras.length, Math.floor(interpolate(u, [0.08, 0.7], [1, palavras.length + 0.999], clamp)));
   const luzTexto = dois ? C.yellow : luzes[fala];
-  const textoW = dois ? W * (V ? 0.86 : 0.7) : W * (V ? 0.8 : 0.4);
-  const size = palavras.length ? fit(p.texto || '', textoW, dois ? (V ? 170 : 190) : (V ? 120 : 130), dois ? 2 : 4) : 0;
+  const textoW = dois ? W * (V ? 0.86 : 0.8) : W * (V ? 0.8 : 0.4);
+  const size = palavras.length ? fit(p.texto || '', textoW, dois ? (V ? 170 : 190) : (V ? 120 : 130), dois && !V ? 1 : dois ? 2 : 4) : 0;
   const textoX = dois ? W / 2 : V ? W / 2 : fala === 1 ? W * 0.27 : W * 0.73;
-  const textoY = dois ? H * (V ? 0.2 : 0.24) : V ? H * 0.16 : H * 0.4;
+  const textoY = dois ? H * (V ? 0.22 : 0.25) : V ? H * 0.16 : H * 0.4;
   const aparece = pop(f, p.start + (k ? 8 : 12), 12);
   const faixas = interpolate(f, [4, 18], [0, 1], clamp) * (dois ? 1 : 0.75);
   const focoX = dois ? 50 : (xFala / W) * 100;
@@ -95,13 +95,13 @@ export const Confronto: React.FC<Base & { a: Oponente; b: Oponente; falas?: Fala
           {bg && <AbsoluteFill style={{ filter: 'blur(16px) brightness(.4) saturate(1.1)' }}><Media asset={bg} len={len} motion="entrar" inicio={inicio} /></AbsoluteFill>}
           <AbsoluteFill style={{ background: dois ? `linear-gradient(90deg, ${luzes[0]}66 0%, transparent 45%, transparent 55%, ${luzes[1]}66 100%)` : `radial-gradient(ellipse 60% 80% at ${focoX}% 45%, ${luzes[fala]}55, transparent 70%)`, mixBlendMode: 'screen' }} />
         </AbsoluteFill>
-        {dois && textoNode}
         {dois
           ? [0, 1].map(i => <Corpo key={i} op={ops[i]} lado={i} h={hDois} x={xDois[i] + (i ? 1 : -1) * W * 0.03 * (1 - u)} chao={chaoDois} luz={luzes[i]} foco={1} f={f} />)
           : <>
             <Corpo op={ops[fala]} lado={fala} h={hFala} x={xFala + Math.sin(f / 40) * 6} chao={chaoFala} luz={luzes[fala]} foco={1} f={f} />
             <Corpo op={ops[1 - fala]} lado={1 - fala} h={hOmbro} x={xOmbro} chao={H * (V ? 1.22 : 1.78)} luz={luzes[1 - fala]} foco={0} escuro f={f} />
           </>}
+        {dois && textoNode}
         {dois && <div style={{ position: 'absolute', left: W / 2 - 2, top: H * 0.2, height: H * 0.7, width: 4, background: `linear-gradient(to bottom, transparent, ${C.white}aa, transparent)`, filter: 'blur(1px)', opacity: 0.5 + 0.3 * Math.sin(f / 7) }} />}
       </AbsoluteFill>
       {!dois && textoNode}

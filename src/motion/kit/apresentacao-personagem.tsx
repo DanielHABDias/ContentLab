@@ -29,7 +29,7 @@ export const prepararAtos = (p: Props): AtoPronto[] => {
 
 /**
  * Apresentação de personagens. Modo "atos" (padrão): personagens em atos (1–10), no mesmo plano, em 2.5D com parallax (fundo lento, título, herói, faíscas rápidas na frente).
- * Cada ato: o herói salta com antecipação e assenta com peso (sombra no chão reage), o título neon gigante acende ATRÁS dele; o herói desliza
+ * Cada ato: o herói salta com antecipação e assenta com peso (sombra no chão reage), o título neon gigante acende À FRENTE do busto, na altura do peito (fora do rosto); o herói desliza
  * para o lado com overshoot e o título/subtítulo acompanham; acende ao lado da cabeça a `descricao` em neon; a câmera vai até ela com inércia
  * (inclina na direção da viagem, desfoca e escurece o herói) e volta ao herói. Na troca, tudo gira 180° em Y com uma luz varrendo,
  * o fundo muda de cor numa cortina circular (ou fade) e o próximo ato revela o outro personagem.
@@ -79,17 +79,17 @@ const ApresentacaoAtos: React.FC<Props> = p => {
   const squashX = 1 - clip(riseV * 1.2, -0.05, 0.05) + 0.05 * impact;
   const leanZ = clip(skV * 26, -7, 7);
 
-  // Título neon gigante atrás: acende, se aproxima devagar e acompanha o herói com atraso (parallax).
+  // Título neon gigante à frente do busto (altura do peito, fora do rosto), contido na largura e sem cortes na borda. Acende, se aproxima devagar
+  // e acompanha o herói com pouca folga (parallax). A descrição fica na altura da cabeça, então os dois nunca se sobrepõem.
   const titleIn = pop(t, i ? F * 0.2 : 0, 14);
   const follow = dirSide ? anticipate(t, slideAt + 3, slideLen + 4) : 0;
-  const size = fit(ato.titulo, W - (V ? 100 : 180), V ? 300 : 400, 2);
-  // 16:9: o título vai para trás do herói e encolhe para caber na metade dele, liberando a outra metade para a descrição.
+  const size = fit(ato.titulo, W - (V ? 100 : 180), V ? 300 : 340, 2);
   const titleW = Math.max(1, ...ato.titulo.split('\n').map(l => l.length)) * size * 0.5;
-  const halfFit = dirSide < 0 ? Math.min(sideX - W * 0.05, W * 0.52 - sideX) : Math.min(W * 0.95 - sideX, sideX - W * 0.48);
-  const titleFit = V || !dirSide ? 0.86 : clip((2 * halfFit) / titleW, 0.4, 1);
-  const titleX = W / 2 + (heroCX - W / 2) * (V ? 0.35 : 1) * Math.min(1, follow);
-  const titleY = V ? H * 0.4 : H * 0.42;
-  const titleScale = titleIn * lerp(1, titleFit, clip(follow, 0, 1)) * (1 + t * 0.0004);
+  const titleOff = (heroCX - W / 2) * (V ? 0.3 : 0.35) * Math.min(1, follow);
+  const titleFit = clip((2 * (W * 0.46 - Math.abs(titleOff))) / titleW, 0.4, 1);
+  const titleX = W / 2 + titleOff;
+  const titleY = V ? H * 0.66 : H * 0.74;
+  const titleScale = titleIn * titleFit * (1 + t * 0.0004);
 
   // Descrição neon ao lado da cabeça: acende com falhas de neon.
   const d0 = L * 0.36; const on = t - d0;
@@ -156,12 +156,6 @@ const ApresentacaoAtos: React.FC<Props> = p => {
         <div style={flipStyle}>
           {/* Contraluz na cor do ato, atrás do herói. */}
           <div style={plane(0.7)}><div style={{ position: 'absolute', inset: 0, background: `radial-gradient(ellipse ${(pw * 0.9).toFixed(0)}px ${(ph * 0.75).toFixed(0)}px at ${heroCX.toFixed(0)}px ${(floor - ph * 0.55).toFixed(0)}px, ${glow}66, ${glow}22 45%, transparent 75%)` }} /></div>
-          {/* Plano de trás: título neon gigante. */}
-          <div style={plane(0.55)}>
-            <div style={{ position: 'absolute', left: titleX - W / 2, top: titleY, width: W, display: 'flex', justifyContent: 'center', transform: `translateY(-50%) scale(${titleScale.toFixed(4)})`, filter: focusDesc > 0.01 ? `blur(${(4 * focusDesc).toFixed(2)}px) brightness(${(1 - 0.3 * focusDesc).toFixed(2)})` : undefined }}>
-              <TextoBrilho size={size} luz={glow} brilho={1.1} style={{ textAlign: 'center', maxWidth: W - 80 }}>{ato.titulo}</TextoBrilho>
-            </div>
-          </div>
           {/* Plano do herói: poça de luz e sombra no chão que reagem ao salto, e o personagem. */}
           <div style={plane(1)}>
             <div style={{ position: 'absolute', left: heroCX - pw * 0.7, top: floor - ph * 0.07, width: pw * 1.4, height: ph * 0.12, borderRadius: '50%', background: `radial-gradient(ellipse, ${glow}55, transparent 70%)`, opacity: clip(rise, 0, 1) }} />
@@ -180,6 +174,11 @@ const ApresentacaoAtos: React.FC<Props> = p => {
       {/* À frente da vinheta: descrição e subtítulo neon, na mesma câmera e no mesmo giro. */}
       <AbsoluteFill style={{ transform: shook }}>
         <div style={flipStyle}>
+          <div style={plane(0.2)}>
+            <div data-titulo style={{ position: 'absolute', left: titleX - W / 2, top: titleY, width: W, display: 'flex', justifyContent: 'center', transform: `translateY(-50%) scale(${titleScale.toFixed(4)})`, filter: focusDesc > 0.01 ? `blur(${(4 * focusDesc).toFixed(2)}px) brightness(${(1 - 0.3 * focusDesc).toFixed(2)})` : undefined }}>
+              <TextoBrilho size={size} luz={glow} brilho={1.1} style={{ textAlign: 'center', maxWidth: W - 80 }}>{ato.titulo}</TextoBrilho>
+            </div>
+          </div>
           <div style={plane(1)}>
             {ato.descricao && descVis > 0 && <div data-descricao style={{ position: 'absolute', left: descCX - descW / 2, top: descCY, width: descW, textAlign: V ? 'center' : descSide > 0 ? 'right' : 'left', opacity: descVis * (1 - 0.15 * settledOut), transform: `translateY(-50%) scale(${pop(t, d0, 12).toFixed(3)})`, transformOrigin: V ? '50% 50%' : descSide > 0 ? '100% 50%' : '0% 50%' }}>
               <TextoBrilho size={descSize} luz={glow} brilho={1.25}>{ato.descricao}</TextoBrilho>
