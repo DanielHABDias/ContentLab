@@ -1,5 +1,5 @@
 import { ProjectDriveSync } from './ProjectDriveSync.jsx';
-import { ThumbnailControls } from './ThumbnailControls.jsx';
+import { ThumbnailEditor } from './ThumbnailControls.jsx';
 import { ChannelArchive } from './ChannelArchive.jsx';
 import { WaveAudioPlayer } from './WaveAudioPlayer.jsx';
 import { NarrationReader } from './NarrationReader.jsx';
@@ -137,6 +137,8 @@ function PackagingPanel({ path, project, value, media, onPatch, readOnly, saving
   const images = media.filter(item => item.kind === 'image' && item.role !== 'character');
   const labels = packagingVariants(project);
   const single = labels.length === 1;
+  const [editing, setEditing] = useState(null);
+  const closeEditor = () => { const label = editing; setEditing(null); window.setTimeout(() => document.getElementById(`thumbnail-edit-${label}`)?.focus(), 0); };
   return <section className="video-packaging">
     <div className={`packaging-options ${single ? 'single-option' : ''}`}>
       {labels.map(label => {
@@ -146,7 +148,9 @@ function PackagingPanel({ path, project, value, media, onPatch, readOnly, saving
         return <article className="packaging-option" key={label}>
           <h2>{single ? 'Prévia do Short' : `Versão ${label}`}</h2>
           <div className={`packaging-preview ${single ? 'vertical-preview' : ''}`}>
-            {image ? <img src={mediaUrl(path, id)} alt={single ? 'Thumbnail do Short' : `Thumbnail ${label}`}/> : <span>Sem thumbnail</span>}
+            <button type="button" id={`thumbnail-edit-${label}`} className="packaging-preview-button" aria-label={`Editar thumbnail ${label}`} onClick={() => setEditing(label)}>
+              {image ? <img src={mediaUrl(path, id)} alt={single ? 'Thumbnail do Short' : `Thumbnail ${label}`}/> : <span>Sem thumbnail</span>}
+            </button>
           </div>
           <label className="packaging-field">Título{!single && ` ${label}`}
             <input readOnly={readOnly} value={value[`title${label}`]} onChange={event => onPatch({ [`title${label}`]: event.target.value })}/>
@@ -163,8 +167,8 @@ function PackagingPanel({ path, project, value, media, onPatch, readOnly, saving
         </article>;
       })}
     </div>
-    <ThumbnailControls path={path} project={project} value={value} media={media}
-      onChange={(key, next) => onPatch({ [key]: next })} onGenerated={onGenerated} readOnly={readOnly} saving={saving}/>
+    {editing && <ThumbnailEditor label={editing} path={path} project={project} value={value} media={media}
+      onChange={(key, next) => onPatch({ [key]: next })} onGenerated={onGenerated} onClose={closeEditor} readOnly={readOnly} saving={saving}/>}
     <details className="packaging-metadata">
       <summary>Descrição, tags e SEO</summary>
       <label className="packaging-field">Descrição<textarea readOnly={readOnly} rows={5} value={value.description} onChange={event => onPatch({ description: event.target.value })}/></label>

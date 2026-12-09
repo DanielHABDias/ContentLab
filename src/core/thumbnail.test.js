@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { thumbnailVariantSchema, thumbnailProps } from './thumbnail.js';
+import { thumbnailVariantSchema, thumbnailProps, CINEMA_GRADE, HQ_DEFAULTS } from './thumbnail.js';
 import { projectSchema } from './contracts.js';
 
 test('receita rejeita gradiente desalinhado e valores fora do quadro permitido', () => {
@@ -35,4 +35,46 @@ test('fontes usadas por uma receita são protegidas contra exclusão sem desasso
   const recipe = thumbnailVariantSchema.parse({ label: 'A', layout: 'palavra', characterPlacement });
   expect(thumbnailProps(recipe).characterPlacement).toEqual(characterPlacement);
   expect(() => thumbnailVariantSchema.parse({ label: 'A', characterPlacement: { ...characterPlacement, height: 0 } })).toThrow();
+});
+
+test('campos novos de cor, texto à direita, pergunta e layout hq são validados nas faixas do contrato', () => {
+  const ok = thumbnailVariantSchema.parse({ label: 'A', layout: 'hq', text: 'O PAI DO', question: 'QUEM?', textX: .85, grade: { preset: 'cinema', contrast: 2, saturation: 0, brightness: 1.5, curve: 1, warmth: 0, teal: 1, sharpen: 0, vignette: 1 }, hqBoxes: { statement: HQ_DEFAULTS.statement, question: HQ_DEFAULTS.question, dots: 0 } });
+  expect(ok.layout).toBe('hq');
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', grade: { contrast: 2.1 } })).toThrow();
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', grade: { brightness: .4 } })).toThrow();
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', grade: { sharpen: -.1 } })).toThrow();
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', grade: { preset: 'sepia' } })).toThrow();
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', textX: .9 })).toThrow();
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', textX: .1 })).toThrow();
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', question: 'x'.repeat(61) })).toThrow();
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', layout: 'grade' })).toThrow();
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', hqBoxes: { dots: 1.2 } })).toThrow();
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', hqBoxes: { statement: { ...HQ_DEFAULTS.statement, width: 50 } } })).toThrow();
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', hqBoxes: { question: { ...HQ_DEFAULTS.question, x: 1300 } } })).toThrow();
+  expect(() => thumbnailVariantSchema.parse({ label: 'A', hqBoxes: { question: { ...HQ_DEFAULTS.question, rotate: 13 } } })).toThrow();
+});
+
+test('receitas antigas sem os campos novos continuam parseando iguais', () => {
+  const antigas = [
+    { label: 'A', text: 'O PAI DO', layout: 'palavra', textY: .5 },
+    { label: 'B', text: 'VINGANÇA?', layout: 'lado', side: 'direita', tone: 'amarelo' },
+    { label: 'A', layout: 'centro', subject: { x: 0, y: 0, width: 640, height: 720 }, border: { width: 7, colors: ['#2676E8'] } },
+  ];
+  for (const r of antigas) {
+    expect(thumbnailVariantSchema.parse(r)).toEqual(r);
+    const props = thumbnailProps(r);
+    expect(props.grade).toBeUndefined();
+    expect(props.textoX).toBeUndefined();
+    expect(props.pergunta).toBeUndefined();
+    expect(props.hqBoxes).toBeUndefined();
+  }
+});
+
+test('thumbnailProps mapeia grade, textoX, pergunta e hqBoxes', () => {
+  const grade = { preset: 'cinema', contrast: 1.2 };
+  const hqBoxes = { statement: HQ_DEFAULTS.statement, dots: .5 };
+  const props = thumbnailProps(thumbnailVariantSchema.parse({ label: 'A', text: 'A / B', layout: 'hq', question: 'QUEM?', textX: .3, grade, hqBoxes }));
+  expect(props).toMatchObject({ grade, textoX: .3, pergunta: 'QUEM?', hqBoxes, layout: 'hq', texto: 'A\nB' });
+  expect(CINEMA_GRADE).toMatchObject({ contrast: 1.06, saturation: 1.05, brightness: 1, curve: .35, warmth: .25, teal: .3, sharpen: .25, vignette: .35 });
+  expect(HQ_DEFAULTS.question).toEqual({ x: 70, y: 600, width: 380, size: 46, rotate: 1.5 });
 });

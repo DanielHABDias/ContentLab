@@ -155,6 +155,13 @@ const clipId = () => `clip_${randomUUID().replaceAll('-', '').slice(0, 10)}`;
 /** Short não tem teste A/B: só a primeira variante, sempre como A. Vídeo longo: até duas (A e B). */
 export const defaultVariants = (project, list) => list.filter(item => packagingVariants(project).includes(item.label));
 
+/** Limite de palavras por layout: `hq` soma afirmação (text) e pergunta (question); os demais contam o texto frontal, até 4. */
+export function checkThumbText(variant) {
+  const hq = variant.layout === 'hq';
+  const words = [variant.text || '', variant.foregroundText?.text || '', hq ? variant.question || '' : ''].join(' ').replace(/\*/g, '').split(/[\s/]+/).filter(Boolean);
+  if (words.length > (hq ? 10 : 4)) throw Object.assign(new Error(hq ? 'A thumbnail hq deve ter até 10 palavras, somando afirmação e pergunta.' : 'A thumbnail deve ter até 4 palavras, incluindo o texto frontal.'), { code: 'THUMB_TEXT_LONG' });
+}
+
 export function singleVariant(project, list) {
   if (project.type !== 'short') return list.slice(0, 2);
   if (list.length > 1 || list.some(item => item.label === 'B')) throw Object.assign(new Error('Short não tem teste A/B: gere só a thumbnail A'), { code: 'SHORT_SINGLE_VARIANT' });
@@ -265,7 +272,7 @@ export class ProductionOperations {
   }
 
   /**
-   * Thumbnails do kit de motion: mídia da obra dominante, até 4 palavras em Anton (*palavra* em amarelo),
+   * Thumbnails do kit de motion: mídia da obra dominante, até 4 palavras (10 no layout hq) em Anton (*palavra* em amarelo),
    * o personagem do projeto (se houver) na pose do humor e selo opcional. Gera também a versão do tamanho do celular para conferir.
    */
   async #kitThumbnails(directory, variants) {
@@ -279,9 +286,8 @@ export class ProductionOperations {
     const list = singleVariant(project, (variants?.length ? variants : saved.length ? saved : defaultVariants(project, [{ label: 'A', text: fromTitle(packaging.titleA), background: 'preto', texture: 'nenhuma', humor: humor('surpreso') }, { label: 'B', text: fromTitle(packaging.titleB || packaging.titleA), background: 'preto', texture: 'nenhuma', humor: humor('determinado'), side: 'direita' }])).map(v => thumbnailVariantSchema.parse(v)));
     const recipes = list.map((variant, index) => {
       const text = String(variant.text || variant.title || '').trim();
-      if (!text) throw new Error('Informe o texto curto de cada thumbnail (até 4 palavras)');
-      const words = [text, variant.foregroundText?.text || ''].join(' ').replace(/\*/g, '').split(/[\s/]+/).filter(Boolean);
-      if (words.length > 4) throw Object.assign(new Error('A thumbnail deve ter até 4 palavras, incluindo o texto frontal.'), { code: 'THUMB_TEXT_LONG' });
+      if (!text) throw new Error('Informe o texto curto de cada thumbnail (até 4 palavras; 10 no layout hq)');
+      checkThumbText({ ...variant, text });
       return { ...variant, mediaId: variant.mediaId || content[index % Math.max(1, content.length)]?.id };
     });
     const kit = recipes.map(thumbnailProps);

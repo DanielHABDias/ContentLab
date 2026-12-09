@@ -4,6 +4,8 @@ import { Img, deveEspelhar, estiloEspelhado } from './stage';
 import { ANTON, C, Halftone, Espiral, resolvePublic, useAnton } from './fx';
 import { Figura, Mood, PersonagemCtx, Character, figW } from './Personagem';
 import { Asset, Assets, Background } from './scenes';
+import { GradeLayer, type Grade } from './thumb-grade';
+import { HqLayout, type HqBoxes } from './thumb-hq';
 import type { z } from 'zod';
 import type { thumbnailVariantSchema } from '../../core/thumbnail';
 type Recipe = z.infer<typeof thumbnailVariantSchema>;
@@ -29,7 +31,7 @@ export type ThumbProps = {
   /** preto (padrão) ou branco: fundo liso e limpo, personagem em destaque (no layout `palavra`, branco é a versão clara); cena: a mídia ocupa a imagem toda. */
   fundo?: 'preto' | 'branco' | 'cena' | 'quadrinhos';
   /** centro: personagem grande no meio, a palavra na frente dele embaixo e o personagem do projeto no canto. */
-  layout?: 'lado' | 'centro' | 'palavra';
+  layout?: 'lado' | 'centro' | 'palavra' | 'hq';
   /** Pose exata do personagem do projeto (nome do catálogo); sem ela, a pose sai do humor. */
   pose?: string;
   /** Parte da mídia que fica no quadro (object-position), ex.: '50% 25%' para manter o rosto. */
@@ -44,6 +46,13 @@ export type ThumbProps = {
   alturaTexto?: number;
   /** Layout `palavra`: contorno da camada da frente — na cor da palavra, com brilho neon (padrão), ou branco. */
   contorno?: 'branco' | 'cor';
+  /** Correção de cor aplicada só à cena e ao assunto (sem grade, nada muda). */
+  grade?: Grade;
+  /** Layout `palavra`: posição horizontal do centro do texto (0,15–0,85; padrão 0,5). */
+  textoX?: number;
+  /** Layout `hq`: pergunta na caixa vermelha (a afirmação é `texto`, na amarela). */
+  pergunta?: string;
+  hqBoxes?: HqBoxes;
   backgroundEffects?: Recipe['backgroundEffects']; baseNeon?: Recipe['baseNeon']; halftone?: Recipe['halftone']; border?: Recipe['border'];
   subject?: Recipe['subject']; characterPlacement?: Recipe['characterPlacement']; textStyle?: Recipe['textStyle']; foregroundText?: Recipe['foregroundText']; foregroundImage?: Recipe['foregroundImage']; solidText?: Recipe['solidText'];
 };
@@ -92,7 +101,7 @@ const PalavraLayout: React.FC<{ p: ThumbProps & { width: number; height: number 
   // Vertical (Shorts): o personagem ocupa a parte de cima, a palavra cruza o peito dele e o personagem do projeto fica no canto de baixo.
   const portrait = height > width;
   const center = height * (alturaTexto ?? (portrait ? 0.4 : 0.5));
-  const box = (i: number): React.CSSProperties => ({ position: 'absolute', left: 0, right: 0, top: center + (i - (lines.length - 1) / 2) * lineH, transform: `translateY(-50%) scaleY(${stretch})`, textAlign: 'center', fontFamily: ANTON, fontSize: size, lineHeight: 1, letterSpacing: p.textStyle?.letterSpacing !== undefined ? p.textStyle.letterSpacing * scaleX : size * 0.01, textTransform: 'uppercase', whiteSpace: 'nowrap' });
+  const box = (i: number): React.CSSProperties => ({ position: 'absolute', left: 0, right: 0, top: center + (i - (lines.length - 1) / 2) * lineH, transform: `${p.textoX !== undefined ? `translateX(${(p.textoX - .5) * width}px) ` : ''}translateY(-50%) scaleY(${stretch})`, textAlign: 'center', fontFamily: ANTON, fontSize: size, lineHeight: 1, letterSpacing: p.textStyle?.letterSpacing !== undefined ? p.textStyle.letterSpacing * scaleX : size * 0.01, textTransform: 'uppercase', whiteSpace: 'nowrap' });
   const glow = `0 0 ${size * 0.03}px ${pal.glow}, 0 0 ${size * 0.1}px ${pal.glow}, 0 0 ${size * 0.25}px ${pal.glow}`;
   const stroke = Math.max(1.5, size * 0.0055);
   const left = lado === 'esquerda';
@@ -113,7 +122,7 @@ const PalavraLayout: React.FC<{ p: ThumbProps & { width: number; height: number 
   const vignette = light ? `inset 0 0 ${height * 0.22}px ${pal.bg[1]}` : `inset 0 0 ${height * 0.25}px rgba(0,0,0,${e?.vignette ?? .75})`;
   return (
     <AbsoluteFill style={{ background: `radial-gradient(ellipse 75% 70% at 50% 48%, ${pal.bg[0]} 0%, ${pal.bg[1]} 100%)`, overflow: 'hidden' }}>
-      {(midiaFundo || p.fundo === 'quadrinhos') && <AbsoluteFill style={{ transform: 'scale(1.12)', filter: e ? `blur(${(e.blur ?? 3)*scaleY}px) brightness(${e.brightness ?? .7}) saturate(${e.saturation ?? .65})` : light ? `blur(${height*.018}px) brightness(1.15) saturate(.6)` : `blur(${height*.018}px) brightness(.32) saturate(.8)`, opacity:light ? .28 : 1 }}>{midiaFundo ? <Subject id={midiaFundo} fit="cover"/> : <Background kind="quadrinhos"/>}</AbsoluteFill>}
+      {(midiaFundo || p.fundo === 'quadrinhos') && <GradeLayer grade={p.grade} vignette={false}><AbsoluteFill style={{ transform: 'scale(1.12)', filter: e ? `blur(${(e.blur ?? 3)*scaleY}px) brightness(${e.brightness ?? .7}) saturate(${e.saturation ?? .65})` : light ? `blur(${height*.018}px) brightness(1.15) saturate(.6)` : `blur(${height*.018}px) brightness(.32) saturate(.8)`, opacity:light ? .28 : 1 }}>{midiaFundo ? <Subject id={midiaFundo} fit="cover"/> : <Background kind="quadrinhos"/>}</AbsoluteFill></GradeLayer>}
       {textura === 'halftone' ? (
         <AbsoluteFill style={{ backgroundImage: dots, backgroundSize: `${h?.spacing ? h.spacing*scaleY : height*.022}px ${h?.spacing ? h.spacing*scaleY : height*.022}px`, opacity:h?.opacity ?? 1, maskImage: h?.full ? undefined : 'radial-gradient(ellipse 70% 70% at 50% 50%, transparent 25%, #000 100%)', WebkitMaskImage:h?.full ? undefined : 'radial-gradient(ellipse 70% 70% at 50% 50%, transparent 25%, #000 100%)' } as React.CSSProperties} />
       ) : textura === 'tv' ? (
@@ -126,9 +135,9 @@ const PalavraLayout: React.FC<{ p: ThumbProps & { width: number; height: number 
       {/* camada de trás: a palavra cheia, brilhando */}
       {!p.solidText && lines.map((line, i) => <div key={`b${i}`} style={{ ...box(i), color: pal.word, textShadow: wordShadow }}>{line}</div>)}
       {/* o personagem, dentro da palavra */}
-      <div style={{ position: 'absolute', ...subjectBox, ...(cutout ? { filter: halo } : { maskImage: fade, WebkitMaskImage: fade }) } as React.CSSProperties}>
+      <GradeLayer grade={p.grade}><div style={{ position: 'absolute', ...subjectBox, ...(cutout ? { filter: halo } : { maskImage: fade, WebkitMaskImage: fade }) } as React.CSSProperties}>
         <Subject id={midia} fit={cutout ? 'contain' : 'cover'} foco={foco || (cutout ? '50% 0%' : '50% 25%')} zoom={zoom ?? (cutout ? (portrait ? 1.1 : 1.6) : 1)} />
-      </div>
+      </div></GradeLayer>
       {/* camada da frente: só o contorno fino, alinhado com a palavra de trás */}
       {!p.solidText && lines.map((line, i) => <div key={`f${i}`} style={{ ...box(i), color: 'transparent', ...(contorno === 'cor' ? { WebkitTextStroke: `${Math.max(1, size * 0.0038)}px ${pal.word}`, filter: `drop-shadow(0 0 ${size * 0.006}px ${pal.glow})` } : { WebkitTextStroke: `${stroke}px ${C.white}` }) }}>{line}</div>)}
       <AbsoluteFill style={{ boxShadow: vignette }} />
@@ -200,7 +209,7 @@ const BigText: React.FC<{ text: string; size: number; clean?: 'preto' | 'branco'
 
 export const Thumbnail: React.FC<ThumbProps> = (raw) => {
   useAnton();
-  const { assets, personagem = { poses: {} }, midia, midiaB, texto, humor: wanted, lado = 'esquerda', tom = 'amarelo', selo, width = 1280, height = 720, fundo = 'preto', layout = 'lado', foco, pose, zoom } = resolvePublic(raw) as ThumbProps;
+  const { assets, personagem = { poses: {} }, midia, midiaB, texto, humor: wanted, lado = 'esquerda', tom = 'amarelo', selo, width = 1280, height = 720, fundo = 'preto', layout = 'lado', foco, pose, zoom, grade, pergunta, hqBoxes } = resolvePublic(raw) as ThumbProps;
   const humor = (wanted || pose) && Object.keys(personagem.poses || {}).length ? (wanted || 'feliz') : undefined;
   const accent = TONS[tom] || C.yellow;
   const words = texto.replace(/\*/g, '').split(/\s+/).filter(Boolean).length;
@@ -211,6 +220,17 @@ export const Thumbnail: React.FC<ThumbProps> = (raw) => {
     return (
       <Assets.Provider value={assets}><PersonagemCtx.Provider value={personagem}>
         <PalavraLayout p={{ ...(resolvePublic(raw) as ThumbProps), width, height }} humor={humor} />
+      </PersonagemCtx.Provider></Assets.Provider>
+    );
+  }
+  if (layout === 'hq') {
+    return (
+      <Assets.Provider value={assets}><PersonagemCtx.Provider value={personagem}>
+        <HqLayout width={width} height={height} texto={texto} pergunta={pergunta} hqBoxes={hqBoxes}
+          media={<GradeLayer grade={grade}><AbsoluteFill><Subject id={midia} fit="cover" foco={foco || '50% 25%'} zoom={zoom} /></AbsoluteFill></GradeLayer>}>
+          {humor && <Figura pose={pose} humor={humor} seed="thumb" height={height * 0.42} x={lado === 'esquerda' ? width * 0.015 : width - figW(height * 0.42) - width * 0.015} y={height * 0.58} flip={lado !== 'esquerda'} />}
+          {selo && <div style={{ position: 'absolute', top: height * 0.05, [lado === 'esquerda' ? 'right' : 'left']: width * 0.04, background: accent, color: C.ink, fontFamily: ANTON, fontSize: height * 0.06, padding: '2px 16px', textTransform: 'uppercase' } as React.CSSProperties}>{selo}</div>}
+        </HqLayout>
       </PersonagemCtx.Provider></Assets.Provider>
     );
   }
@@ -226,7 +246,7 @@ export const Thumbnail: React.FC<ThumbProps> = (raw) => {
     return (
       <Assets.Provider value={assets}><PersonagemCtx.Provider value={personagem}>
         <AbsoluteFill style={{ background: bg, overflow: 'hidden' }}>
-          <div style={{ position: 'absolute', top: 0, height: height * 0.98, left: width * 0.14, width: width * 0.72, maskImage: fade, WebkitMaskImage: fade } as React.CSSProperties}><Subject id={midia} fit="cover" foco={foco || '50% 25%'} zoom={zoom} /></div>
+          <GradeLayer grade={grade}><div style={{ position: 'absolute', top: 0, height: height * 0.98, left: width * 0.14, width: width * 0.72, maskImage: fade, WebkitMaskImage: fade } as React.CSSProperties}><Subject id={midia} fit="cover" foco={foco || '50% 25%'} zoom={zoom} /></div></GradeLayer>
           <AbsoluteFill style={{ background: `linear-gradient(to top, ${bg} 0%, ${bg}cc 14%, transparent 42%)` }} />
           <div style={{ position: 'absolute', left: width * 0.04, right: width * 0.04, bottom: height * 0.05, textAlign: 'center', filter: `drop-shadow(0 ${height * 0.012}px 0 ${ink}) drop-shadow(0 0 ${height * 0.03}px ${ink})` }}>
             <div style={{ fontFamily: ANTON, fontSize: big, lineHeight: 0.9, textTransform: 'uppercase', letterSpacing: big * 0.01 }}>
@@ -250,7 +270,7 @@ export const Thumbnail: React.FC<ThumbProps> = (raw) => {
     return (
       <Assets.Provider value={assets}><PersonagemCtx.Provider value={personagem}>
         <AbsoluteFill style={{ background: bg, overflow: 'hidden' }}>
-          {versus ? <>{half(midia, 'esquerda')}{half(midiaB, 'direita')}</> : half(midia)}
+          <GradeLayer grade={grade}>{versus ? <>{half(midia, 'esquerda')}{half(midiaB, 'direita')}</> : half(midia)}</GradeLayer>
           {humor && <Figura humor={humor} seed="thumb" height={height * 0.5} x={left ? width * 0.03 : width - figW(height * 0.5) - width * 0.03} y={height * 0.5} flip={!left} />}
           <div style={{ position: 'absolute', ...(versus ? { left: 0, right: 0, bottom: height * 0.07, textAlign: 'center' } : { top: humor ? height * 0.08 : height * 0.2, [left ? 'left' : 'right']: width * 0.05, maxWidth: width * 0.48, textAlign: left ? 'left' : 'right' }) } as React.CSSProperties}>
             <BigText text={texto} size={size} clean={fundo} />
@@ -264,7 +284,7 @@ export const Thumbnail: React.FC<ThumbProps> = (raw) => {
   return (
     <Assets.Provider value={assets}><PersonagemCtx.Provider value={personagem}>
       <AbsoluteFill style={{ background: C.ink, overflow: 'hidden' }}>
-        {versus ? (
+        <GradeLayer grade={grade}>{versus ? (
           <>
             <AbsoluteFill style={{ clipPath: 'polygon(0 0, 56% 0, 44% 100%, 0 100%)' }}><Subject id={midia} /></AbsoluteFill>
             <AbsoluteFill style={{ clipPath: 'polygon(56% 0, 100% 0, 100% 100%, 44% 100%)' }}><Subject id={midiaB} /></AbsoluteFill>
@@ -272,7 +292,7 @@ export const Thumbnail: React.FC<ThumbProps> = (raw) => {
           </>
         ) : (
           <AbsoluteFill style={{ transform: `scale(1.06) translateX(${left ? 6 : -6}%)` }}><Subject id={midia} /></AbsoluteFill>
-        )}
+        )}</GradeLayer>
         {/* lado do texto escurece e ganha meio-tom para o texto saltar */}
         {!versus && <AbsoluteFill style={{ background: `linear-gradient(${left ? 90 : 270}deg, rgba(11,11,16,.92) 0%, rgba(11,11,16,.7) 38%, transparent 62%)` }} />}
         {!versus && <AbsoluteFill style={{ opacity: 0.35, maskImage: `linear-gradient(${left ? 90 : 270}deg, #000 0%, transparent 45%)`, WebkitMaskImage: `linear-gradient(${left ? 90 : 270}deg, #000 0%, transparent 45%)` }}><Halftone bg="transparent" dot={accent} size={18} drift={false} /></AbsoluteFill>}

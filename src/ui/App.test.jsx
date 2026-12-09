@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { App } from './App.jsx';
 import { localApi } from './local-api.js';
 
+vi.mock('./ThumbnailLivePreview.jsx', () => ({ ThumbnailLivePreview: () => <div data-testid="thumb-preview"/> }));
 vi.mock('./KitPreview.jsx', () => ({ ScenePlayer: ({ scene, vertical }) => <div data-testid="scene-player">{scene} {vertical ? '9:16' : '16:9'}</div>, BackgroundPlayer: ({ kind, tint }) => <div data-testid="background-player">{[kind, tint].filter(Boolean).join(' ')}</div> }));
 vi.mock('./local-api.js', () => ({ OFFLINE_EVENT: 'contentlab:connection', localApi: { googleStatus: vi.fn(async()=>({connected:false,prepared:false,projects:[]})), googleArchive: vi.fn(), googleConnector: vi.fn(), listProjects: vi.fn(), openProject: vi.fn(), createProject: vi.fn(), chooseDirectory: vi.fn(), choosePackage: vi.fn(), chooseMedia: vi.fn(), inspectPackage: vi.fn(), importPackage: vi.fn(), importMedia: vi.fn(), runProjectAction: vi.fn(), renderPresets: vi.fn(), renderJobs: vi.fn(), enqueueRender: vi.fn(), cancelRender: vi.fn(), retryRender: vi.fn(), revealRender: vi.fn(), renderLog: vi.fn(), forgetProject: vi.fn(), revealProject: vi.fn(), renameProject: vi.fn(), changeProjectId: vi.fn(), duplicateProject: vi.fn(), exportProject: vi.fn(), deleteProject: vi.fn(), restoreProject: vi.fn(), projectActivities: vi.fn(), cancelProjectActivities: vi.fn(), setupStatus: vi.fn(), setupJobs: vi.fn(), setupInstall: vi.fn(), setupPause: vi.fn(), setupResume: vi.fn(), setupCancel: vi.fn(), setupOnboarding: vi.fn(), relocateProject: vi.fn(), getSettings: vi.fn(), about: vi.fn(), serverWork: vi.fn(), productionSlides: vi.fn(), productionAssemble: vi.fn(), productionThumbnails: vi.fn(), productionDeliverable: vi.fn(), productionLive: vi.fn(async () => ({ revision: 0, agentWaiting: null })), productionOutputs: vi.fn(async () => ({ renders: [], thumbnails: [] })), revealOutput: vi.fn(), shutdown: vi.fn(), updateStatus: vi.fn(), updateCheck: vi.fn(), updateApply: vi.fn(), updateRollback: vi.fn(), updateConfigure: vi.fn(), validateFolder: vi.fn(), updateSettings: vi.fn(), storageUsage: vi.fn(), storageOrphans: vi.fn(), storageCleanup: vi.fn(), planMigration: vi.fn(), startMigration: vi.fn(), storageJobs: vi.fn(), cancelMigration: vi.fn(), backupRegistry: vi.fn(), registryBackups: vi.fn(), restoreRegistry: vi.fn(), importFiles: vi.fn(), importUrl: vi.fn(), mediaUsage: vi.fn(), removeMedia: vi.fn(), createCut: vi.fn(), removeCut: vi.fn(), transcribe: vi.fn(), transcript: vi.fn(), saveTranscript: vi.fn(), searchTranscripts: vi.fn(), jobs: vi.fn(), cancelJob: vi.fn(), upload: vi.fn(), brandDocs: vi.fn(), brandFileUrl: (kind, name) => `/api/v1/brand/file?kind=${kind}&name=${name}` } }));
 
@@ -575,4 +576,17 @@ test('mostra três recentes e pesquisa todos os projetos pelo nome sem exigir ac
   fireEvent.change(screen.getByRole('searchbox', { name: 'Pesquisar por nome' }), { target: { value: 'narracao' } });
   expect(screen.getByRole('button', { name: 'Abrir Narração do Venom' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Abrir Projeto 0' })).not.toBeInTheDocument();
+});
+
+test('clicar na miniatura abre o editor da versão e Esc o fecha', async () => {
+  const base = realDetails();
+  const stages = base.project.stages.map(stage => ({ ...stage, state: stage.id === 'brief' ? 'approved' : stage.id === 'packaging' ? 'active' : 'pending' }));
+  const details = realDetails({ stages });
+  localApi.listProjects.mockResolvedValue({ projects: [details.card] }); localApi.openProject.mockResolvedValue(details);
+  render(<App/>); fireEvent.click(await screen.findByRole('button', { name: /abrir meu projeto/i }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver Ideia' })); fireEvent.click(screen.getByRole('button', { name: /ir para a etapa atual/i }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar thumbnail A' }));
+  expect(await screen.findByTestId('thumb-preview')).toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole('dialog', { hidden: true }), { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByTestId('thumb-preview')).not.toBeInTheDocument());
 });

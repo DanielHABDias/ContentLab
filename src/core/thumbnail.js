@@ -1,14 +1,20 @@
 import { z } from 'zod';
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
 const box = z.object({ x: z.number().min(-1280).max(1280), y: z.number().min(-720).max(720), width: z.number().positive().max(2560), height: z.number().positive().max(2160) });
+const num = (min, max) => z.number().min(min).max(max).optional();
+const hqBox = z.object({ x: z.number().min(0).max(1280), y: z.number().min(0).max(720), width: z.number().min(80).max(1280), size: z.number().min(20).max(200), rotate: z.number().min(-12).max(12) });
+export const CINEMA_GRADE = { contrast: 1.06, saturation: 1.05, brightness: 1, curve: .35, warmth: .25, teal: .3, sharpen: .25, vignette: .35 };
+export const HQ_DEFAULTS = { statement: { x: 40, y: 420, width: 560, size: 80, rotate: -2 }, question: { x: 70, y: 600, width: 380, size: 46, rotate: 1.5 } };
 export const thumbnailVariantSchema = z.object({
-  label: z.enum(['A', 'B']), title: z.string().optional(), text: z.string().max(100).optional(),
+  label: z.enum(['A', 'B']), title: z.string().optional(), text: z.string().max(100).optional(), question: z.string().max(60).optional(),
+  grade: z.object({ preset: z.enum(['nenhum', 'cinema']).optional(), contrast: num(.5, 2), saturation: num(0, 2), brightness: num(.5, 1.5), curve: num(0, 1), warmth: num(0, 1), teal: num(0, 1), sharpen: num(0, 1), vignette: num(0, 1) }).optional(),
+  hqBoxes: z.object({ statement: hqBox.optional(), question: hqBox.optional(), dots: num(0, 1) }).optional(),
   mediaId: z.string().optional(), mediaIdB: z.string().optional(),
   humor: z.enum(['bravo', 'feliz', 'surpreso', 'tedio', 'confuso', 'piscada', 'determinado', 'triste']).optional(),
   side: z.enum(['esquerda', 'direita']).optional(), tone: z.enum(['amarelo', 'vermelho', 'azul', 'branco', 'verde']).optional(),
-  badge: z.string().max(18).optional(), layout: z.enum(['lado', 'centro', 'palavra']).optional(),
+  badge: z.string().max(18).optional(), layout: z.enum(['lado', 'centro', 'palavra', 'hq']).optional(),
   outline: z.enum(['branco', 'cor']).optional(), texture: z.enum(['tv', 'halftone', 'nenhuma']).optional(),
-  backgroundMediaId: z.string().optional(), textY: z.number().min(.15).max(.85).optional(),
+  backgroundMediaId: z.string().optional(), textY: z.number().min(.15).max(.85).optional(), textX: z.number().min(.15).max(.85).optional(),
   focus: z.string().max(20).optional(), pose: z.string().max(40).optional(), zoom: z.number().min(.5).max(3).optional(),
   background: z.enum(['preto', 'branco', 'cena', 'quadrinhos']).optional(), frameSeconds: z.number().nonnegative().optional(),
   backgroundEffects: z.object({ blur: z.number().min(0).max(40).optional(), brightness: z.number().min(0).max(2).optional(), saturation: z.number().min(0).max(2).optional(), vignette: z.number().min(0).max(1).optional() }).optional(),
@@ -26,6 +32,6 @@ export const thumbnailVariantSchema = z.object({
 /** A API e o MCP usam o mesmo contrato; as medidas de estilo são relativas a1280×720. */
 export function thumbnailProps(v) {
   return { label: v.label, texto: String(v.text || v.title || '').toUpperCase().replace(/\s*\/\s*/g, '\n'), midia: v.mediaId ? `media:${v.mediaId}` : undefined, midiaB: v.mediaIdB ? `media:${v.mediaIdB}` : undefined,
-    humor: v.humor, lado: v.side, tom: v.tone, selo: v.badge, fundo: v.background, layout: v.layout, foco: v.focus, pose: v.pose, zoom: v.zoom, textura: v.texture, midiaFundo: v.backgroundMediaId ? `media:${v.backgroundMediaId}` : undefined, alturaTexto: v.textY, contorno: v.outline,
+    humor: v.humor, lado: v.side, tom: v.tone, selo: v.badge, fundo: v.background, layout: v.layout, foco: v.focus, pose: v.pose, zoom: v.zoom, textura: v.texture, midiaFundo: v.backgroundMediaId ? `media:${v.backgroundMediaId}` : undefined, alturaTexto: v.textY, textoX: v.textX, pergunta: v.question, grade: v.grade, hqBoxes: v.hqBoxes, contorno: v.outline,
     backgroundEffects: v.backgroundEffects, baseNeon: v.baseNeon, halftone: v.halftone, border: v.border, subject: v.subject, characterPlacement: v.characterPlacement, textStyle: v.textStyle, solidText: v.solidText, foregroundText: v.foregroundText, foregroundImage: v.foregroundImage ? { ...v.foregroundImage, mediaId: `media:${v.foregroundImage.mediaId}` } : undefined };
 }
