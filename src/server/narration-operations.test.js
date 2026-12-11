@@ -388,3 +388,22 @@ test('abrir pasta resolve o WAV final pelo projeto e recusa narração inexisten
     expect(revealed).toEqual([path.dirname(actual.file)]);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
+
+test('live capture separates raw and cleaned float audio; assembly never denoises that voice twice', async () => {
+  const { root, service, project } = await setup();
+  const input = path.join(root, 'dual.wav');
+  execFileSync('ffmpeg', ['-v','error','-f','lavfi','-i','sine=frequency=220:duration=2','-f','lavfi','-i','sine=frequency=880:duration=2','-filter_complex','[0:a][1:a]amerge=inputs=2','-ar','48000','-c:a','pcm_f32le',input]);
+  const { Readable } = await import('node:stream'); const data = await readFile(input);
+  const uploaded = await service.narrationUpload({ path: project.path, name: 'gravacao.wav', capture: 'deepfilternet3-pcm-v1', stream: Readable.from([data]), size: data.length });
+  expect(uploaded.take.capture).toBe('deepfilternet3-pcm-v1');
+  const raw = await service.narrationFile({ path: project.path, takeId: uploaded.take.id, original: true });
+  const clean = await service.narrationFile({ path: project.path, takeId: uploaded.take.id });
+  expect(await measureAudio({}, raw.file)).toMatchObject({ codec: 'pcm_f32le', channels: 1, sampleRate: 48000 });
+  expect(await measureAudio({}, clean.file)).toMatchObject({ codec: 'pcm_f32le', channels: 1, sampleRate: 48000, wav48kMono: true });
+  // Compare channels decoded to float, verifying the stored original is exactly the raw input channel.
+  const decoded = file => execFileSync('ffmpeg',['-v','error','-i',file,'-af','pan=mono|c0=c0','-f','f32le','-']);
+  expect(decoded(raw.file)).toEqual(decoded(input));
+  const job = await service.narrationAssemble({ path: project.path, takeIds: [uploaded.take.id], treatment: { aiDenoise: true, removeBreaths: false, trimPauses: false } });
+  const done = await service.mediaOps.jobs.waitFor(job.id); expect(done).toMatchObject({ state: 'completed' });
+  expect((await service.narrationState({ path: project.path })).narration.assembled.treatment.aiDenoise).toBe(false);
+});

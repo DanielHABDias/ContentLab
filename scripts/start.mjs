@@ -38,7 +38,7 @@ async function newestMtime(directory) {
 async function needsBuild() {
   if (args.includes('--rebuild')) return true;
   if (process.env.CONTENTLAB_INSTALLED === '1') return false;
-  try { const built = (await stat(path.join(root, 'dist', 'index.html'))).mtimeMs; return Math.max(await newestMtime(path.join(root, 'src', 'ui')), (await stat(path.join(root, 'src', 'main.jsx'))).mtimeMs, (await stat(path.join(root, 'index.html'))).mtimeMs) > built; }
+  try { const built = (await stat(path.join(root, 'dist', 'index.html'))).mtimeMs; return Math.max(await newestMtime(path.join(root, 'src', 'audio')), (await stat(path.join(root, 'package-lock.json'))).mtimeMs, (await stat(path.join(root, 'vite.config.js'))).mtimeMs, await newestMtime(path.join(root, 'src', 'ui')), (await stat(path.join(root, 'src', 'main.jsx'))).mtimeMs, (await stat(path.join(root, 'index.html'))).mtimeMs) > built; }
   catch { return true; }
 }
 

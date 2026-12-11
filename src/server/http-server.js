@@ -75,7 +75,7 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
       const voiceRoutes = { 'sample-discard': 'voiceSampleDiscard', 'profile-check': 'voiceProfileCheck' };
       const voiceMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/voice\/([a-z-]+)$/);
       if (voiceMatch && voiceRoutes[voiceMatch[1]]) return json(response, 200, await application[voiceRoutes[voiceMatch[1]]](await readJson(request)));
-      if (request.method === 'POST' && url.pathname === '/api/v1/narration/upload') return json(response, 201, await application.narrationUpload({ path: url.searchParams.get('path'), name: url.searchParams.get('name'), origin: url.searchParams.get('origin') || 'recording', size: Number(request.headers['content-length']), stream: request }));
+      if (request.method === 'POST' && url.pathname === '/api/v1/narration/upload') return json(response, 201, await application.narrationUpload({ path: url.searchParams.get('path'), name: url.searchParams.get('name'), origin: url.searchParams.get('origin') || 'recording', capture: url.searchParams.get('capture'), size: Number(request.headers['content-length']), stream: request }));
       if (request.method === 'GET' && url.pathname === '/api/v1/posts') return json(response, 200, await application.postList());
       if (request.method === 'GET' && url.pathname === '/api/v1/posts/file') return await serveMedia(request, response, await application.postFile({ id: url.searchParams.get('id'), area: url.searchParams.get('area'), name: url.searchParams.get('name') }));
       if (request.method === 'POST' && url.pathname === '/api/v1/posts/upload') return json(response, 201, await application.postUpload({ id: url.searchParams.get('id'), name: url.searchParams.get('name'), rights: url.searchParams.get('rights') || undefined, size: Number(request.headers['content-length']), stream: request }));
@@ -183,7 +183,7 @@ function applySecurityHeaders(response, pathname) {
   response.setHeader('referrer-policy', 'no-referrer');
   response.setHeader('x-frame-options', 'DENY');
   response.setHeader('cross-origin-resource-policy', 'same-origin');
-  if (!pathname.startsWith('/api/')) response.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+  if (!pathname.startsWith('/api/')) response.setHeader('content-security-policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
 }
 
 /** Cancela/suspende o trabalho (processos filhos terminam junto), fecha conexões e avisa quem iniciou. */
@@ -221,7 +221,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const exit = async () => { if (pidFile) await rm(pidFile, { force: true }); console.log('Content Lab desligado.'); process.exit(0); };
   const server = createContentLabServer({ onShutdown: exit });
   server.on('error', error => { console.error(error.code === 'EADDRINUSE' ? `A porta ${port} já está em uso. O Content Lab já está aberto? Acesse http://127.0.0.1:${port}` : error.message); process.exit(1); });
-  server.listen(port, '127.0.0.1', async () => { if (pidFile) { await mkdir(path.dirname(pidFile), { recursive: true }); await writeFile(pidFile, `${process.pid}\n`); } console.log(`Content Lab: http://127.0.0.1:${port}`); });
+  server.listen(port, '127.0.0.1', async () => { if (pidFile) { await mkdir(path.dirname(pidFile), { recursive: true }); await writeFile(pidFile, `${process.pid}\n`); } console.log(`Content Lab: http://127.0.0.1:${port}`);
+    if (process.env.CONTENTLAB_SKIP_NARRATION_SETUP !== '1') {
+      try { await server.application.ready(); const jobs = await server.application.setup.prepareNarration(); if (jobs.length) console.log('Preparando recursos de narração. Acompanhe em Dependências.'); }
+      catch (error) { console.error(`Preparação da narração: ${error.message}. Confira Dependências.`); }
+    } });
   let stopping = false;
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { if (stopping) process.exit(1); stopping = true; void shutdown(server, server.application, exit); });
 }

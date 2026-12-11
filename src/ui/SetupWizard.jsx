@@ -54,7 +54,8 @@ export function SetupWizard({ firstRun = false, focus = [], onClose, onFinished,
     </section>
 
     <section className="workflow-card" aria-labelledby="ai-title">
-      <div className="section-title"><div><span className="eyebrow">Opcional</span><h2 id="ai-title">Recursos de IA</h2></div></div>
+      <div className="section-title"><div><span className="eyebrow">Downloads locais</span><h2 id="ai-title">Recursos de IA</h2></div></div>
+      <p>Os recursos de narração são preparados automaticamente ao abrir o app. Acompanhe os downloads e eventuais falhas abaixo. URLs e troca de rosto mantêm sua instalação opcional.</p>
       <ul className="media-list">{ai.map(item => {
         const job = jobFor(item.id); const busy = job && ACTIVE.includes(job.state);
         return <DependencyRow key={item.id} item={item} job={job} selectable={item.installable && !item.ready && !busy} checked={selected.includes(item.id)} onToggle={() => toggle(item.id)}

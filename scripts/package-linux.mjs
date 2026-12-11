@@ -39,6 +39,7 @@ await mkdir(path.join(staging, 'app', 'scripts'), { recursive: true });
 for (const file of ['contentlab-installer.mjs', 'bootstrap.mjs', 'start.mjs']) await copyFile(path.join(root, 'scripts', file), path.join(staging, 'app', 'scripts', file));
 for (const file of ['package.json', 'package-lock.json', 'LICENSE']) await copyFile(path.join(root, file), path.join(staging, 'app', file));
 await cp(path.join(root, 'licenses'), path.join(staging, 'licenses'), { recursive: true });
+await copyFile(path.join(root, 'docs', 'LICENCAS_AUDIO_TEMPO_REAL.md'), path.join(staging, 'licenses', 'AUDIO_TEMPO_REAL.md'));
 await mkdir(path.join(staging, 'app', 'packaging'), { recursive: true });
 try { await copyFile(path.join(root, 'packaging', 'release-public-key.pem'), path.join(staging, 'app', 'packaging', 'release-public-key.pem')); } catch { step('Sem chave pública: este build só aceita atualização manual'); }
 

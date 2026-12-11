@@ -134,6 +134,21 @@ export class SetupService {
     return pending.length ? this.install({ ids: pending, consent: pending }) : [];
   }
 
+  /** Basic narration dependencies follow the normal startup; face models remain opt-in. */
+  async prepareNarration() {
+    const state = await this.#readState();
+    const ids = ['deepfilternet', 'whisper-cli', voiceMode(this.voiceMode).dependency];
+    const pending = [];
+    for (const id of ids) {
+      const item = this.catalog.find(entry => entry.id === id);
+      if (!item) continue;
+      const parts = (item.bundle || []).map(part => this.catalog.find(entry => entry.id === part)).filter(Boolean);
+      const checks = await Promise.all([item, ...parts].map(entry => this.#inspect(entry, state)));
+      if (checks.some(entry => !entry.ready) && checks.every(entry => entry.ready || entry.installable)) pending.push(id);
+    }
+    return pending.length ? this.install({ ids: pending, consent: pending }) : [];
+  }
+
   /** Enfileira instalações. Itens que exigem consentimento precisam estar em `consent`. */
   async install({ ids = [], consent = [] } = {}) {
     await this.#distro();

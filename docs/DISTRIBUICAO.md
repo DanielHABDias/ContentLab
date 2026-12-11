@@ -32,7 +32,7 @@ Sem `CONTENTLAB_SIGNING_KEY`, o manifesto sai sem assinatura. Sem `packaging/rel
 tar -xzf contentlab-2.0.0-linux-x64.tar.gz && ./contentlab-2.0.0-linux-x64/install.sh
 ```
 
-A instalação cria um item no menu de aplicativos e o comando `~/.local/bin/contentlab`. O FFmpeg e o zenity vêm do sistema, e o app explica como instalá-los em Dependências.
+A instalação cria um item no menu de aplicativos e o comando `~/.local/bin/contentlab`. O FFmpeg e o zenity vêm do sistema, e o app explica como instalá-los em Dependências. O build inclui AudioWorklet, WASM e pesos DeepFilterNet3 da gravação (aproximadamente 22 MB sem compactar). No primeiro arranque o servidor também prepara as dependências de narração faltantes pelo catálogo; as seguintes reutilizam os arquivos. Troca de rosto mantém instalação opcional.
 
 | Parte | Onde fica | O que acontece ao atualizar |
 | --- | --- | --- |

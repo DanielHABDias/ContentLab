@@ -49,3 +49,7 @@ Nada expira sozinho: o Content Lab avisa sobre os limites de disco em Configura�
 | Dependências npm de produção | Verificadas pelo `npm audit --omit=dev` a cada etapa | — | — |
 
 Antes de distribuir (F23): incluir os textos das licenças em `licenses/` e manter os itens pesados como download sob demanda.
+
+## Gravação com limpeza em tempo real
+
+DeepFilterNet3 roda no AudioWorklet do navegador. Motor e pesos são servidos do próprio Content Lab; não há API de áudio, CDN, telemetria nem alteração global de PipeWire. A CSP limita conexões à mesma origem e autoriza `wasm-unsafe-eval` para o módulo local; não permite eval JavaScript. Permissão de microfone só após clique. A preparação básica da narração usa os downloads oficiais e hashes do catálogo; face swap mantém seu fluxo opcional. Veja [licenças e integridade do motor](LICENCAS_AUDIO_TEMPO_REAL.md) e [evidência de QA](QA_VOZ_TEMPO_REAL.md).

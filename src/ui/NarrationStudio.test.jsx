@@ -3,8 +3,21 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, expect, test, vi } from 'vitest';
 import { NarrationStudio, transcriptionTiming } from './NarrationStudio.jsx';
 import { localApi } from './local-api.js';
+import { createLiveRecording } from '../audio/live-recording.js';
 
 vi.mock('./local-api.js', () => ({ localApi: { getSettings: vi.fn(), updateSettings: vi.fn(), setupStatus: vi.fn(), narration: vi.fn(), openProject: vi.fn(), revealNarration: vi.fn(), jobs: vi.fn(), cancelJob: vi.fn(), chooseMedia: vi.fn(), narrationImport: vi.fn(), updateTake: vi.fn(), reorderTakes: vi.fn(), deleteTake: vi.fn(), narrationPreview: vi.fn(), assembleNarration: vi.fn(), generateVoice: vi.fn(), voicePlan: vi.fn(), productionTranscribeNarration: vi.fn(), uploadTake: vi.fn(), runProjectAction: vi.fn(), systemApps: vi.fn(), closeApp: vi.fn() } }));
+
+// Recorder tests exercise UI transitions with a supplied capture engine; DSP is tested in browser QA.
+vi.mock('../audio/live-recording.js', () => ({ createLiveRecording: vi.fn() }));
+const fakeCaptureEngine = async () => {
+  let recorder; let chunks = [];
+  return {
+    start: () => { recorder = new MediaRecorder(); recorder.ondataavailable = event => chunks.push(event.data); recorder.start(); },
+    pause: () => recorder.pause(), resume: () => recorder.resume(),
+    stop: () => new Promise(resolve => { recorder.onstop = () => resolve({ blob: new Blob(chunks), name: 'gravacao.wav', capture: 'deepfilternet3-pcm-v1' }); recorder.stop(); }),
+    dispose: vi.fn(),
+  };
+};
 
 const setup = (voice = true) => ({ items: [{ id: 'ffmpeg', label: 'FFmpeg', ready: true }, { id: 'ffprobe', label: 'FFprobe', ready: true }, { id: 'voxcpm2', label: 'VoxCPM2 (voz clonada)', ready: voice }] });
 const measures = (lufs) => ({ durationSeconds: 20, integratedLufs: lufs, truePeakDb: -1.5, sampleRate: 48000, channels: 1, wav48kMono: true });
@@ -19,7 +32,7 @@ function state(overrides = {}) {
   };
 }
 
-beforeEach(() => { vi.resetAllMocks(); localApi.voicePlan.mockResolvedValue({ plan: { status: 'ready' } }); localApi.narration.mockResolvedValue(state()); localApi.jobs.mockResolvedValue({ jobs: [] }); });
+beforeEach(() => { vi.resetAllMocks(); createLiveRecording.mockImplementation(fakeCaptureEngine); globalThis.AudioWorkletNode = class {}; localApi.voicePlan.mockResolvedValue({ plan: { status: 'ready' } }); localApi.narration.mockResolvedValue(state()); localApi.jobs.mockResolvedValue({ jobs: [] }); });
 
 test('voz clonada bloqueada sem VoxCPM2 leva às dependências', async () => {
   const onOpenSetup = vi.fn();
@@ -239,8 +252,8 @@ test('abre roteiro em outra aba ao lado da gravação, mantendo o projeto e a ca
   fireEvent.click(within(takes).getByRole('button', { name: /permitir microfone/i }));
   fireEvent.click(await within(takes).findByRole('button', { name: 'Gravar' }));
   fireEvent.click(link);
-  expect(within(takes).getByRole('button', { name: /Parar/ })).toBeEnabled();
-  expect(startRecording).toHaveBeenCalledTimes(1);
+  expect(await within(takes).findByRole('button', { name: /Parar/ })).toBeEnabled();
+  await waitFor(() => expect(startRecording).toHaveBeenCalledTimes(1));
   expect(stopRecording).not.toHaveBeenCalled();
   expect(stopTrack).not.toHaveBeenCalled();
   view.unmount();
@@ -261,12 +274,12 @@ test('pausar e retomar mantém um único take; falha de envio permite salvar a m
   const view = render(<NarrationStudio details={details('creator')} setup={setup()}/>);
   fireEvent.click(await screen.findByRole('button', { name: 'Permitir microfone' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Gravar' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Pausar gravação' }));
-  expect(pause).toHaveBeenCalledTimes(1);
+  fireEvent.click(await screen.findByRole('button', { name: 'Pausar gravação' }));
+  await waitFor(() => expect(pause).toHaveBeenCalledTimes(1));
   expect(screen.getByText('Gravação pausada')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Retomar gravação' }));
-  expect(resume).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole('button', { name: /Parar e salvar/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Retomar gravação' }));
+  await waitFor(() => expect(resume).toHaveBeenCalledTimes(1));
+  fireEvent.click(await screen.findByRole('button', { name: /Parar e salvar/ }));
   expect(await screen.findByRole('button', { name: 'Tentar salvar gravação' })).toBeInTheDocument();
   const blob = localApi.uploadTake.mock.calls[0][0].blob;
   expect(blob.size).toBe('primeira falasegunda fala'.length);
@@ -414,7 +427,7 @@ test.each(['Cancelar', 'Fechar', 'Escape', 'Salvar'])('nova gravação fica fora
   try {
     fireEvent.click(await screen.findByRole('button', { name: 'Permitir microfone' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Gravar' }));
-    fireEvent.click(screen.getByRole('button', { name: /Parar e salvar/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Parar e salvar/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Editar take' });
     expect(screen.queryByRole('button', { name: 'Excluir Nova gravação' })).not.toBeInTheDocument();
     if (action === 'Escape') fireEvent.keyDown(dialog, { key: 'Escape' });

@@ -63,12 +63,19 @@ export async function analyzeVoice(ffmpeg, file, { signal } = {}) {
 }
 
 /** Remove o ruído com o DeepFilterNet3 (atraso do modelo compensado). */
-export async function aiDenoise(deepFilter, source, target, { signal } = {}) {
+export async function aiDenoise(deepFilter, source, target, { signal, ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' } = {}) {
   const directory = `${path.resolve(target)}.df`;
   await mkdir(directory, { recursive: true });
   try {
-    await run(deepFilter, ['--compensate-delay', '--output-dir', directory, path.resolve(source)], { timeout: 6 * 60 * 60_000, maxBuffer: 16 * 1024 * 1024, signal });
-    await rename(path.join(directory, path.basename(source)), target);
+    const input = path.join(directory, 'input.wav');
+    const { stdout } = await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', path.resolve(source)], { signal, timeout: 60000 });
+    const duration = Number(stdout.trim());
+    if (!(duration > 0)) throw new Error('Duração inválida para limpeza');
+    await ffmpegRun(ffmpeg, ['-i', path.resolve(source), '-af', 'apad=pad_dur=0.1', '-c:a', 'pcm_f32le', '-ar', '48000', '-ac', '1', '-y', input], { signal, target: input });
+    await run(deepFilter, ['--compensate-delay', '--output-dir', path.join(directory, 'output'), input], { timeout: 6 * 60 * 60_000, maxBuffer: 16 * 1024 * 1024, signal });
+    // The CLI compensates delay by dropping leading samples, but does not append its tail.
+    // Pad before inference and trim back afterwards to preserve the end and exact duration.
+    await ffmpegRun(ffmpeg, ['-i', path.join(directory, 'output', 'input.wav'), '-t', String(duration), '-c:a', 'pcm_f32le', '-ar', '48000', '-ac', '1', '-y', target], { signal, target });
   } catch (error) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelado'), { code: 'CANCELLED' });
     throw new Error(`Falha na limpeza por IA: ${`${error.stderr || error.message}`.trim().split(/\r?\n/).slice(-2).join(' ')}`);
@@ -130,6 +137,7 @@ export async function treatParts(ffmpeg, parts, output, settingsInput, { rawOutp
   const raw = path.resolve(rawOutput || `${target}.bruto.wav`);
   const temp = name => `${target}.${name}.wav`;
   const temps = [temp('limpo'), temp('editado'), temp('forma')];
+  const partialCleanups = [];
   const total = 4 + Number(settings.aiDenoise) + Number(settings.trimPauses || settings.removeBreaths) + Number(settings.normalize);
   let done = 0;
   const report = phase => onProgress({ phase, done, total });
@@ -141,7 +149,17 @@ export async function treatParts(ffmpeg, parts, output, settingsInput, { rawOutp
     if (settings.aiDenoise) {
       report('Removendo ruído');
       if (!ai.deepFilter) throw Object.assign(new Error('Limpeza por IA indisponível: instale “Limpeza de voz com IA” em Dependências'), { code: 'DEPENDENCY_MISSING' });
-      await aiDenoise(ai.deepFilter, current, temps[0], { signal }); current = temps[0]; done++;
+      if (parts.some(part => part.denoised)) {
+        // Mixed sessions: enhance only raw files, keeping live takes out of the model.
+        const cleaned = new Map();
+        for (const part of parts.filter(part => !part.denoised)) {
+          if (cleaned.has(part.file)) continue;
+          const file = temp('importado-' + cleaned.size); partialCleanups.push(file);
+          await aiDenoise(ai.deepFilter, part.file, file, { signal, ffmpeg, ffprobe: ai.ffprobe }); cleaned.set(part.file, file);
+        }
+        await renderParts(ffmpeg, parts.map(part => ({ ...part, file: cleaned.get(part.file) || part.file })), temps[0], { limitSeconds, signal });
+      } else await aiDenoise(ai.deepFilter, current, temps[0], { signal, ffmpeg, ffprobe: ai.ffprobe });
+      current = temps[0]; done++;
     }
     let plan = null;
     if (settings.trimPauses || settings.removeBreaths) {
@@ -167,17 +185,18 @@ export async function treatParts(ffmpeg, parts, output, settingsInput, { rawOutp
     }
     report('Exportando áudio final');
     const finish = finishFilters(settings, integratedLufs);
-    await ffmpegRun(ffmpeg, ['-i', current, '-af', finish.length ? finish.join(',') : 'anull', ...WAV_OUT, '-y', target], { signal, target });
+    await ffmpegRun(ffmpeg, ['-i', current, '-af', finish.length ? finish.join(',') : 'anull', ...(finish.length ? FINAL_WAV_OUT : WAV_OUT), '-y', target], { signal, target });
     done++;
     report('Tratamento concluído');
     return { target, analysis, removedSeconds: plan?.removedSeconds || 0 };
   } finally {
-    await Promise.all(temps.map(file => rm(file, { force: true })));
+    await Promise.all([...temps, ...partialCleanups].map(file => rm(file, { force: true })));
     if (!rawOutput) await rm(raw, { force: true });
   }
 }
 
-const WAV_OUT = ['-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '1'];
+const FINAL_WAV_OUT = ['-c:a', 'pcm_s24le', '-ar', '48000', '-ac', '1'];
+const WAV_OUT = ['-c:a', 'pcm_f32le', '-ar', '48000', '-ac', '1'];
 
 /** Converte qualquer áudio/vídeo em WAV PCM 48 kHz mono. */
 export async function toWav(ffmpeg, source, target, { signal } = {}) {
@@ -214,7 +233,7 @@ export async function measureAudio({ ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' }, f
   const peak = [...stderr.matchAll(/Peak:\s+(-?[\d.]+|-inf) dBFS/g)].at(-1)?.[1];
   const number = value => (value === undefined || value === '-inf' ? null : Number(value));
   const measures = { durationSeconds: round(Number(probe.format?.duration || 0)), codec: stream.codec_name, sampleRate: Number(stream.sample_rate), channels: Number(stream.channels), container: probe.format?.format_name || null, integratedLufs: number(lufs), truePeakDb: number(peak) };
-  measures.wav48kMono = measures.codec === 'pcm_s16le' && measures.sampleRate === 48000 && measures.channels === 1 && /wav/.test(measures.container || '');
+  measures.wav48kMono = ['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le'].includes(measures.codec) && measures.sampleRate === 48000 && measures.channels === 1 && /wav/.test(measures.container || '');
   return measures;
 }
 
@@ -305,20 +324,30 @@ export class NarrationStore {
    * Cria um take: guarda o original como veio e um WAV 48 kHz mono de trabalho.
    * `extra` (perfil, cena, chave) marca takes de voz gerada.
    */
-  async createTake({ source, name, origin, ffmpeg = 'ffmpeg', ffprobe = 'ffprobe', signal, extra = {}, moveSource = false }) {
+  async createTake({ source, name, origin, ffmpeg = 'ffmpeg', ffprobe = 'ffprobe', signal, extra = {}, moveSource = false, capture = null }) {
     const id = `take_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
     const directory = this.takeDirectory(id);
     await mkdir(directory, { recursive: true });
     try {
-      const extension = (path.extname(source).toLowerCase().match(/^\.[a-z0-9]{1,5}$/) || ['.bin'])[0];
+      const extension = capture === 'deepfilternet3-pcm-v1' ? '.wav' : (path.extname(source).toLowerCase().match(/^\.[a-z0-9]{1,5}$/) || ['.bin'])[0];
       const original = path.join(directory, `original${extension}`);
       if (moveSource) await rename(source, original).catch(async () => { await copyFile(source, original); await rm(source, { force: true }); });
       else await copyFile(path.resolve(source), original);
       const work = path.join(directory, 'take.wav');
-      await toWav(ffmpeg, original, work, { signal });
+      if (capture === 'deepfilternet3-pcm-v1') {
+        const { stdout } = await run(ffprobe, ['-v', 'error', '-show_entries', 'stream=codec_name,sample_rate,channels', '-of', 'json', original]);
+        const audio = JSON.parse(stdout).streams?.[0];
+        if (audio?.codec_name !== 'pcm_f32le' || audio.channels !== 2 || Number(audio.sample_rate) !== 48000) throw new Error('Captura de narração inválida');
+        const raw = path.join(directory, 'original.wav');
+        const incoming = path.join(directory, 'capture.wav');
+        await rename(original, incoming);
+        await ffmpegRun(ffmpeg, ['-i', incoming, '-af', 'pan=mono|c0=c0', '-c:a', 'pcm_f32le', '-ar', '48000', '-y', raw], { signal, target: raw });
+        await ffmpegRun(ffmpeg, ['-i', incoming, '-af', 'pan=mono|c0=c1', '-c:a', 'pcm_f32le', '-ar', '48000', '-y', work], { signal, target: work });
+        await rm(incoming);
+      } else await toWav(ffmpeg, original, work, { signal });
       const measures = await measureAudio({ ffmpeg, ffprobe }, work);
       if (!(measures.durationSeconds > 0.05)) throw new Error('Áudio vazio ou curto demais');
-      return { id, name: String(name || 'Take').slice(0, 80), origin, original: path.relative(this.root, original), file: path.relative(this.root, work), sha256: await sha256File(work), durationSeconds: measures.durationSeconds, trim: null, createdAt: new Date().toISOString(), ...extra };
+      return { id, name: String(name || 'Take').slice(0, 80), origin, original: path.relative(this.root, original), file: path.relative(this.root, work), sha256: await sha256File(work), durationSeconds: measures.durationSeconds, trim: null, createdAt: new Date().toISOString(), ...(capture ? { capture } : {}), ...extra };
     } catch (error) { await rm(directory, { recursive: true, force: true }); throw error; }
   }
 

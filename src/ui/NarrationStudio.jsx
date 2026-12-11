@@ -1,4 +1,4 @@
-import { RecordingWave } from './RecordingWave.jsx';
+import { NarrationRecorder as Recorder } from './NarrationRecorder.jsx';
 import { WaveAudioPlayer } from './WaveAudioPlayer.jsx';
 import { AudioTakeEditor } from './AudioTakeEditor.jsx';
 import { editDuration, takeSegments } from '../audio/audio-edits.js';
@@ -136,9 +136,9 @@ function TakesSection({ projectPath, narration, act, base }) {
   return <section className="workflow-card" aria-labelledby="takes-title">
     <div className="section-title"><div><span className="eyebrow">Takes</span><h2 id="takes-title">Gravações e áudios</h2></div><button className="button quiet" onClick={importFiles}><Upload size={17}/> Importar áudio</button></div>
     <div className="recording-script-shortcut"><div><strong>Roteiro na segunda tela</strong><small>Deixe as falas abertas enquanto grava aqui.</small></div><NarrationReaderLink projectPath={projectPath}/></div>
-    <Recorder projectPath={projectPath} onDone={async take => { if (take) setPendingRecordingId(take.id); await act(async () => null); if (take) setEditing(take); }}/>
+    <Recorder key={projectPath} projectPath={projectPath} onDone={async take => { if (take) setPendingRecordingId(take.id); await act(async () => null); if (take) setEditing(take); }}/>
     {takes.length ? <ol className="media-list take-list">{takes.map((take, index) => <li key={take.id}>
-      <span><strong>{take.name}</strong><small>{ORIGINS[take.origin]} · {clock(editDuration(takeSegments(take)))}{take.trim ? ` · usa ${clock(take.trim.start)}–${clock(take.trim.end)}` : ''}{take.stale ? ' · texto da cena mudou' : ''}</small><WaveAudioPlayer src={fileUrl(projectPath, { take: take.id })} label={`Ouvir ${take.name}`} duration={take.durationSeconds} segments={takeSegments(take)}/></span>
+      <span><strong>{take.name}</strong><small>{ORIGINS[take.origin]} · {clock(editDuration(takeSegments(take)))}{take.trim ? ` · usa ${clock(take.trim.start)}–${clock(take.trim.end)}` : ''}{take.stale ? ' · texto da cena mudou' : ''}</small><WaveAudioPlayer src={fileUrl(projectPath, { take: take.id })} label={`Ouvir ${take.name}`} duration={take.durationSeconds} segments={takeSegments(take)}/>{take.capture && <details><summary>Ouvir entrada bruta, sem limpeza</summary><WaveAudioPlayer src={fileUrl(projectPath, { take: take.id, original: '1' })} label={`Ouvir entrada bruta de ${take.name}`} duration={take.durationSeconds}/></details>}</span>
       <span className="take-actions"><button className="icon-button" aria-label={`Subir ${take.name}`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={16}/></button><button className="icon-button" aria-label={`Descer ${take.name}`} disabled={index === takes.length - 1} onClick={() => move(index, 1)}><ArrowDown size={16}/></button><button className="mini-button" onClick={() => setEditing(take)}>Editar</button><button className="icon-button" aria-label={`Excluir ${take.name}`} onClick={() => setDeleting(take)}><Trash2 size={16}/></button></span>
     </li>)}</ol> : <div className="empty-state"><strong>Nenhum take ainda.</strong><span>Grave pelo microfone ou importe um áudio. Os originais nunca são alterados.</span></div>}
     {editing && <AudioTakeEditor src={fileUrl(projectPath, { take: editing.id })} take={editing} onClose={closeEditor} onSave={async values => { const result = await act(() => localApi.updateTake({ ...base, takeId: editing.id, ...values }), 'Take atualizado.'); if (result) { setPendingRecordingId(null); setEditing(null); } else throw new Error('Não foi possível salvar. Confira o aviso da narração e tente novamente.'); }}/>}
@@ -146,53 +146,8 @@ function TakesSection({ projectPath, narration, act, base }) {
   </section>;
 }
 
-/** Microfone só depois do clique explícito em “Permitir microfone”. */
-function Recorder({ projectPath, onDone }) {
-  const [phase, setPhase] = useState('idle'); const [error, setError] = useState(''); const [seconds, setSeconds] = useState(0); const recorder = useRef(null); const stream = useRef(null); const timer = useRef(null); const pendingUpload = useRef(null);
-  useEffect(() => () => { window.clearInterval(timer.current); stream.current?.getTracks().forEach(track => track.stop()); }, []);
-  const allow = async () => {
-    setError('');
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setError('Este navegador não permite gravar. Importe um áudio.'); return; }
-    try { stream.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); setPhase('ready'); }
-    catch { setError('Microfone negado ou indisponível.'); setPhase('idle'); }
-  };
-  const saveRecording = async () => {
-    setError(''); setPhase('saving');
-    try { const result = await localApi.uploadTake({ path: projectPath, ...pendingUpload.current }); pendingUpload.current = null; await onDone(result?.take); setPhase('ready'); }
-    catch (issue) { setError(`${issue.message} A gravação está preservada nesta aba; tente salvar novamente.`); setPhase('unsaved'); }
-  };
-  const start = () => {
-    const chunks = []; const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(item => MediaRecorder.isTypeSupported?.(item)) || '';
-    const media = new MediaRecorder(stream.current, type ? { mimeType: type } : undefined); recorder.current = media;
-    media.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-    media.onstop = async () => {
-      window.clearInterval(timer.current); setPhase('saving');
-      const blob = new Blob(chunks, { type: media.mimeType }); const extension = media.mimeType.includes('ogg') ? 'ogg' : media.mimeType.includes('mp4') ? 'm4a' : 'webm';
-      pendingUpload.current = { blob, name: `gravacao.${extension}` }; await saveRecording();
-    };
-    media.start(1000); setSeconds(0); timer.current = window.setInterval(() => setSeconds(value => value + 1), 1000); setPhase('recording');
-  };
-  const pause = () => { recorder.current.pause(); window.clearInterval(timer.current); setPhase('paused'); };
-  const resume = () => { recorder.current.resume(); timer.current = window.setInterval(() => setSeconds(value => value + 1), 1000); setPhase('recording'); };
-  const release = () => { stream.current?.getTracks().forEach(track => track.stop()); stream.current = null; setPhase('idle'); };
-  const capturing = ['recording', 'paused'].includes(phase);
-  return <div className={`recorder recorder-${phase}`} aria-label="Gravador de narração" role="region">
-    <div className="recorder-monitor"><div className="recorder-heading"><span className={`recorder-indicator ${phase === 'recording' ? 'live' : ''}`} aria-hidden="true"/><strong role="status">{({ idle: 'Prepare o microfone', ready: 'Pronto para gravar', recording: 'Gravando', paused: 'Gravação pausada', saving: 'Salvando gravação…', unsaved: 'Gravação aguardando envio' })[phase]}</strong><output className="recorder-time" aria-label="Tempo gravado">{clock(seconds)}</output></div>
-      {capturing ? <RecordingWave stream={stream.current} paused={phase === 'paused'}/> : <p className="recorder-hint">{phase === 'idle' ? 'Permita o microfone para começar. Você poderá pausar e retomar o mesmo take.' : phase === 'ready' ? 'Grave no seu ritmo. Depois, selecione e corte os erros pela onda.' : phase === 'saving' ? 'O take será aberto no editor assim que terminar de salvar.' : 'O áudio está preservado nesta aba. Tente enviá-lo novamente.'}</p>}
-    </div>
-    {error && <p className="notice error" role="alert">{error}</p>}
-    <div className="recorder-actions">
-      {phase === 'idle' && <button className="button primary" onClick={allow}><Mic size={17}/> Permitir microfone</button>}
-      {phase === 'ready' && <><button className="button primary" onClick={start}><Mic size={17}/> Gravar</button><button className="button quiet" onClick={release}>Desligar microfone</button></>}
-      {capturing && <button type="button" className="button quiet" onClick={phase === 'paused' ? resume : pause}>{phase === 'paused' ? <Play size={16}/> : <Pause size={16}/>} {phase === 'paused' ? 'Retomar gravação' : 'Pausar gravação'}</button>}
-      {phase === 'unsaved' && <button type="button" className="button primary" onClick={saveRecording}>Tentar salvar gravação</button>}
-    </div>
-    {capturing && <div className="recorder-finish"><span>Terminou o take? Salve para ouvir e cortar.</span><button className="button recording" onClick={() => recorder.current.stop()}><Square size={15}/> Parar e salvar</button></div>}
-  </div>;
-}
-
 const CLEANUP = [
-  ['aiDenoise', Sparkles, 'Limpar a voz com IA', 'DeepFilterNet3 local: tira ruído de fundo, ventilador, chiado e eco leve.', 'narration.ai'],
+  ['aiDenoise', Sparkles, 'Limpar a voz com IA', 'DeepFilterNet3 local: tira ruído de fundo, ventilador e chiado. Não recupera clipping nem remove reverberação forte.', 'narration.ai'],
   ['removeBreaths', Wind, 'Silenciar respiros', 'O que fica entre as frases (respiro, estalo, ruído) vira silêncio.', 'narration.pauses'],
   ['trimPauses', Scissors, 'Encurtar pausas longas', 'Corta as pausas maiores que o limite e o silêncio das pontas.', 'narration.pauses'],
 ];
@@ -208,16 +163,18 @@ function TreatmentSection({ hideFinal = false, takeIds, projectPath, narration, 
   const [settings, setSettings] = useState({ maxPauseSeconds: 0.4, aiDenoise: true, removeBreaths: true, trimPauses: true, ...narration.treatment }); const [preview, setPreview] = useState(null); const [busy, setBusy] = useState(false);
   const missing = feature => (setup && feature ? featureBlock(feature, setup.items) : []);
   // Recurso sem modelo instalado fica desligado e travado até instalar.
-  const effective = { ...settings, ...Object.fromEntries(CLEANUP.filter(([, , , , feature]) => missing(feature).length).map(([key]) => [key, false])) };
+  const liveCapture = takeIds.length > 0 && takeIds.every(id => narration.takes.find(take => take.id === id)?.capture === 'deepfilternet3-pcm-v1');
+  const effective = { ...settings, ...(liveCapture ? { aiDenoise: false } : {}), ...Object.fromEntries(CLEANUP.filter(([, , , , feature]) => missing(feature).length).map(([key]) => [key, false])) };
   const set = (key, value) => { setSettings(previous => ({ ...previous, [key]: value })); setPreview(null); };
   const listen = async () => { setBusy(true); setPreview(await act(() => localApi.narrationPreview({ path: projectPath, takeIds, treatment: effective }))); setBusy(false); };
   const toggle = ([key, Icon, label, hint, feature]) => {
-    const absent = missing(feature);
+    const alreadyClean = key === 'aiDenoise' && liveCapture;
+    const absent = alreadyClean ? [] : missing(feature);
     return <div key={key} className={`treat-toggle ${effective[key] ? 'on' : ''} ${absent.length ? 'locked' : ''}`}>
       <label className="treat-toggle-main">
-        <input type="checkbox" role="switch" disabled={Boolean(absent.length)} checked={effective[key]} onChange={event => set(key, event.target.checked)}/>
+        <input type="checkbox" role="switch" disabled={Boolean(absent.length) || (key === 'aiDenoise' && liveCapture)} checked={effective[key]} onChange={event => set(key, event.target.checked)}/>
         <span className="treat-icon" aria-hidden="true"><Icon size={17}/></span>
-        <span className="treat-copy"><strong>{label}</strong><small>{absent.length ? `Precisa instalar: ${absent.map(item => item.label).join(', ')}.` : hint}</small></span>
+        <span className="treat-copy"><strong>{alreadyClean ? 'Limpeza já aplicada na gravação' : label}</strong><small>{alreadyClean ? 'O take não passa pelo supressor uma segunda vez.' : absent.length ? `Precisa instalar: ${absent.map(item => item.label).join(', ')}.` : hint}</small></span>
         {!absent.length && <span className="switch" aria-hidden="true"/>}
       </label>
       {absent.length > 0 && onOpenSetup && <button className="mini-button" onClick={() => onOpenSetup(absent.map(item => item.id))}>Instalar</button>}
@@ -235,7 +192,7 @@ function TreatmentSection({ hideFinal = false, takeIds, projectPath, narration, 
     <p className="treat-intro">Limpa a sua gravação e junta os takes, na ordem da lista, num único áudio: a <strong>narração final</strong>, que vai para a edição. Tudo roda no seu computador; os originais nunca são alterados.</p>
     {!takeIds.length && <p className="plan-line">Grave ou importe um take acima para montar a narração final.</p>}
     <div className="treat-groups">
-      <fieldset className="treat-group"><legend>Limpeza</legend>{CLEANUP.map(toggle)}
+      <fieldset className="treat-group"><legend>Limpeza</legend>{liveCapture && <p>Os takes gravados aqui já têm limpeza de ruído. A montagem preserva essa voz sem passar por outro supressor.</p>}{CLEANUP.map(toggle)}
         {chips('max-pause', 'Pausas', PAUSES, effective.maxPauseSeconds, 'maxPauseSeconds', !effective.trimPauses, seconds)}
       </fieldset>
       <fieldset className="treat-group"><legend>Nível</legend>{LEVEL.map(toggle)}

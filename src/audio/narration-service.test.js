@@ -132,3 +132,29 @@ test('monta vários intervalos do mesmo arquivo na ordem exata, sem alterar o or
   expect(await measureAudio({}, output)).toMatchObject({ durationSeconds: expect.closeTo(1.5, 2), wav48kMono: true });
   expect(await readFile(a)).toEqual(before);
 });
+
+test('mixed assembly only denoises raw parts and preserves duration after model delay compensation', async () => {
+  const { root, a, b } = await setup(); const log = path.join(root,'filter-calls.json'); const binary = path.join(root,'fake-filter.mjs');
+  await writeFile(binary, `#!/usr/bin/env node
+import {mkdirSync,appendFileSync} from 'node:fs';import path from 'node:path';import{execFileSync}from'node:child_process';
+const args=process.argv.slice(2),input=args.at(-1),out=args[args.indexOf('--output-dir')+1];mkdirSync(out,{recursive:true});
+const duration=Number(execFileSync('ffprobe',['-v','error','-show_entries','format=duration','-of','default=nw=1:nk=1',input],{encoding:'utf8'}));
+appendFileSync(${JSON.stringify(log)},JSON.stringify({duration})+'\\n');
+// Emulate the native CLI's 30 ms shorter output when compensating delay.
+execFileSync('ffmpeg',['-v','error','-i',input,'-t',String(duration-.03),'-af','volume=0.5','-c:a','pcm_f32le','-y',path.join(out,path.basename(input))]);
+`, { mode: 0o755 });
+  const output=path.join(root,'mixed.wav');
+  const live48 = path.join(root,'live48.wav'); await renderParts('ffmpeg',[{file:b}],live48);
+  await treatParts('ffmpeg',[{file:a,start:0,end:1},{file:live48,denoised:true}],output,{aiDenoise:true,removeBreaths:false,trimPauses:false,compress:false,normalize:false},{ai:{deepFilter:binary}});
+  const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
+  expect(calls).toHaveLength(1);expect(calls[0].duration).toBeCloseTo(4.1,2);
+  expect((await measureAudio({},output)).durationSeconds).toBeCloseTo(2,3);
+  // The global high-pass is still part of the requested post chain; the live part skips the model.
+  const tail=execFileSync('ffmpeg',['-v','error','-i',output,'-af','atrim=start=1','-f','f32le','-']);
+  const live=execFileSync('ffmpeg',['-v','error','-i',live48,'-af','highpass=f=70:poles=2','-f','f32le','-']);
+  expect(tail.length).toBe(live.length);
+  const floats = buffer => new Float32Array(buffer.buffer, buffer.byteOffset, buffer.length / 4);
+  const expected = floats(live), actual = floats(tail);
+  let error = 0; for (let i = 4800; i < expected.length; i++) error = Math.max(error, Math.abs(expected[i] - actual[i]));
+  expect(error).toBeLessThan(0.0001);
+});

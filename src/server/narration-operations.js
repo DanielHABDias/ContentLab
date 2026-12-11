@@ -86,9 +86,10 @@ export class NarrationOperations {
   }
 
   /** Gravação do microfone (ou arquivo arrastado) enviada pelo navegador. */
-  async upload({ path: directory, name, origin = 'recording', stream, size }) {
+  async upload({ path: directory, name, origin = 'recording', capture, stream, size }) {
     await this.app.requireFeature('narration.treatment');
     const store = await this.#store(directory);
+    if (capture && (capture !== 'deepfilternet3-pcm-v1' || origin !== 'recording')) throw new Error('Formato de captura inválido');
     if (!(size > 0) || size > MAX_UPLOAD) throw new Error('Envie um áudio de até 2 GB');
     const safeName = path.basename(String(name || 'gravacao.webm')).replace(/[^\w.\- ]+/g, '_').slice(-120) || 'gravacao.webm';
     if (!AUDIO_EXTENSIONS.includes(path.extname(safeName).toLowerCase())) throw new Error('Formato de áudio não suportado');
@@ -101,7 +102,7 @@ export class NarrationOperations {
       await pipeline(stream, createWriteStream(file, { mode: 0o600 }));
       if (received !== size) throw new Error('Envio incompleto');
       return await this.app.activities.track(directory, 'gravação de take', async () => {
-        const take = await store.createTake({ source: file, name: origin === 'recording' ? `Gravação ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : path.parse(safeName).name, origin: origin === 'recording' ? 'recording' : 'import', moveSource: true, ...this.tools });
+        const take = await store.createTake({ source: file, name: origin === 'recording' ? `Gravação ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : path.parse(safeName).name, origin: origin === 'recording' ? 'recording' : 'import', moveSource: true, capture, ...this.tools });
         const { session } = await store.mutate(undefined, value => { value.takes.push(take); });
         return { take, revision: session.revision };
       });
@@ -170,6 +171,8 @@ export class NarrationOperations {
     const store = await this.#store(directory);
     const session = await store.read();
     const settings = normalizeTreatment(treatment);
+    // Live takes have already passed through one denoiser. Never run a second pass.
+    if ((takeIds?.length ? takeIds : session.takes.map(take => take.id)).every(id => session.takes.find(take => take.id === id)?.capture === 'deepfilternet3-pcm-v1')) settings.aiDenoise = false;
     const ai = await this.#ai(settings);
     const parts = this.#parts(store, session, takeIds);
     const key = createHash('sha256').update(JSON.stringify({ parts, settings })).digest('hex').slice(0, 24);
@@ -190,6 +193,7 @@ export class NarrationOperations {
     const session = await store.read();
     if (baseRevision !== undefined && baseRevision !== session.revision) throw Object.assign(new Error(`A narração mudou (revisão ${session.revision}); recarregue antes de montar`), { code: 'NARRATION_CONFLICT' });
     const settings = normalizeTreatment(treatment);
+    if ((takeIds?.length ? takeIds : session.takes.map(take => take.id)).every(id => session.takes.find(take => take.id === id)?.capture === 'deepfilternet3-pcm-v1')) settings.aiDenoise = false;
     const ai = await this.#ai(settings);
     const ids = takeIds?.length ? takeIds : session.takes.map(take => take.id);
     const parts = this.#parts(store, session, ids);
@@ -441,7 +445,7 @@ export class NarrationOperations {
 
   #parts(store, session, takeIds) {
     if (!Array.isArray(takeIds) || !takeIds.length) throw new Error('Selecione ao menos um take');
-    return takeIds.flatMap(id => { const take = requireTake(session, id); return takeSegments(take).map(part => ({ file: store.resolve(take.file), ...part })); });
+    return takeIds.flatMap(id => { const take = requireTake(session, id); return takeSegments(take).map(part => ({ file: store.resolve(take.file), denoised: take.capture === 'deepfilternet3-pcm-v1', ...part })); });
   }
 }
 
