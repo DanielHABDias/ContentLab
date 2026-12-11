@@ -4,7 +4,7 @@ import { localApi } from './local-api.js';
 
 const active = job => ['queued', 'running'].includes(job.state);
 const states = { queued: 'Aguardando', running: 'Em execução', completed: 'Concluído', failed: 'Falhou', cancelled: 'Cancelado' };
-const kinds = { 'face.swap': 'Troca de rosto', render: 'Render', transcription: 'Transcrição', 'voice.generate': 'Voz de IA', 'voice.check': 'Amostra de voz', 'narration.assemble': 'Montagem de áudio', 'media.import': 'Importação', 'media.url': 'Download' };
+const kinds = { 'face.swap': 'Troca de rosto', render: 'Render', transcription: 'Transcrição', 'voice.generate': 'Voz de IA', 'voice.check': 'Amostra de voz', 'voice.clip': 'Fala reutilizável', 'narration.assemble': 'Montagem de áudio', 'media.import': 'Importação', 'media.url': 'Download' };
 const percent = job => typeof job.progress === 'number' ? Math.round(job.progress * 100) : job.progress?.total ? Math.round(100 * job.progress.done / job.progress.total) : null;
 
 export function QueueScreen({ onOpenProject }) {

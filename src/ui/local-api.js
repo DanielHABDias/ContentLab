@@ -174,6 +174,9 @@ export const localApi = {
   systemApps: () => post('/system/apps', {}),
   closeApp: input => post('/system/close-app', input),
   voiceStudio: () => request('/voice/studio'),
+  generateVoiceClip: input => post('/voice/clip-generate', input),
+  useVoiceClip: input => post('/voice/clip-use', input),
+  deleteVoiceClip: input => post('/voice/clip-delete', input),
   discardVoiceSample: sampleId => post('/voice/sample-discard', { sampleId }),
   generateVoiceCheck: profileId => post('/voice/profile-check', { profileId }),
   /** Amostra de voz gravada em “Minha voz”: vai para fora de qualquer projeto. */

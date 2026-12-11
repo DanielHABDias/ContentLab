@@ -1,6 +1,6 @@
 import { takeSegments, validateSegments } from '../audio/audio-edits.js';
 import { voiceMode, VOICE_MODES } from '../core/voice-modes.js';
-import { mkdir, rm, stat, readFile, writeFile, rename } from 'node:fs/promises';
+import { copyFile, mkdir, rm, stat, readFile, writeFile, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -15,6 +15,7 @@ import { sha256File } from '../media/media-service.js';
 import { cleanAutomatically,chooseNoiseProfile,AUTOMATIC_RECIPE } from '../audio/voice-cleanup.js';
 import { NoiseProfileStore } from '../audio/noise-profile-store.js';
 import { extractRawCapture } from '../audio/denoise.js';
+import { VoiceClipStore, voiceClipInput } from '../audio/voice-clip-store.js';
 
 const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.webm', '.mp4', '.mov', '.mkv'];
 const MAX_UPLOAD = 2 * 1024 ** 3;
@@ -301,11 +302,82 @@ export class NarrationOperations {
   /** Tela “Minha voz”: perfis gravados e o texto de leitura da amostra. */
   async voiceStudio() {
     const profiles = await this.profiles.list();
-    return { profiles: profiles.map(publicProfile), noiseProfiles:await this.noise.list(), sampleText: VOICE_SAMPLE_TEXT, sampleLimitSeconds: VOICE_SAMPLE_LIMIT_SECONDS, checkPhrase: VOICE_CHECK_PHRASE };
+    return { profiles: await Promise.all(profiles.map(async profile => ({ ...publicProfile(profile), clips: await this.#clipStore(profile).list() }))), noiseProfiles:await this.noise.list(), sampleText: VOICE_SAMPLE_TEXT, sampleLimitSeconds: VOICE_SAMPLE_LIMIT_SECONDS, checkPhrase: VOICE_CHECK_PHRASE };
   }
 
   /** Uma geração de voz por vez: as cenas do projeto e a amostra de conferência disputam a mesma RAM. */
-  #voiceRunning() { return this.jobs.list().some(job => ['voice.generate', 'voice.check'].includes(job.kind) && ['queued', 'running'].includes(job.state)); }
+  #voiceRunning() { return this.jobs.list().some(job => ['voice.generate', 'voice.check', 'voice.clip'].includes(job.kind) && ['queued', 'running'].includes(job.state)); }
+
+  #clipStore(profile) { return new VoiceClipStore(path.join(this.profiles.root, profile.id, 'clips')); }
+
+  async #clipProfile(id) {
+    const profile = await this.profiles.read(id);
+    if (profile.id !== id || !profile.consent?.granted) throw new Error('Perfil sem consentimento válido.');
+    return profile;
+  }
+
+  async generateClip({ profileId, name, text }) {
+    const fields = voiceClipInput(name, text);
+    await this.app.requireFeature('voice.synthetic');
+    const profile = await this.#clipProfile(profileId);
+    const directory = path.join(this.app.dataDirectory, 'voices');
+    const lockDirectory = path.join(directory, '.generation');
+    await mkdir(lockDirectory, { recursive: true });
+    return this.jobs.start({ kind: 'voice.clip', projectPath: directory, label: 'Gerar fala: ' + fields.name, run: ({ signal, progress }) => withProjectLock(lockDirectory, 'geração de voz', async () => {
+      const current = await this.#clipProfile(profile.id);
+      const clips = this.#clipStore(current);
+      progress({ done: 0, total: 1, phase: 'Gerando a fala' });
+      const clip = await clips.create({ ...fields, writeAudio: async output => {
+        await (await this.voiceFactory()).generate({ text: fields.text, profile: current, output, signal });
+        const measures = await measureAudio(this.tools, output);
+        if (!measures.wav48kMono) throw new Error('A fala não saiu em WAV 48 kHz mono.');
+        return measures.durationSeconds;
+      } });
+      progress({ done: 1, total: 1, phase: 'Fala salva' });
+      return { profileId, clip };
+    }).catch(error => { throw error.code === 'PROJECT_LOCKED' ? voiceBusy(error.details.owner) : error; }) });
+  }
+
+  /** Migra uma fala existente sem gerar de novo nem modificar o áudio de origem. */
+  async adoptClip({ path: directory, profileId, name }) {
+    const profile = await this.#clipProfile(profileId);
+    const project = await readProjectDirectory(directory);
+    const store = new NarrationStore(directory);
+    const session = await store.read();
+    const takeIds = session.assembled?.takeIds;
+    if (takeIds?.length !== 1) throw new Error('A montagem precisa ter exatamente um take.');
+    const take = requireTake(session, takeIds[0]);
+    const scene = scenesFromScript(project.creative?.script).find(item => item.id === take.sceneId);
+    if (take.origin !== 'generated' || take.profileId !== profile.id || !scene) throw new Error('A montagem não é uma fala gerada por este perfil.');
+    const source = store.resolve(session.assembled.file);
+    const hash = await sha256File(source);
+    const id = 'clip_' + createHash('sha256').update(project.id + ':' + hash).digest('hex').slice(0, 16);
+    const clip = await this.#clipStore(profile).create({ id, name, text: scene.text, writeAudio: async output => {
+      await copyFile(source, output);
+      const measures = await measureAudio(this.tools, output);
+      if (!measures.wav48kMono || await sha256File(output) !== hash) throw new Error('Não foi possível copiar a fala original.');
+      return measures.durationSeconds;
+    } });
+    return { clip };
+  }
+
+  async clipFile({ profileId, clipId }) {
+    return this.#clipStore(await this.#clipProfile(profileId)).read(clipId);
+  }
+
+  async useClip({ path: directory, profileId, clipId }) {
+    await this.app.requireFeature('media.import');
+    await readProjectDirectory(directory);
+    const { clip, file } = await this.clipFile({ profileId, clipId });
+    return this.app.activities.track(directory, 'adicionando fala da biblioteca', async () => this.app.mediaOps.attach(
+      directory, await this.app.media.importFile(file), { name: clip.name, role: 'content', rights: 'owned', source: { type: 'file', value: file } },
+    ));
+  }
+
+  async deleteClip({ profileId, clipId }) {
+    await this.#clipStore(await this.#clipProfile(profileId)).remove(clipId);
+    return { deleted: true };
+  }
 
   #stagingRoot() { return path.join(this.app.dataDirectory, 'voices', '.staging'); }
 

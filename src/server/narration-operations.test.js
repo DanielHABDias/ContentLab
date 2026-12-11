@@ -407,3 +407,50 @@ test('live capture separates raw and cleaned float audio; assembly never denoise
   const done = await service.mediaOps.jobs.waitFor(job.id); expect(done).toMatchObject({ state: 'completed' });
   expect(cleaned).toEqual([raw.file]);
 });
+
+test('falas são geradas por perfil, reaproveitadas sem duplicar mídia e excluídas sem afetar os projetos', async () => {
+  const { root, service, project, calls } = await setup();
+  const profile = await makeProfile(service, project, root);
+  const other = await makeProfile(service, project, root);
+  await expect(service.voiceGenerateClip({ profileId: profile.id, name: 'CTA', text: ' ' })).rejects.toThrow('400 caracteres');
+  const job = await service.voiceGenerateClip({ profileId: profile.id, name: ' CTA dos Shorts ', text: ' Vem ver o vídeo completo. ' });
+  const done = await service.mediaOps.jobs.waitFor(job.id);
+  expect(done).toMatchObject({ kind: 'voice.clip', state: 'completed', result: { profileId: profile.id, clip: { name: 'CTA dos Shorts', text: 'Vem ver o vídeo completo.' } } });
+  const clip = done.result.clip;
+  const studio = await service.voiceStudio();
+  expect(studio.profiles.find(item => item.id === profile.id).clips).toEqual([clip]);
+  expect(studio.profiles.find(item => item.id === other.id).clips).toEqual([]);
+  await expect(service.voiceClipFile({ profileId: other.id, clipId: clip.id })).rejects.toMatchObject({ code: 'ENOENT' });
+  await expect(service.voiceClipFile({ profileId: profile.id, clipId: '../sample' })).rejects.toThrow('ID de fala inválido');
+  const clipFile = await service.voiceClipFile({ profileId: profile.id, clipId: clip.id });
+  expect(await measureAudio({}, clipFile.file)).toMatchObject({ wav48kMono: true });
+  expect(calls).toEqual([{ text: clip.text, profile: profile.id }]);
+  const input = { path: project.path, clipId: clip.id, profileId: profile.id };
+  const imported = await service.voiceUseClip(input);
+  expect(imported.status).toBe('imported');
+  expect(await service.voiceUseClip(input)).toMatchObject({ status: 'duplicate', mediaId: imported.mediaId });
+  await service.voiceDeleteClip(input);
+  expect(await exists(clipFile.file)).toBe(false);
+  const saved = (await service.inspectProject(project.path)).project;
+  expect(saved.media).toEqual([expect.objectContaining({ role: 'content', name: clip.name })]);
+  expect(await exists(saved.media[0].uri)).toBe(true);
+});
+
+test('migração do CTA mantém o WAV idêntico e não duplica nem regenera', async () => {
+  const { root, service, project, calls } = await setup();
+  const profile = await makeProfile(service, project, root);
+  const text = 'Quer ver o vídeo completo? Falou!';
+  await writeScript(service, project, { hook: text });
+  const generated = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id })).id);
+  const takeId = generated.result.results[0].takeId;
+  const job = await service.narrationAssemble({ path: project.path, takeIds: [takeId], treatment: { pauseStyle: 'original', volumePercent: 100 } });
+  expect((await service.mediaOps.jobs.waitFor(job.id)).state).toBe('completed');
+  const original = await service.narrationFile({ path: project.path, assembled: true });
+  const input = { path: project.path, profileId: profile.id, name: 'CTA padrão dos Shorts' };
+  const { clip } = await service.voiceAdoptClip(input);
+  expect(clip.text).toBe(text);
+  expect(await service.voiceAdoptClip(input)).toEqual({ clip });
+  const migrated = await service.voiceClipFile({ profileId: profile.id, clipId: clip.id });
+  expect(await readFile(migrated.file)).toEqual(await readFile(original.file));
+  expect(calls).toHaveLength(1);
+});

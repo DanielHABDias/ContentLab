@@ -961,3 +961,23 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .manual-volume-mark:hover, .manual-volume-mark[aria-pressed="true"] { color: var(--lime); }
 .manual-volume-track input:focus-visible, .manual-volume-mark:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
 .manual-volume .hint { margin: 0; }
+
+/* Biblioteca de falas em Minha voz */
+.voice-clips { min-width: 0; padding: 15px; display: grid; gap: 12px; border: 1px solid rgba(216,255,72,.2); border-radius: 12px; background: linear-gradient(135deg, rgba(216,255,72,.065), transparent 55%), #121219; }
+.voice-clips-head, .voice-clips-heading { display: flex; align-items: center; gap: 12px; }
+.voice-clips-head { justify-content: space-between; flex-wrap: wrap; }
+.voice-clips-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 auto; border-radius: 9px; background: rgba(216,255,72,.10); color: var(--lime); }
+.voice-clips h4 { margin: 0; font-size: 15px; }
+.voice-clips-heading p, .voice-clip-empty, .voice-clip-copy p { margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.voice-clip-empty { padding: 10px 0 0; border-top: 1px dashed var(--line); }
+.voice-clip-form, .voice-clip { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #101015; }
+.voice-clip-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.voice-clip { display: grid; gap: 10px; min-width: 0; }
+.voice-clip-copy { min-width: 0; overflow-wrap: anywhere; }
+.voice-clip-actions, .voice-clip-submit, .voice-clip-destination { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.voice-clip-actions a { text-decoration: none; }
+.voice-clip-submit { justify-content: space-between; color: var(--muted); }
+.voice-clip-destination { align-items: end; padding-top: 10px; border-top: 1px solid var(--line); }
+.voice-clip-destination label { display: grid; gap: 5px; flex: 1 1 180px; min-width: 0; font-size: 12px; color: var(--muted); }
+.voice-clip-destination select { min-width: 0; max-width: 100%; min-height: 40px; padding: 6px 8px; background: #15151d; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
+.voice-clips .hint, .voice-clips .notice { margin: 0; }

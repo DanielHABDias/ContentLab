@@ -6,7 +6,7 @@ import { createLiveRecording } from '../audio/live-recording.js';
 vi.mock('../audio/live-recording.js', () => ({ createLiveRecording: vi.fn() }));
 import { VOICE_SAMPLE_TEXT } from '../audio/narration-service.js';
 
-vi.mock('./local-api.js', () => ({ localApi: { getSettings: vi.fn(), updateSettings: vi.fn(), setupStatus: vi.fn(), voicePlan: vi.fn(), systemApps: vi.fn(), closeApp: vi.fn(), voiceStudio: vi.fn(), voiceNoise: vi.fn(), jobs: vi.fn(), cancelJob: vi.fn(), uploadVoiceSample: vi.fn(), discardVoiceSample: vi.fn(), createVoiceProfile: vi.fn(), generateVoiceCheck: vi.fn(), voiceProfileReport: vi.fn(), deleteVoiceProfile: vi.fn() } }));
+vi.mock('./local-api.js', () => ({ localApi: { getSettings: vi.fn(), updateSettings: vi.fn(), setupStatus: vi.fn(), voicePlan: vi.fn(), systemApps: vi.fn(), closeApp: vi.fn(), voiceStudio: vi.fn(), generateVoiceClip: vi.fn(), listProjects: vi.fn(), useVoiceClip: vi.fn(), deleteVoiceClip: vi.fn(), voiceNoise: vi.fn(), jobs: vi.fn(), cancelJob: vi.fn(), uploadVoiceSample: vi.fn(), discardVoiceSample: vi.fn(), createVoiceProfile: vi.fn(), generateVoiceCheck: vi.fn(), voiceProfileReport: vi.fn(), deleteVoiceProfile: vi.fn() } }));
 
 const setup = (voice = true) => ({ items: [{ id: 'ffmpeg', label: 'FFmpeg', ready: true }, { id: 'ffprobe', label: 'FFprobe', ready: true }, { id: 'voxcpm2', label: 'VoxCPM2 (voz clonada)', ready: voice }] });
 const profile = (extra = {}) => ({ id: 'voice_abc123', name: 'Minha voz', consent: { granted: true, holder: 'Daniel', grantedAt: '2026-11-11T00:00:00Z' }, durationSeconds: 57.6, checkSample: null, ...extra });
@@ -191,4 +191,27 @@ test('a voz pode entrar na fila enquanto outro processamento ocupa a memória', 
   fireEvent.click(await screen.findByRole('button', { name: /ouvir como ficou/i }));
   await waitFor(() => expect(localApi.generateVoiceCheck).toHaveBeenCalledWith('voice_abc123'));
   expect(screen.queryByRole('region', { name: /libere .* memória/i })).not.toBeInTheDocument();
+});
+
+test('biblioteca permite ouvir o CTA, adicioná-lo ao projeto e gerar outra fala com o mesmo perfil', async () => {
+  const clip = { id: 'clip_9876543210abcdef', name: 'CTA padrão dos Shorts', text: 'Quer ver o vídeo completo? Falou!', durationSeconds: 4 };
+  localApi.voiceStudio.mockResolvedValue(studio([profile({ clips: [clip] })]));
+  localApi.listProjects.mockResolvedValue({ projects: [{ status: 'ready', title: 'Capitão América', path: '/capitao' }, { status: 'missing', title: 'Ausente', path: '/ausente' }] });
+  localApi.useVoiceClip.mockResolvedValue({ status: 'imported' });
+  const job = { id: 'clip-job', kind: 'voice.clip', label: 'Gerar fala: Bordão', state: 'running', progress: { phase: 'Gerando a fala' } };
+  localApi.generateVoiceClip.mockImplementation(async () => { localApi.jobs.mockResolvedValue({ jobs: [job] }); return job; });
+  render(<VoiceScreen setup={setup()} onOpenSetup={vi.fn()}/>);
+  expect(await screen.findByLabelText('Ouvir CTA padrão dos Shorts')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Usar em projeto' }));
+  const select = await screen.findByRole('combobox', { name: 'Projeto' });
+  expect(screen.queryByRole('option', { name: 'Ausente' })).not.toBeInTheDocument();
+  fireEvent.change(select, { target: { value: '/capitao' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Adicionar à mídia' }));
+  await waitFor(() => expect(localApi.useVoiceClip).toHaveBeenCalledWith({ path: '/capitao', profileId: 'voice_abc123', clipId: clip.id }));
+  fireEvent.click(screen.getByRole('button', { name: 'Nova fala' }));
+  fireEvent.change(screen.getByLabelText('Nome da fala'), { target: { value: 'Bordão' } });
+  fireEvent.change(screen.getByLabelText('O que a voz vai falar'), { target: { value: 'Falou!' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Gerar na fila' }));
+  await waitFor(() => expect(localApi.generateVoiceClip).toHaveBeenCalledWith({ profileId: 'voice_abc123', name: 'Bordão', text: 'Falou!' }));
+  expect(await screen.findByText('Gerar fala: Bordão')).toBeInTheDocument();
 });

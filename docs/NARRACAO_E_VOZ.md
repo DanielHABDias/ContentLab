@@ -73,6 +73,8 @@ A validação auditiva final continua exigindo corpus PT-BR autorizado no hardwa
 
 A tela **Minha voz**, na barra lateral, é o único lugar onde a voz da pessoa é gravada. Ela não pertence a nenhum projeto: os perfis são do computador e valem para todos.
 
+Em **Falas reutilizáveis**, escolha o perfil, dê um nome à fala e digite o texto (até 400 caracteres). A geração entra na mesma fila de voz e o WAV fica salvo no perfil, sem precisar criar projeto. Use **Usar em projeto** para adicionar uma cópia à biblioteca de mídia, sem substituir a narração; ou baixe o WAV. Apagar a fala do perfil não remove cópias já usadas em projetos.
+
 1. O app mostra um texto de leitura de cerca de 147 palavras, umas 60 s em ritmo de narração. Ele cobre bem os sons do PT-BR e tem perguntas, exclamações e números, para o modelo aprender entonação e não só timbre.
 2. O microfone só é pedido quando a pessoa clica em "Começar a gravar". A gravação para sozinha em 58 s, porque o limite da amostra é de 60 s.
 3. A amostra vai para uma área temporária global (`<dados>/voices/.staging/<uuid>/amostra.wav`), convertida em WAV e medida. A pessoa ouve antes de criar o perfil e pode gravar de novo; a área temporária é apagada ao criar o perfil ou ao fechar o diálogo.

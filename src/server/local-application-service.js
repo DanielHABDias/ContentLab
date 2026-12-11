@@ -489,6 +489,11 @@ export class LocalApplicationService {
   voiceSampleUpload(input) { return this.narrationOps.uploadSample(input); }
   voiceSampleDiscard(input) { return this.narrationOps.discardSample(input); }
   voiceProfileCheck(input) { return this.narrationOps.generateCheckSample(input); }
+  voiceGenerateClip(input) { return this.narrationOps.generateClip(input); }
+  voiceAdoptClip(input) { return this.narrationOps.adoptClip(input); }
+  voiceClipFile(input) { return this.narrationOps.clipFile(input); }
+  voiceUseClip(input) { return this.narrationOps.useClip(input); }
+  voiceDeleteClip(input) { return this.narrationOps.deleteClip(input); }
   voiceProfileCreate(input) { return this.narrationOps.createProfile(input); }
   voiceProfileReport(input) { return this.narrationOps.profileReport(input); }
   voiceProfileDelete(input) { return this.narrationOps.deleteProfile(input); }

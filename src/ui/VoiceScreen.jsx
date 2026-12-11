@@ -1,5 +1,6 @@
 import {useAudioCapture} from './useAudioCapture.js';
 import {NoiseEnvironmentSettings} from './NoiseEnvironmentSettings.jsx';
+import { VoiceClips } from './VoiceClips.jsx';
 import { WaveAudioPlayer } from './WaveAudioPlayer.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, AudioLines, CheckCircle2, Headphones, Mic, Play, RotateCcw, ShieldCheck, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
@@ -27,7 +28,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
   const load = async () => { try { const value = await localApi.voiceStudio(); setState(value); onProfilesChanged?.(value.profiles); } catch (issue) { setError(issue); } };
   const refreshJobs = async () => {
     const { jobs: list } = await localApi.jobs().catch(() => ({ jobs: [] }));
-    const mine = list.filter(job => job.kind === 'voice.check');
+    const mine = list.filter(job => ['voice.check', 'voice.clip'].includes(job.kind));
     setJobs(previous => { if (previous.some(job => ['queued', 'running'].includes(job.state)) && !mine.some(job => ['queued', 'running'].includes(job.state))) load(); return mine; });
   };
   useEffect(() => { load(); refreshJobs(); }, []);
@@ -41,6 +42,11 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
     const job = await resources.attempt(() => localApi.generateVoiceCheck(profile.id));
     if (job?.id) { setJobs(previous => [job, ...previous]); refreshJobs(); await load(); }
   };
+  const generateClip = async input => {
+    const job = await resources.attempt(() => localApi.generateVoiceClip(input));
+    if (job?.id) { setJobs(previous => [job, ...previous]); refreshJobs(); }
+    return job;
+  };
   const retry = async () => {
     const job = await resources.retry();
     if (job?.id) { setJobs(previous => [job, ...previous]); refreshJobs(); await load(); }
@@ -53,7 +59,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
       <div>
         <span className="eyebrow">Voz do criador</span>
         <h1>Minha voz</h1>
-        <p>Sua referência para a voz de IA e o ruído do ambiente ficam aqui. As gravações recebem a limpeza automaticamente.</p>
+        <p>Grave sua referência, calibre o ruído do ambiente e salve falas prontas para reaproveitar nos vídeos.</p>
       </div>
       <button className="button primary" disabled={Boolean(missing.length)} onClick={() => setRecording(true)}><Mic size={19} aria-hidden="true"/> Gravar nova voz</button>
     </header>
@@ -93,6 +99,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
             <button className="mini-button" disabled={resources.busy || running || Boolean(missing.length)} onClick={() => check(profile)}><Play size={15} aria-hidden="true"/> {profile.checkSample ? 'Gerar de novo' : 'Ouvir como ficou'}</button>
           </div>
         </div>
+        <VoiceClips profile={profile} generationDisabled={resources.busy || running || Boolean(missing.length)} onGenerate={generateClip} onChanged={load}/>
       </li>)}</ul> : <div className="empty-state voice-empty">
         <strong>Nenhuma voz gravada ainda.</strong>
         <span>Grave uma amostra lendo um texto curto (cerca de 60 s). Depois disso a narração por voz de IA fica disponível nos seus projetos.</span>
@@ -114,7 +121,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
     />}
     {removing && <ConfirmDialog
       title="Excluir perfil de voz"
-      message={`O perfil “${removing.profile.name}” e a amostra serão apagados. ${removing.takes ? `Também serão apagados ${removing.takes} take(s) gerado(s) em ${removing.projects.length} projeto(s)${removing.projects.some(item => item.assembled) ? ', e as montagens que os usam saem do catálogo' : ''}.` : 'Nenhum áudio gerado com ele.'}`}
+      message={`O perfil “${removing.profile.name}”, a amostra e as falas salvas nele serão apagados. ${removing.takes ? `Também serão apagados ${removing.takes} take(s) gerado(s) em ${removing.projects.length} projeto(s)${removing.projects.some(item => item.assembled) ? ', e as montagens que os usam saem do catálogo' : ''}.` : 'Nenhum áudio gerado com ele.'}`}
       details={removing.projects.map(item => `${item.title}: ${item.takes.length} take(s)${item.assembled ? ' + montagem' : ''}`)}
       confirm="Excluir perfil e áudios"
       onClose={() => setRemoving(null)}
