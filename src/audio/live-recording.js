@@ -1,7 +1,8 @@
 import captureModuleUrl from './pcm-recorder-worklet.js?url&no-inline';
 import { createDeepFilterNetAudioWorklet } from '@workadventure/noise-suppression/deepfilternet';
+import { LIVE_ATTENUATION_DB, CAPTURE_FORMAT } from './capture-preset.js';
 
-export const CAPTURE_FORMAT = 'deepfilternet3-pcm-v1';
+export { CAPTURE_FORMAT };
 const RATE = 48000;
 const MAX_FRAMES = RATE * 60 * 45; // WAV upload below 2 GB, with room for two channels.
 
@@ -18,7 +19,7 @@ export function recordingWav(chunks) {
 }
 
 /** No microphone access here: caller supplies the explicitly authorized stream. */
-export async function createLiveRecording(stream, { onMeter = () => {}, onIssue = () => {}, onLimit = () => {}, onLoadReport = () => {} } = {}) {
+export async function createLiveRecording(stream, { noiseOnly = false, onMeter = () => {}, onIssue = () => {}, onLimit = () => {}, onLoadReport = () => {} } = {}) {
   const context = new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' });
   let filter; let source; let input; let capture; let silent; let disposed = false;
   let chunks = []; let frames = 0; let lastMeter = { peak: 0, rms: 0 }; let nextId = 0; let failed = false;
@@ -26,27 +27,28 @@ export async function createLiveRecording(stream, { onMeter = () => {}, onIssue 
   const fail = message => { if (disposed || failed) return; failed = true; onIssue(message); };
   try {
     await context.resume();
-    filter = await createDeepFilterNetAudioWorklet(context, {
-      speechAttenuationDb: 25, pauseAttenuationDb: 25, postGain: false,
+    if (!noiseOnly) filter = await createDeepFilterNetAudioWorklet(context, {
+      speechAttenuationDb: LIVE_ATTENUATION_DB, pauseAttenuationDb: LIVE_ATTENUATION_DB, postGain: false,
       bypassUntilReady: false, readyTimeoutMs: 30000,
       onOverload: () => fail('O computador não está acompanhando a limpeza em tempo real. Pare e salve o take; feche tarefas pesadas antes de repetir.'),
       onLoadReport, loadReportAfterMs: 10000,
     });
-    await filter.ready;
+    await filter?.ready;
     await context.audioWorklet.addModule(captureModuleUrl);
     source = context.createMediaStreamSource(stream); input = context.createGain();
     capture = new AudioWorkletNode(context, 'contentlab-pcm-recorder', { numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
     // Keep the render graph alive without playing the microphone into the speakers.
     silent = context.createGain(); silent.gain.value = 0;
-    source.connect(input); input.connect(filter.node); filter.node.connect(capture, 0, 0);
+    source.connect(input);
+    if (filter) { input.connect(filter.node); filter.node.connect(capture, 0, 0); } else input.connect(capture, 0, 0);
     input.connect(capture, 0, 1); capture.connect(silent).connect(context.destination);
     capture.port.onmessage = ({ data }) => {
       if (data.type === 'pcm') { chunks.push(data.samples); frames += data.samples.length / 2; if (frames >= MAX_FRAMES) onLimit(); }
       if (data.type === 'meter') { lastMeter = data; onMeter({ ...data, frames }); }
       if (data.type === 'ack') { waiting.get(data.id)?.(); waiting.delete(data.id); }
     };
-    filter.node.port.addEventListener('message', ({ data }) => { if (data.type === 'error') fail('O motor de limpeza falhou. Pare e salve o take antes de reconectar o microfone.'); });
-    filter.node.addEventListener('processorerror', () => fail('O motor de limpeza parou. Pare e salve o take antes de reconectar o microfone.'));
+    filter?.node.port.addEventListener('message', ({ data }) => { if (data.type === 'error') fail('O motor de limpeza falhou. Pare e salve o take antes de reconectar o microfone.'); });
+    filter?.node.addEventListener('processorerror', () => fail('O motor de limpeza parou. Pare e salve o take antes de reconectar o microfone.'));
     capture.addEventListener('processorerror', () => fail('A captura de áudio parou. Salve o trecho já capturado antes de reconectar.'));
     for (const track of stream.getAudioTracks()) track.addEventListener('ended', () => fail('O microfone foi desconectado. Salve o trecho já capturado.'));
     const command = type => new Promise((resolve, reject) => {
@@ -69,8 +71,8 @@ export async function createLiveRecording(stream, { onMeter = () => {}, onIssue 
       async start() { if (failed) throw new Error('Reconecte o microfone para reiniciar o motor de áudio.'); chunks = []; frames = 0; await context.resume(); await command('start'); input.gain.setValueAtTime(1, context.currentTime); },
       pause: () => drain('pause'),
       async resume() { if (failed) throw new Error('Salve o take e reconecte o microfone.'); await context.resume(); await command('start'); input.gain.setValueAtTime(1, context.currentTime); },
-      async stop() { try { await drain('stop'); } catch (error) { if (!chunks.length) throw error; onIssue(error.message); } if (!frames) throw new Error('Nenhum áudio foi capturado. Reconecte o microfone.'); return { blob: recordingWav(chunks), name: 'gravacao.wav', capture: CAPTURE_FORMAT }; },
-      async dispose() { disposed = true; waiting.forEach(resolve => resolve()); waiting.clear(); source.disconnect(); input.disconnect(); capture.disconnect(); silent.disconnect(); filter.dispose(); await context.close(); },
+      async stop() { try { await drain('stop'); } catch (error) { if (!chunks.length) throw error; onIssue(error.message); } if (!frames) throw new Error('Nenhum áudio foi capturado. Reconecte o microfone.'); const track=stream.getAudioTracks()[0]; return { blob: recordingWav(chunks), name: 'gravacao.wav', capture: CAPTURE_FORMAT, metadata: { settings:track.getSettings?.()||{},device:track.label||'',noiseOnly } }; },
+      async dispose() { disposed = true; waiting.forEach(resolve => resolve()); waiting.clear(); source.disconnect(); input.disconnect(); capture.disconnect(); silent.disconnect(); filter?.dispose(); await context.close(); },
     };
   } catch (error) { filter?.dispose(); await context.close(); throw error; }
 }

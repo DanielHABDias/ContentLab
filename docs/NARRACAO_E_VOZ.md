@@ -114,3 +114,11 @@ O modo econômico mantém o perfil e o texto completo da referência. Não encur
 O modo econômico tem instalação própria em Dependências: motor compilado do commit `e1047e121ee83cfa70865c0e4d7ebfb858c2cc69` de `tc-mb/llama.cpp-omni`, com bibliotecas estáticas e CPU, e dois pesos do repositório `DennisHuang648/VoxCPM2-GGUF`, revisão `169f64d8b98bbaab1761e4ca3a83e6af653456cc`. Os downloads somam 3.552.406.272 bytes, possuem SHA-256 fixado no catálogo e passam pelo mesmo instalador com consentimento, progresso, retomada e verificação. O modo Padrão continua disponível.
 
 Quando o modo Padrão não cabe na RAM, o painel também oferece **Trocar para modo econômico**. O clique salva a preferência e fecha o painel; se faltar a instalação, mostra o atalho para Dependências. A pessoa tenta gerar novamente, com o modo escolhido. No modo Econômico o painel continua permitindo fechar aplicativos e tentar de novo, sem oferecer uma troca para o mesmo modo.
+
+### Limpeza automática e ruído do ambiente
+
+Em **Minha voz**, a calibração de ambiente grava dez segundos sem fala, separadamente da referência da voz de IA. Regrave a calibração se mudar de microfone, ganho físico ou ruído constante do quarto. O computador não lê o ajuste do botão físico. O perfil é local, não é enviado a serviços externos, e pode ser ouvido ou apagado.
+
+A captura preserva o original. O resultado parte do canal bruto, aplica o perfil compatível quando houver e roda DeepFilterNet3 uma vez. Referências novas são limpas antes da conferência, sem cortar pausas; perfis já cadastrados não são alterados. Na montagem, os ajustes manuais são ritmo de pausas e volume geral. Uma voz gerada não recebe nova supressão de ruído.
+
+Para migrar um perfil já validado no laboratório local, com o app parado e sem calibração concorrente: `node scripts/import-audio-lab-noise.mjs <pasta .noise-profiles do lab> <raiz de dados do app> <id do perfil>`. O comando verifica o WAV antes de copiar, não apaga a origem e não edita as referências de voz.

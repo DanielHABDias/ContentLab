@@ -11,6 +11,7 @@ import { DependencyNotice } from './DependencyGate.jsx';
 import { useVoiceGeneration } from './useVoiceGeneration.js';
 import { MemoryPanel } from './MemoryPanel.jsx';
 import { NarrationChapters, NarrationReaderLink } from './NarrationReader.jsx';
+import { normalizeTreatment, PAUSE_STYLES } from '../audio/treatment-settings.js';
 import { featureBlock } from '../core/capabilities.js';
 
 const ORIGINS = { recording: 'Gravação', import: 'Importado', generated: 'Voz clonada' };
@@ -146,60 +147,31 @@ function TakesSection({ projectPath, narration, act, base }) {
   </section>;
 }
 
-const CLEANUP = [
-  ['aiDenoise', Sparkles, 'Limpar a voz com IA', 'DeepFilterNet3 local: tira ruído de fundo, ventilador e chiado. Não recupera clipping nem remove reverberação forte.', 'narration.ai'],
-  ['removeBreaths', Wind, 'Silenciar respiros', 'O que fica entre as frases (respiro, estalo, ruído) vira silêncio.', 'narration.pauses'],
-  ['trimPauses', Scissors, 'Encurtar pausas longas', 'Corta as pausas maiores que o limite e o silêncio das pontas.', 'narration.pauses'],
-];
-const LEVEL = [
-  ['compress', Gauge, 'Compressão de locução', 'Deixa trechos baixos e altos mais parecidos, sem esmagar.'],
-  ['normalize', Volume2, 'Volume padrão', 'Ganho medido até o alvo, com limitador de pico.'],
-];
-const TARGETS = [[-14, '-14', 'Mais alto'], [-16, '-16', 'YouTube'], [-19, '-19', 'Podcast']];
-const PAUSES = [[0.25, 'Curtas'], [0.4, 'Naturais'], [0.7, 'Calmas']];
 const seconds = value => `${value.toFixed(value < 1 ? 2 : 1).replace('.', ',')} s`;
 
-function TreatmentSection({ hideFinal = false, takeIds, projectPath, narration, previewSeconds, act, startJob, assembly, running, base, setup, onOpenSetup }) {
-  const [settings, setSettings] = useState({ maxPauseSeconds: 0.4, aiDenoise: true, removeBreaths: true, trimPauses: true, ...narration.treatment }); const [preview, setPreview] = useState(null); const [busy, setBusy] = useState(false);
-  const missing = feature => (setup && feature ? featureBlock(feature, setup.items) : []);
-  // Recurso sem modelo instalado fica desligado e travado até instalar.
-  const liveCapture = takeIds.length > 0 && takeIds.every(id => narration.takes.find(take => take.id === id)?.capture === 'deepfilternet3-pcm-v1');
-  const effective = { ...settings, ...(liveCapture ? { aiDenoise: false } : {}), ...Object.fromEntries(CLEANUP.filter(([, , , , feature]) => missing(feature).length).map(([key]) => [key, false])) };
+function TreatmentSection({ hideFinal = false, takeIds, projectPath, narration, previewSeconds, act, startJob, assembly, running, base }) {
+  const [settings, setSettings] = useState(() => normalizeTreatment(narration.treatment));
+  const [preview, setPreview] = useState(null);
+  const [busy, setBusy] = useState(false);
   const set = (key, value) => { setSettings(previous => ({ ...previous, [key]: value })); setPreview(null); };
-  const listen = async () => { setBusy(true); setPreview(await act(() => localApi.narrationPreview({ path: projectPath, takeIds, treatment: effective }))); setBusy(false); };
-  const toggle = ([key, Icon, label, hint, feature]) => {
-    const alreadyClean = key === 'aiDenoise' && liveCapture;
-    const absent = alreadyClean ? [] : missing(feature);
-    return <div key={key} className={`treat-toggle ${effective[key] ? 'on' : ''} ${absent.length ? 'locked' : ''}`}>
-      <label className="treat-toggle-main">
-        <input type="checkbox" role="switch" disabled={Boolean(absent.length) || (key === 'aiDenoise' && liveCapture)} checked={effective[key]} onChange={event => set(key, event.target.checked)}/>
-        <span className="treat-icon" aria-hidden="true"><Icon size={17}/></span>
-        <span className="treat-copy"><strong>{alreadyClean ? 'Limpeza já aplicada na gravação' : label}</strong><small>{alreadyClean ? 'O take não passa pelo supressor uma segunda vez.' : absent.length ? `Precisa instalar: ${absent.map(item => item.label).join(', ')}.` : hint}</small></span>
-        {!absent.length && <span className="switch" aria-hidden="true"/>}
-      </label>
-      {absent.length > 0 && onOpenSetup && <button className="mini-button" onClick={() => onOpenSetup(absent.map(item => item.id))}>Instalar</button>}
-    </div>;
-  };
-  const chips = (name, label, options, value, key, disabled, format) => <div className={`treat-target ${disabled ? 'off' : ''}`} role="radiogroup" aria-label={label}>
-    <span>{label}</span>
-    {options.map(([option, hint]) => <label key={option} className={value === option ? 'active' : ''}>
-      <input type="radio" className="sr-only" name={name} disabled={disabled} checked={value === option} onChange={() => set(key, option)}/>
-      <strong>{format(option)}</strong><small>{hint}</small>
-    </label>)}
-  </div>;
+  const listen = async () => { setBusy(true); try { setPreview(await act(() => localApi.narrationPreview({ path: projectPath, takeIds, treatment: settings }))); } finally { setBusy(false); } };
   return <section className="workflow-card treatment" aria-labelledby="treatment-title">
     <div className="section-title"><div><span className="eyebrow">Tratamento</span><h2 id="treatment-title">Ouvir, ajustar e montar</h2></div></div>
     <p className="treat-intro">Limpa a sua gravação e junta os takes, na ordem da lista, num único áudio: a <strong>narração final</strong>, que vai para a edição. Tudo roda no seu computador; os originais nunca são alterados.</p>
     {!takeIds.length && <p className="plan-line">Grave ou importe um take acima para montar a narração final.</p>}
     <div className="treat-groups">
-      <fieldset className="treat-group"><legend>Limpeza</legend>{liveCapture && <p>Os takes gravados aqui já têm limpeza de ruído. A montagem preserva essa voz sem passar por outro supressor.</p>}{CLEANUP.map(toggle)}
-        {chips('max-pause', 'Pausas', PAUSES, effective.maxPauseSeconds, 'maxPauseSeconds', !effective.trimPauses, seconds)}
+      <fieldset className="treat-group"><legend>Ritmo das pausas</legend>
+        <p>Encurta pausas longas sem substituir a fala ou os respiros.</p>
+        <div className="treat-target">{Object.entries(PAUSE_STYLES).map(([style, option]) => <label key={style} className={settings.pauseStyle === style ? 'active' : ''}>
+          <input className="sr-only" type="radio" name="pause-style" checked={settings.pauseStyle === style} onChange={() => set('pauseStyle', style)}/>
+          <strong>{option.label}</strong>
+        </label>)}</div>
       </fieldset>
-      <fieldset className="treat-group"><legend>Nível</legend>{LEVEL.map(toggle)}
-        {chips('target-lufs', 'Alvo (LUFS)', TARGETS.map(([value, , hint]) => [value, hint]), effective.targetLufs, 'targetLufs', !effective.normalize, value => String(value))}
+      <fieldset className="treat-group"><legend>Volume</legend>
+        <label>Volume geral <output>{settings.volumePercent}%</output><input aria-label="Volume geral" type="range" min="10" max="200" value={settings.volumePercent} onChange={event => set('volumePercent', Number(event.target.value))}/></label>
       </fieldset>
     </div>
-    <div className="treat-actions"><button className="button quiet" disabled={!takeIds.length || busy || running} onClick={listen}><Headphones size={17} aria-hidden="true"/> {busy ? 'Preparando…' : `Ouvir preview (${previewSeconds} s)`}</button><AssemblyButton assembled={narration.assembled} disabled={!takeIds.length || busy || running} assembly={assembly} onClick={() => startJob(() => localApi.assembleNarration({ ...base, takeIds, treatment: effective }), 'narration.assemble')}/></div>
+    <div className="treat-actions"><button className="button quiet" disabled={!takeIds.length || busy || running} onClick={listen}><Headphones size={17} aria-hidden="true"/> {busy ? 'Preparando…' : `Ouvir preview (${previewSeconds} s)`}</button><AssemblyButton assembled={narration.assembled} disabled={!takeIds.length || busy || running} assembly={assembly} onClick={() => startJob(() => localApi.assembleNarration({ ...base, takeIds, treatment: settings }), 'narration.assemble')}/></div>
     {preview && <div className="ab-preview">{[['original', 'Sem tratamento'], ['treated', 'Com tratamento']].map(([key, label]) => <div key={key} className={key}><span className="ab-label"><AudioLines size={14} aria-hidden="true"/> {label}{key === 'treated' && preview.removedSeconds > 0 ? ` · ${seconds(preview.removedSeconds)} de pausas a menos` : ''}</span><WaveAudioPlayer src={fileUrl(projectPath, { preview: preview[key].file })} label={`Preview ${label.toLowerCase()}`} duration={preview[key].measures.durationSeconds}/><small>{measureLine(preview[key].measures)}</small></div>)}</div>}
     {!hideFinal && <FinalNarration projectPath={projectPath} narration={narration}/>}
   </section>;
@@ -235,9 +207,6 @@ function FinalNarration({ projectPath, narration }) {
   </div>;
 }
 
-/** Voz de IA já sai limpa: na montagem só junta as cenas e acerta o volume, sem limpeza nem cortes. */
-export const AI_FINAL_TREATMENT = { aiDenoise: false, removeBreaths: false, trimPauses: false, compress: false, normalize: true, targetLufs: -16 };
-
 function VoiceSection({ hideFinal = false, projectPath, narration, finalTakeIds, base, state, setup, onOpenSetup, act, startJob, reload, jobs, running, assembly, onOpenVoice }) {
   const missing = setup ? featureBlock('voice.synthetic', setup.items) : [];
   const [profileId, setProfileId] = useState(state.profiles[0]?.id || '');
@@ -258,11 +227,7 @@ function VoiceSection({ hideFinal = false, projectPath, narration, finalTakeIds,
         {resources.plan && <MemoryPanel plan={resources.plan} onChanged={resources.refresh} onRetry={() => startJob(resources.retry)} onUseEconomy={resources.useEconomy} busy={resources.busy}/>}
         {voiceJob && <VoiceProgress job={voiceJob} scenes={state.scenes}/>}
         {state.scenes.length ? <ol className="media-list">{state.scenes.map(scene => <li key={scene.id} className={voiceJob?.progress.sceneId === scene.id ? 'scene-generating' : undefined}><span><strong>{scene.label}</strong><small>{scene.text.length > 140 ? `${scene.text.slice(0, 140)}…` : scene.text}</small></span>{voiceJob?.progress.sceneId === scene.id ? <span className="scene-status"><Loader2 size={14} className="spin" aria-hidden="true"/> Criando…</span> : scene.generated[profileId] ? <span className="available">Gerada</span> : <button className="mini-button" disabled={generating} onClick={() => generate([scene.id])}>Gerar</button>}</li>)}</ol> : <div className="empty-state"><span>Escreva abertura, desenvolvimento ou payoff no roteiro para gerar cenas.</span></div>}
-        <div className="voice-final">
-          <div><strong>Narração final</strong><small>{pending.length ? `Faltam ${pending.length} cena${pending.length === 1 ? '' : 's'} para gerar. ` : ''}Junta as cenas geradas, na ordem do roteiro, num único áudio no volume padrão do YouTube. A voz de IA já sai limpa: não passa por tratamento.</small></div>
-          <AssemblyButton assembled={narration.assembled} disabled={!finalTakeIds.length || running} assembly={assembly} onClick={() => startJob(() => localApi.assembleNarration({ ...base, takeIds: finalTakeIds, treatment: AI_FINAL_TREATMENT }), 'narration.assemble')}/>
-        </div>
-        {!hideFinal && <FinalNarration projectPath={projectPath} narration={narration}/>}
+        <TreatmentSection hideFinal={hideFinal} takeIds={finalTakeIds} projectPath={projectPath} narration={narration} previewSeconds={state.previewSeconds} act={act} startJob={startJob} assembly={assembly} running={running} base={base}/>
       </>}
     </>}
   </section>;

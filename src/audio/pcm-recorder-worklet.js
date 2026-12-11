@@ -7,7 +7,7 @@ class PcmRecorder extends AudioWorkletProcessor {
     this.buffer = new Float32Array(8192);
     this.meterFrames = 0; this.peak = 0; this.sum = 0; this.clips = 0;
     this.port.onmessage = ({ data }) => {
-      if (data.type === 'start') this.recording = true;
+      if (data.type === 'start') { this.recording = true; this.clips=0; this.peak=0; this.sum=0; this.meterFrames=0; }
       if (data.type === 'pause' || data.type === 'stop') {
         this.recording = false; this.flush();
       }
@@ -26,7 +26,7 @@ class PcmRecorder extends AudioWorkletProcessor {
     for (let i = 0; i < count; i++) {
       const source = raw?.[i] || 0; const filtered = clean?.[i] || 0;
       this.peak = Math.max(this.peak, Math.abs(source)); this.sum += source * source;
-      if (Math.abs(source) >= 0.999) this.clips++;
+      if (this.recording && Math.abs(source) >= 0.999) this.clips++;
       this.meterFrames++;
       if (this.recording) {
         this.buffer[this.frames * 2] = source;

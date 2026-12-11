@@ -1,3 +1,5 @@
+import {useAudioCapture} from './useAudioCapture.js';
+import {NoiseEnvironmentSettings} from './NoiseEnvironmentSettings.jsx';
 import { WaveAudioPlayer } from './WaveAudioPlayer.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, AudioLines, CheckCircle2, Headphones, Mic, Play, RotateCcw, ShieldCheck, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
@@ -51,7 +53,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
       <div>
         <span className="eyebrow">Voz do criador</span>
         <h1>Minha voz</h1>
-        <p>A narração por voz de IA do Content Lab é a <strong>sua</strong> voz, clonada de uma amostra gravada aqui. Enquanto não houver nenhum perfil, os projetos só aceitam narração gravada por você.</p>
+        <p>Sua referência para a voz de IA e o ruído do ambiente ficam aqui. As gravações recebem a limpeza automaticamente.</p>
       </div>
       <button className="button primary" disabled={Boolean(missing.length)} onClick={() => setRecording(true)}><Mic size={19} aria-hidden="true"/> Gravar nova voz</button>
     </header>
@@ -66,6 +68,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
     {resources.plan && <MemoryPanel plan={resources.plan} onChanged={resources.refresh} onRetry={retry} onUseEconomy={resources.useEconomy} busy={resources.busy}/>}
     <JobsPanel jobs={jobs} uploads={[]} onCancel={async jobId => { await localApi.cancelJob(jobId); refreshJobs(); }}/>
 
+    <NoiseEnvironmentSettings profiles={state.noiseProfiles||[]} onChanged={load}/>
     <section aria-labelledby="profiles-title">
       <div className="section-title"><h2 id="profiles-title">Perfis de voz</h2><span>{state.profiles.length} {state.profiles.length === 1 ? 'perfil' : 'perfis'}</span></div>
       {state.profiles.length ? <ul className="voice-profiles">{state.profiles.map(profile => <li key={profile.id} className="voice-card">
@@ -79,7 +82,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
         </div>
         <div className="voice-tracks">
           <div className="voice-track">
-            <span className="voice-track-label"><Mic size={14} aria-hidden="true"/> Amostra gravada</span>
+            <span className="voice-track-label"><Mic size={14} aria-hidden="true"/> Referência da voz</span>
             <WaveAudioPlayer src={profileSampleUrl(profile.id)} label={`Ouvir a amostra gravada de ${profile.name}`} duration={profile.measures?.durationSeconds}/>
           </div>
           <div className="voice-track">
@@ -125,56 +128,29 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
  * no limite do VoxCPM2 e a amostra fica fora de qualquer projeto até virar perfil.
  */
 function RecordProfileDialog({ sampleText, limitSeconds, onClose, onCreated }) {
-  const [phase, setPhase] = useState('intro'); const [seconds, setSeconds] = useState(0); const [error, setError] = useState('');
-  const [sample, setSample] = useState(null); const [preview, setPreview] = useState('');
-  const [name, setName] = useState('Minha voz'); const [holder, setHolder] = useState(''); const [referenceText, setReferenceText] = useState(sampleText); const [consent, setConsent] = useState(false);
-  const stream = useRef(null); const recorder = useRef(null); const timer = useRef(null);
-  const ref = useDialogFocus(onClose, phase === 'recording' || phase === 'saving');
-
-  useEffect(() => () => {
-    window.clearInterval(timer.current);
-    stream.current?.getTracks().forEach(track => track.stop());
-    if (preview) URL.revokeObjectURL(preview);
-  }, [preview]);
-
-  const stop = () => { if (recorder.current?.state === 'recording') recorder.current.stop(); };
-  const record = async () => {
-    setError('');
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setError('Este navegador não permite gravar. Abra o Content Lab no navegador padrão do sistema.'); return; }
-    try { stream.current ||= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
-    catch { setError('Microfone negado ou indisponível. Libere o microfone para este endereço no navegador.'); return; }
-    const chunks = []; const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(item => MediaRecorder.isTypeSupported?.(item)) || '';
-    const media = new MediaRecorder(stream.current, type ? { mimeType: type } : undefined); recorder.current = media;
-    media.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-    media.onstop = async () => {
-      window.clearInterval(timer.current); setPhase('saving');
-      const blob = new Blob(chunks, { type: media.mimeType });
-      const extension = media.mimeType.includes('ogg') ? 'ogg' : media.mimeType.includes('mp4') ? 'm4a' : 'webm';
-      try {
-        const result = await localApi.uploadVoiceSample({ blob, name: `amostra-de-voz.${extension}` });
-        setSample(result); setPreview(current => { if (current) URL.revokeObjectURL(current); return URL.createObjectURL(blob); }); setPhase('review');
-      } catch (issue) { setError(issue.message); setPhase('intro'); }
-    };
-    media.start(1000); setSeconds(0); setPhase('recording');
-    timer.current = window.setInterval(() => setSeconds(value => { if (value + 1 >= limitSeconds) stop(); return value + 1; }), 1000);
-  };
-
-  const again = async () => { if (sample) await localApi.discardVoiceSample(sample.sampleId).catch(() => null); setSample(null); setPhase('intro'); };
-  const close = async () => { if (sample) await localApi.discardVoiceSample(sample.sampleId).catch(() => null); onClose(); };
-  const create = async event => {
-    event.preventDefault(); setError(''); setPhase('creating');
-    try {
-      const { profile } = await localApi.createVoiceProfile({ sampleId: sample.sampleId, name, holder, referenceText: referenceText.trim(), consent });
-      await onCreated(`Perfil “${profile.name}” criado. Use “Ouvir como ficou” para conferir a voz clonada.`);
-    } catch (issue) { setError(issue.message); setPhase('review'); }
-  };
-
+  const [step,setStep]=useState('intro'),[error,setError]=useState(''),[sample,setSample]=useState(null);
+  const [name,setName]=useState('Minha voz'),[holder,setHolder]=useState(''),[referenceText,setReferenceText]=useState(sampleText),[consent,setConsent]=useState(false);
+  const recorder=useAudioCapture({limitSeconds,onRecorded:async payload=>{
+    const result=await localApi.uploadVoiceSample({...payload,name:'referencia.wav',sampleId:payload.metadata.recordingId});
+    setSample(result);setStep('review');
+  }});
+  const phase=['review','creating'].includes(step)?step:recorder.phase==='idle'?'intro':recorder.phase;
+  const seconds=Math.floor(recorder.seconds),preview=sample?'/api/v1/narration/file?sample='+encodeURIComponent(sample.sampleId):'';
+  const ref=useDialogFocus(()=>close(),recorder.busy||step==='creating');
+  const stop=recorder.stop,record=()=>{setError('');void recorder.start();};
+  const discard=async()=>{const id=sample?.sampleId||recorder.pendingId;if(id)await localApi.discardVoiceSample(id);};
+  const again=async()=>{try{await discard();setSample(null);recorder.reset();setStep('intro');setError('');}catch(e){setError(e.message);}};
+  const close=async()=>{try{await discard();onClose();}catch(e){setError(e.message);}};
+  const create=async event=>{event.preventDefault();setError('');setStep('creating');try{
+    const {profile}=await localApi.createVoiceProfile({sampleId:sample.sampleId,name,holder,referenceText:referenceText.trim(),consent});
+    await onCreated(`Perfil “${profile.name}” criado com a referência limpa. Use “Ouvir como ficou” para conferir.`);
+  }catch(e){setError(e.message);setStep('review');}};
   const short = sample && sample.measures.durationSeconds < 20;
   const reviewing = phase === 'review' || phase === 'creating';
   return <div className="dialog-backdrop" role="presentation"><div ref={ref} className="dialog guided-voice" role="dialog" aria-modal="true" aria-labelledby="record-voice-title">
     <div className="voice-dialog-head">
       <div><span className="eyebrow">Perfil de voz · cerca de 60 s</span><h2 id="record-voice-title">Gravar minha voz</h2></div>
-      <button type="button" className="icon-button" aria-label="Fechar" disabled={phase === 'recording' || phase === 'saving' || phase === 'creating'} onClick={close}><X aria-hidden="true"/></button>
+      <button type="button" className="icon-button" aria-label="Fechar" disabled={recorder.busy || phase === 'creating'} onClick={close}><X aria-hidden="true"/></button>
     </div>
     <ol className="voice-progress" aria-label="Etapas">
       <li className={reviewing ? 'done' : 'current'} aria-current={reviewing ? undefined : 'step'}>{reviewing ? <CheckCircle2 size={15} aria-hidden="true"/> : <span>1</span>} Gravar</li>
@@ -196,14 +172,14 @@ function RecordProfileDialog({ sampleText, limitSeconds, onClose, onCreated }) {
           </>
           : <>
             <span className="hint">A gravação para sozinha em {limitSeconds} s.</span>
-            <button className="button primary" onClick={record} disabled={phase === 'saving'}><Mic size={17} aria-hidden="true"/> {phase === 'saving' ? 'Salvando…' : 'Começar a gravar'}</button>
+            <button className="button primary" onClick={record} disabled={recorder.busy}><Mic size={17} aria-hidden="true"/> {recorder.busy ? 'Preparando…' : 'Começar a gravar'}</button>
           </>}
       </div>
     </>}
     {reviewing && <form className="voice-review" onSubmit={create}>
       <div className="voice-sample">
         <div className="voice-sample-head">
-          <span><AudioLines size={16} aria-hidden="true"/> Amostra gravada</span>
+          <span><AudioLines size={16} aria-hidden="true"/> Referência da voz</span>
           <strong>{clock(sample.measures.durationSeconds)}</strong>
         </div>
         <WaveAudioPlayer src={preview} label="Ouvir amostra gravada" duration={sample?.measures.durationSeconds}/>
@@ -222,6 +198,7 @@ function RecordProfileDialog({ sampleText, limitSeconds, onClose, onCreated }) {
         <button className="button primary" disabled={!consent || !holder.trim() || phase === 'creating'}>{phase === 'creating' ? 'Criando…' : 'Criar perfil'}</button>
       </div>
     </form>}
-    {!reviewing && error && <p className="notice error" role="alert">{error}</p>}
+    {phase==='unsaved'&&<button className="button primary" onClick={recorder.retry}>Tentar salvar novamente</button>}
+    {!reviewing && (error||recorder.error) && <p className="notice error" role="alert">{error||recorder.error}</p>}
   </div></div>;
 }

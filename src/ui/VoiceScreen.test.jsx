@@ -2,20 +2,22 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, expect, test, vi } from 'vitest';
 import { VoiceScreen } from './VoiceScreen.jsx';
 import { localApi } from './local-api.js';
+import { createLiveRecording } from '../audio/live-recording.js';
+vi.mock('../audio/live-recording.js', () => ({ createLiveRecording: vi.fn() }));
 import { VOICE_SAMPLE_TEXT } from '../audio/narration-service.js';
 
-vi.mock('./local-api.js', () => ({ localApi: { getSettings: vi.fn(), updateSettings: vi.fn(), setupStatus: vi.fn(), voicePlan: vi.fn(), systemApps: vi.fn(), closeApp: vi.fn(), voiceStudio: vi.fn(), jobs: vi.fn(), cancelJob: vi.fn(), uploadVoiceSample: vi.fn(), discardVoiceSample: vi.fn(), createVoiceProfile: vi.fn(), generateVoiceCheck: vi.fn(), voiceProfileReport: vi.fn(), deleteVoiceProfile: vi.fn() } }));
+vi.mock('./local-api.js', () => ({ localApi: { getSettings: vi.fn(), updateSettings: vi.fn(), setupStatus: vi.fn(), voicePlan: vi.fn(), systemApps: vi.fn(), closeApp: vi.fn(), voiceStudio: vi.fn(), voiceNoise: vi.fn(), jobs: vi.fn(), cancelJob: vi.fn(), uploadVoiceSample: vi.fn(), discardVoiceSample: vi.fn(), createVoiceProfile: vi.fn(), generateVoiceCheck: vi.fn(), voiceProfileReport: vi.fn(), deleteVoiceProfile: vi.fn() } }));
 
 const setup = (voice = true) => ({ items: [{ id: 'ffmpeg', label: 'FFmpeg', ready: true }, { id: 'ffprobe', label: 'FFprobe', ready: true }, { id: 'voxcpm2', label: 'VoxCPM2 (voz clonada)', ready: voice }] });
 const profile = (extra = {}) => ({ id: 'voice_abc123', name: 'Minha voz', consent: { granted: true, holder: 'Daniel', grantedAt: '2026-11-11T00:00:00Z' }, durationSeconds: 57.6, checkSample: null, ...extra });
 const studio = (profiles = []) => ({ profiles, sampleText: VOICE_SAMPLE_TEXT, sampleLimitSeconds: 58, checkPhrase: 'Testando a minha voz clonada no Content Lab.' });
 
-beforeEach(() => { vi.resetAllMocks(); localApi.voicePlan.mockResolvedValue({ plan: { status: 'ready' } }); localApi.systemApps.mockResolvedValue({ apps: [] }); localApi.voiceStudio.mockResolvedValue(studio()); localApi.jobs.mockResolvedValue({ jobs: [] }); });
+beforeEach(() => { vi.resetAllMocks(); localApi.voicePlan.mockResolvedValue({ plan: { status: 'ready' } }); localApi.systemApps.mockResolvedValue({ apps: [] }); localApi.voiceStudio.mockResolvedValue(studio()); localApi.voiceNoise.mockResolvedValue({profiles:[]}); localApi.jobs.mockResolvedValue({ jobs: [] }); });
 
 test('sem perfil, explica que a voz de IA fica bloqueada nos projetos', async () => {
   render(<VoiceScreen setup={setup()} onOpenSetup={vi.fn()} onBack={vi.fn()}/>);
   expect(await screen.findByText(/nenhuma voz gravada ainda/i)).toBeInTheDocument();
-  expect(screen.getByText(/só aceitam narração gravada por você/i)).toBeInTheDocument();
+  expect(screen.getByText(/narração por voz de IA fica disponível/i)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /gravar a primeira voz/i })).toBeEnabled();
 });
 
@@ -29,9 +31,12 @@ test('sem VoxCPM2 a gravação fica indisponível e leva às dependências', asy
 
 test('gravação guiada mostra o texto de ~60 s, para sozinha e cria o perfil com o texto lido', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  class FakeRecorder { static isTypeSupported(type) { return type.startsWith('audio/webm'); } constructor() { this.mimeType = 'audio/webm'; this.state = 'inactive'; } start() { this.state = 'recording'; } stop() { this.state = 'inactive'; this.ondataavailable({ data: new Blob(['x'], { type: 'audio/webm' }) }); this.onstop(); } }
-  globalThis.MediaRecorder = FakeRecorder; URL.createObjectURL = vi.fn(() => 'blob:amostra'); URL.revokeObjectURL = vi.fn();
-  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] })) } });
+  let emitMeter;
+  createLiveRecording.mockImplementation(async (_stream, {onMeter}) => {
+    emitMeter=onMeter;
+    return {start:vi.fn(), stop:async()=>({blob:new Blob(['captura']),name:'gravacao.wav',capture:'deepfilternet3-pcm-v2'}), dispose:vi.fn()};
+  });
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }],getAudioTracks:()=>[{label:'Teste'}] })) } });
   localApi.uploadVoiceSample.mockResolvedValue({ sampleId: '11111111-2222-3333-4444-555555555555', measures: { durationSeconds: 57.6 } });
   localApi.createVoiceProfile.mockResolvedValue({ profile: { id: 'voice_abc123', name: 'Minha voz' } });
 
@@ -44,8 +49,8 @@ test('gravação guiada mostra o texto de ~60 s, para sozinha e cria o perfil co
 
   fireEvent.click(within(dialog).getByRole('button', { name: /começar a gravar/i }));
   await waitFor(() => expect(within(dialog).getByRole('timer')).toBeInTheDocument());
-  await vi.advanceTimersByTimeAsync(60_000);
-  await waitFor(() => expect(localApi.uploadVoiceSample).toHaveBeenCalledWith(expect.objectContaining({ name: 'amostra-de-voz.webm' })));
+  emitMeter({frames:58*48000,peak:.3,clips:0});
+  await waitFor(() => expect(localApi.uploadVoiceSample).toHaveBeenCalledWith(expect.objectContaining({ name: 'referencia.wav', capture:'deepfilternet3-pcm-v2' })));
   expect(await within(dialog).findByText(/^0:57/)).toBeInTheDocument();
 
   fireEvent.change(within(dialog).getByLabelText('Titular da voz'), { target: { value: 'Daniel' } });

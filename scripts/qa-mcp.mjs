@@ -84,7 +84,7 @@ async function produce({ title, type, mode, brief, script, packaging, profileId,
   await call('creative_write', { path: projectPath, packaging }); await gate(projectPath, mode);
   const slides = await call('media_generate_slides', { path: projectPath }); note(`  ${slides.slides.length} slides gerados`); await gate(projectPath, mode);
   const job = await call('narration_generate', { path: projectPath, profileId }); await waitJob(projectPath, job.jobId, 'narração');
-  const assembled = await call('narration_assemble', { path: projectPath, preset: 'balanced' }); await waitJob(projectPath, assembled.jobId, 'montagem da narração');
+  const assembled = await call('narration_assemble', { path: projectPath, pauseStyle: 'original', volumePercent: 100 }); await waitJob(projectPath, assembled.jobId, 'montagem da narração');
   const timeline = await call('timeline_auto_assemble', { path: projectPath, captionStyle: 'legenda' }); note(`  timeline: ${timeline.durationSeconds.toFixed(1)} s, ${timeline.visualClips} clips, ${timeline.captions} legendas`);
   await gate(projectPath, mode); // narração
   await gate(projectPath, mode); // edição

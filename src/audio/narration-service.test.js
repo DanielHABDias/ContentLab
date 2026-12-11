@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { afterEach, expect, test } from 'vitest';
 import { writeFile } from 'node:fs/promises';
-import { VoiceProfileStore, VoxCPMVoice, editPlan, finishFilters, measureAudio, normalizeTreatment, renderParts, scenesFromScript, treatParts, treatmentFilters } from './narration-service.js';
+import { VoiceProfileStore, VoxCPMVoice, editPlan, finishFilters, measureAudio, normalizeTreatment, renderParts, scenesFromScript, treatParts } from './narration-service.js';
 
 const roots = [];
 afterEach(async () => Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))));
@@ -19,32 +19,28 @@ test('monta trechos com corte não destrutivo em WAV 48 kHz mono', async () => {
 
 test('tratamento valida parâmetros, aceita o formato antigo e mede loudness e pico', async () => {
   const { root, a } = await setup();
-  expect(() => normalizeTreatment({ targetLufs: -5 })).toThrow(/LUFS/);
+  expect(() => normalizeTreatment({ volumePercent: 250 })).toThrow(/Volume/);
   expect(() => normalizeTreatment({ maxPauseSeconds: 5 })).toThrow(/Pausa/);
-  expect(normalizeTreatment({ denoise: false, trimSilence: false, preset: 'warm' })).toMatchObject({ aiDenoise: false, trimPauses: false });
-  const off = { aiDenoise: false, removeBreaths: false, trimPauses: false, compress: false, normalize: false };
-  expect(treatmentFilters(off)).toEqual([]);
-  expect(treatmentFilters({ ...off, aiDenoise: true, compress: true }).join(',')).toMatch(/^highpass=f=70:poles=2,acompressor=/);
-  expect(finishFilters({ normalize: true, targetLufs: -16 }, -26)).toEqual(['volume=10dB', expect.stringMatching(/^alimiter/)]);
-  await expect(treatParts('ffmpeg', [{ file: a }], path.join(root, 'x.wav'), { aiDenoise: true })).rejects.toMatchObject({ code: 'DEPENDENCY_MISSING' });
+  expect(normalizeTreatment({ trimSilence: false, preset: 'warm' })).toEqual({ pauseStyle: 'original', volumePercent: 100 });
+  expect(finishFilters({ pauseStyle: 'original', volumePercent: 100 }, -26, -5)).toEqual(['volume=4dB']);
+  await expect(treatParts('ffmpeg', [{ file: a }], path.join(root, 'x.wav'), {pauseStyle:'original'})).rejects.toMatchObject({ code: 'DEPENDENCY_MISSING' });
   const progress = [];
-  const { target: treated } = await treatParts('ffmpeg', [{ file: a }], path.join(root, 'tratado.wav'), { ...off, compress: true, normalize: true, targetLufs: -16 }, { onProgress: value => progress.push(value) });
+  const { target: treated } = await treatParts('ffmpeg', [{ file: a, denoised:true }], path.join(root, 'tratado.wav'), {pauseStyle:'original'}, { onProgress: value => progress.push(value) });
   expect(progress[0]).toMatchObject({ done: 0, phase: 'Juntando takes' });
   expect(progress.at(-1).done).toBe(progress.at(-1).total);
-  expect(progress.find(value => value.phase === 'Exportando áudio final').done).toBeLessThan(progress.at(-1).total);
+  expect(progress.find(value => value.phase === 'Salvando a narração final').done).toBeLessThan(progress.at(-1).total);
   expect(progress.every((value, index) => !index || value.done >= progress[index - 1].done)).toBe(true);
   const measures = await measureAudio({}, treated);
   expect(measures.integratedLufs).toBeCloseTo(-16, 0);
   expect(measures.truePeakDb).toBeLessThanOrEqual(-1);
 });
 
-test('plano de edição encurta pausas e silencia o que fica entre as falas', () => {
+test('plano de edição encurta pausas preservando o som entre as falas', () => {
   const speech = [{ start: 0.5, end: 2 }, { start: 5, end: 6 }];
   const both = editPlan(speech, 7, { maxPauseSeconds: 0.4 });
-  expect(both.pieces).toEqual([{ silence: 0.2 }, { start: 0.42, end: 2.14 }, { silence: 0.4 }, { start: 4.92, end: 6.14 }, { silence: 0.2 }]);
-  expect(both.removedSeconds).toBeCloseTo(7 - (0.2 + 1.72 + 0.4 + 1.22 + 0.2), 2);
-  const keepBreaths = editPlan(speech, 7, { removeBreaths: false, maxPauseSeconds: 0.4 });
-  expect(keepBreaths.pieces[2]).toEqual({ start: 2.14, end: 2.54 });
+  expect(both.pieces).toEqual([{ start: 0, end: 0.2 }, { start: 0.42, end: 2.14 }, { start: 2.14, end: 2.32 }, { start: 4.92, end: 6.14 }, { start: 6.14, end: 6.34 }]);
+  expect(both.removedSeconds).toBeCloseTo(3.48, 2);
+  expect(editPlan(speech, 7, { pauseStyle: 'calm' }).removedSeconds).toBeLessThan(both.removedSeconds);
   expect(editPlan(speech, 7, { removeBreaths: false, trimPauses: false })).toBeNull();
   expect(editPlan([], 7, {})).toBeNull();
 });
@@ -147,14 +143,15 @@ execFileSync('ffmpeg',['-v','error','-i',input,'-t',String(duration-.03),'-af','
   const live48 = path.join(root,'live48.wav'); await renderParts('ffmpeg',[{file:b}],live48);
   await treatParts('ffmpeg',[{file:a,start:0,end:1},{file:live48,denoised:true}],output,{aiDenoise:true,removeBreaths:false,trimPauses:false,compress:false,normalize:false},{ai:{deepFilter:binary}});
   const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
-  expect(calls).toHaveLength(1);expect(calls[0].duration).toBeCloseTo(4.1,2);
+  expect(calls).toHaveLength(1);expect(calls[0].duration).toBeCloseTo(4.2,2);
   expect((await measureAudio({},output)).durationSeconds).toBeCloseTo(2,3);
-  // The global high-pass is still part of the requested post chain; the live part skips the model.
-  const tail=execFileSync('ffmpeg',['-v','error','-i',output,'-af','atrim=start=1','-f','f32le','-']);
-  const live=execFileSync('ffmpeg',['-v','error','-i',live48,'-af','highpass=f=70:poles=2','-f','f32le','-']);
+  const decode = (file, filters) => execFileSync('ffmpeg',['-v','error','-i',file,...(filters?['-af',filters]:[]),'-f','f32le','-']);
+  const live=decode(live48), tail=decode(output,'atrim=start=1');
   expect(tail.length).toBe(live.length);
-  const floats = buffer => new Float32Array(buffer.buffer, buffer.byteOffset, buffer.length / 4);
-  const expected = floats(live), actual = floats(tail);
-  let error = 0; for (let i = 4800; i < expected.length; i++) error = Math.max(error, Math.abs(expected[i] - actual[i]));
-  expect(error).toBeLessThan(0.0001);
+  // Only a constant gain applies to the already-cleaned half.
+  const gain = tail.readFloatLE(400) / live.readFloatLE(400);
+  let error = 0;
+  for (let i = 0; i < live.length; i+=4) error=Math.max(error,Math.abs(tail.readFloatLE(i)-live.readFloatLE(i)*gain));
+  expect(error).toBeLessThan(0.0002);
+
 });

@@ -1,16 +1,20 @@
 import { takeSegments, validateSegments } from '../audio/audio-edits.js';
 import { voiceMode, VOICE_MODES } from '../core/voice-modes.js';
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { mkdir, rm, stat, readFile, writeFile, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { NarrationStore, VOICE_CHECK_PHRASE, VOICE_SAMPLE_LIMIT_SECONDS, VOICE_SAMPLE_TEXT, VoiceProfileStore, VoxCPMVoice, generationKey, measureAudio, normalizeTreatment, scenesFromScript, toWav, treatParts } from '../audio/narration-service.js';
+import { NarrationStore, VOICE_CHECK_PHRASE, VOICE_SAMPLE_LIMIT_SECONDS, VOICE_SAMPLE_TEXT, VoiceProfileStore, VoxCPMVoice, generationKey, measureAudio, normalizeTreatment, renderParts, scenesFromScript, toWav, treatParts } from '../audio/narration-service.js';
 import os from 'node:os';
 import { processAlive, readLock, withProjectLock } from '../core/project-lock.js';
 import { LifecycleError } from './project-lifecycle.js';
 import { readProjectDirectory } from './project-registry.js';
 import { TranscriptStore, validWordTimings, hasRunawayRepetition } from '../media/transcript-store.js';
+import { sha256File } from '../media/media-service.js';
+import { cleanAutomatically,chooseNoiseProfile,AUTOMATIC_RECIPE } from '../audio/voice-cleanup.js';
+import { NoiseProfileStore } from '../audio/noise-profile-store.js';
+import { extractRawCapture } from '../audio/denoise.js';
 
 const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.webm', '.mp4', '.mov', '.mkv'];
 const MAX_UPLOAD = 2 * 1024 ** 3;
@@ -22,8 +26,9 @@ const PREVIEW_SECONDS = 20;
  * com cache e consentimento obrigatório. Usa a mesma fila de jobs da mídia.
  */
 export class NarrationOperations {
-  constructor(app, { voice = null } = {}) {
+  constructor(app, { voice = null, voiceCleanup = cleanAutomatically } = {}) {
     this.app = app;
+    this.cleanVoice=voiceCleanup;this.noiseQueue=Promise.resolve();
     this.voiceFactory = voice || (async () => {
       const mode = voiceMode(app.settings.voice?.mode);
       return new VoxCPMVoice({ ...app.setup.voiceRuntime(mode.dependency), tools: this.tools, planner: () => app.setup.voicePlan({ mode: mode.id }), onMeasured: value => app.setup.recordCalibration(mode.model, value) });
@@ -33,6 +38,24 @@ export class NarrationOperations {
   get jobs() { return this.app.mediaOps.jobs; }
   get profiles() { return new VoiceProfileStore(path.join(this.app.dataDirectory, 'voices')); }
   get tools() { return { ffmpeg: this.app.media?.ffmpeg || 'ffmpeg', ffprobe: this.app.media?.ffprobe || 'ffprobe' }; }
+  get noise(){return new NoiseProfileStore({root:path.join(this.app.dataDirectory,'audio'),toolsDirectory:this.app.setup?.toolsDirectory||this.app.defaults.roots.tools,...this.tools});}
+  async #cleanup(source,target,metadata,signal){
+    await this.app.requireFeature('narration.ai');
+    const profile=chooseNoiseProfile(await this.noise.list(),metadata);
+    const processing=await this.cleanVoice({source,target,profileFile:profile?(await this.noise.file(profile.id)).file:null,deepFilter:await this.app.setup.toolPath('deep-filter'),...this.tools,signal});
+    return {...processing,recipe:AUTOMATIC_RECIPE,profileId:profile?.id||null};
+  }
+  async #prepareReference(source,target,metadata){
+    const cleanup=await this.#cleanup(source,target,metadata);
+    const measured=await measureAudio(this.tools,target);
+    const gain=Number.isFinite(measured.integratedLufs)?Math.min(-23-measured.integratedLufs,-1-measured.truePeakDb):0;
+    if(Number.isFinite(gain)&&Math.abs(gain)>.005){const leveled=target+'.level.wav';try{await renderParts(this.tools.ffmpeg,[{file:target}],leveled,{filters:[`volume=${gain}dB`]});await rename(leveled,target);}finally{await rm(leveled,{force:true});}}
+    return {...cleanup,referenceGainDb:gain,pauseCuts:false};
+  }
+  noiseProfiles(){return this.noise.list();}
+  noiseFile({profileId}){return this.noise.file(profileId);}
+  noiseUpload(input){const next=this.noiseQueue.catch(()=>{}).then(async()=>{await this.app.requireFeature('narration.pauses');return this.app.activities.track(this.app.dataDirectory,'gravação do ruído do ambiente',()=>this.noise.upload(input));});this.noiseQueue=next.catch(()=>{});return next;}
+  noiseClear({profileId}){const next=this.noiseQueue.catch(()=>{}).then(()=>this.noise.clear(profileId));this.noiseQueue=next.catch(()=>{});return next;}
 
   async #store(directory) { await readProjectDirectory(directory); return new NarrationStore(directory); }
 
@@ -86,10 +109,14 @@ export class NarrationOperations {
   }
 
   /** Gravação do microfone (ou arquivo arrastado) enviada pelo navegador. */
-  async upload({ path: directory, name, origin = 'recording', capture, stream, size }) {
+  async upload({ path: directory, name, origin = 'recording', capture, metadata, stream, size }) {
     await this.app.requireFeature('narration.treatment');
     const store = await this.#store(directory);
-    if (capture && (capture !== 'deepfilternet3-pcm-v1' || origin !== 'recording')) throw new Error('Formato de captura inválido');
+    if (capture && (!['deepfilternet3-pcm-v1','deepfilternet3-pcm-v2'].includes(capture) || origin !== 'recording')) throw new Error('Formato de captura inválido');
+    if(metadata?.recordingId){
+      if(!/^[a-f0-9-]{36}$/.test(metadata.recordingId))throw Error('Identificador de gravação inválido.');
+      const existing=await store.read();const take=existing.takes.find(t=>t.recordingId===metadata.recordingId);if(take){stream.resume();return{take,revision:existing.revision};}
+    }
     if (!(size > 0) || size > MAX_UPLOAD) throw new Error('Envie um áudio de até 2 GB');
     const safeName = path.basename(String(name || 'gravacao.webm')).replace(/[^\w.\- ]+/g, '_').slice(-120) || 'gravacao.webm';
     if (!AUDIO_EXTENSIONS.includes(path.extname(safeName).toLowerCase())) throw new Error('Formato de áudio não suportado');
@@ -103,6 +130,13 @@ export class NarrationOperations {
       if (received !== size) throw new Error('Envio incompleto');
       return await this.app.activities.track(directory, 'gravação de take', async () => {
         const take = await store.createTake({ source: file, name: origin === 'recording' ? `Gravação ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : path.parse(safeName).name, origin: origin === 'recording' ? 'recording' : 'import', moveSource: true, capture, ...this.tools });
+        if(metadata)take.captureMetadata=metadata;
+        if(metadata?.recordingId)take.recordingId=metadata.recordingId;
+        if(origin==='recording'){
+          const cleaned=store.resolve(take.file)+'.pending.wav';
+          try{const receipt=await this.#cleanup(store.resolve(capture?take.original:take.file),cleaned,metadata);const hash=await sha256File(cleaned);await rename(cleaned,store.resolve(take.file));take.sha256=hash;take.cleanup=receipt;}
+          catch(e){take.cleanupError=e.message;}finally{await rm(cleaned,{force:true});}
+        }
         const { session } = await store.mutate(undefined, value => { value.takes.push(take); });
         return { take, revision: session.revision };
       });
@@ -154,15 +188,14 @@ export class NarrationOperations {
   }
 
   /** Modelos locais do tratamento: confere a instalação antes e devolve os caminhos. */
-  async #ai(settings) {
-    if (settings.aiDenoise) await this.app.requireFeature('narration.ai');
-    if (settings.trimPauses || settings.removeBreaths) await this.app.requireFeature('narration.pauses');
-    const setup = this.app.setup;
-    return {
-      ffprobe: this.tools.ffprobe,
-      deepFilter: settings.aiDenoise ? await setup.toolPath('deep-filter') : null,
-      vad: settings.trimPauses || settings.removeBreaths ? { binary: await setup.toolPath('whisper-vad-speech-segments'), model: setup.modelPath('silero-vad') } : null,
-    };
+  async #ai(settings,parts) {
+    const needsCleanup=parts.some(part=>!part.denoised);
+    if(needsCleanup)await this.app.requireFeature('narration.ai');
+    if(settings.pauseStyle!=='original')await this.app.requireFeature('narration.pauses');
+    const profiles=needsCleanup?await this.noise.list():[];
+    return {ffprobe:this.tools.ffprobe,deepFilter:needsCleanup?await this.app.setup.toolPath('deep-filter'):null,
+      vad:settings.pauseStyle!=='original'?{binary:await this.app.setup.toolPath('whisper-vad-speech-segments'),model:this.app.setup.modelPath('silero-vad')}:null,
+      cleanVoice:this.cleanVoice,noiseProfileFor:async part=>{const p=chooseNoiseProfile(profiles,part.captureMetadata);return p?(await this.noise.file(p.id)).file:null;}};
   }
 
   /** Preview A/B dos primeiros segundos: sem tratamento e com tratamento, ambos medidos. */
@@ -171,10 +204,8 @@ export class NarrationOperations {
     const store = await this.#store(directory);
     const session = await store.read();
     const settings = normalizeTreatment(treatment);
-    // Live takes have already passed through one denoiser. Never run a second pass.
-    if ((takeIds?.length ? takeIds : session.takes.map(take => take.id)).every(id => session.takes.find(take => take.id === id)?.capture === 'deepfilternet3-pcm-v1')) settings.aiDenoise = false;
-    const ai = await this.#ai(settings);
     const parts = this.#parts(store, session, takeIds);
+    const ai = await this.#ai(settings,parts);
     const key = createHash('sha256').update(JSON.stringify({ parts, settings })).digest('hex').slice(0, 24);
     return await this.app.activities.track(directory, 'preview de narração', async () => {
       const before = path.join(store.root, 'previews', `${key}-original.wav`);
@@ -193,10 +224,9 @@ export class NarrationOperations {
     const session = await store.read();
     if (baseRevision !== undefined && baseRevision !== session.revision) throw Object.assign(new Error(`A narração mudou (revisão ${session.revision}); recarregue antes de montar`), { code: 'NARRATION_CONFLICT' });
     const settings = normalizeTreatment(treatment);
-    if ((takeIds?.length ? takeIds : session.takes.map(take => take.id)).every(id => session.takes.find(take => take.id === id)?.capture === 'deepfilternet3-pcm-v1')) settings.aiDenoise = false;
-    const ai = await this.#ai(settings);
     const ids = takeIds?.length ? takeIds : session.takes.map(take => take.id);
     const parts = this.#parts(store, session, ids);
+    const ai = await this.#ai(settings,parts);
     return this.jobs.start({ kind: 'narration.assemble', projectPath: directory, label: `Montar narração (${ids.length} take${ids.length === 1 ? '' : 's'})`, run: ({ signal, progress }) => this.app.activities.track(directory, 'montagem de narração', async activitySignal => {
       let treatmentSteps = 0;
       const { target: output } = await treatParts(this.tools.ffmpeg, parts, path.join(store.root, 'assembled', `narracao-${Date.now()}.wav`), settings, { signal: AbortSignal.any([signal, activitySignal]), ai, onProgress: value => { treatmentSteps = value.total; progress({ ...value, total: value.total + 2 }); } });
@@ -226,11 +256,12 @@ export class NarrationOperations {
     return { revealed: folder, file };
   }
 
-  async file({ path: directory, takeId, preview, assembled, profileId, check, original }) {
+  async file({ path: directory, takeId, preview, assembled, profileId, sampleId, check, original }) {
     let target;
-    if (profileId) {
+    if(sampleId)target=this.#stagedSample(sampleId);
+    else if (profileId) {
       const profile = await this.profiles.read(profileId);
-      target = check ? profile.checkSample?.file : profile.samplePath;
+      target = check ? profile.checkSample?.file : original?profile.originalSamplePath||profile.samplePath:profile.samplePath;
       if (check && !target) throw Object.assign(new Error('Este perfil ainda não tem amostra da voz clonada'), { code: 'ENOENT' });
     } else {
       const store = await this.#store(directory);
@@ -250,22 +281,31 @@ export class NarrationOperations {
    * projeto) ou de um take já existente num projeto (`path` + `takeId`).
    */
   async createProfile({ path: directory, takeId, sampleId, name, holder, consent, referenceText }) {
-    let samplePath;
-    if (sampleId) samplePath = this.#stagedSample(sampleId);
-    else {
-      const store = await this.#store(directory);
-      const take = requireTake(await store.read(), takeId);
-      samplePath = store.resolve(take.file);
-    }
-    const profile = await this.profiles.create({ name, holder, consent, referenceText, samplePath, ...this.tools });
-    if (sampleId) await rm(path.dirname(samplePath), { recursive: true, force: true });
-    return { profile: publicProfile(profile) };
+    if(consent!==true||!String(holder||'').trim())throw Object.assign(new Error('Consentimento explícito do titular é obrigatório'),{code:'CONSENT_REQUIRED'});
+    let samplePath,originalSamplePath,sourcePath,cleanup,temporary;
+    try{
+      if(sampleId){
+        samplePath=this.#stagedSample(sampleId);const dir=path.dirname(samplePath);
+        const receipt=await readFile(path.join(dir,'sample.json'),'utf8').then(JSON.parse).catch(e=>{if(e.code==='ENOENT')return null;throw e;});
+        if(receipt?.cleanup?.recipe===AUTOMATIC_RECIPE){cleanup=receipt.cleanup;originalSamplePath=path.join(dir,'original.wav');if(/^incoming\.[a-z0-9]+$/.test(receipt.source))sourcePath=path.join(dir,receipt.source);}
+        else{temporary=path.join(dir,'prepared.wav');cleanup=await this.#prepareReference(samplePath,temporary);originalSamplePath=samplePath;samplePath=temporary;}
+      }else{
+        const store=await this.#store(directory),take=requireTake(await store.read(),takeId);
+        originalSamplePath=store.resolve(take.capture?take.original:take.file);sourcePath=store.resolve(take.original);
+        temporary=path.join(this.#stagingRoot(),randomUUID()+'.wav');await mkdir(this.#stagingRoot(),{recursive:true,mode:0o700});
+        if(take.cleanup?.recipe===AUTOMATIC_RECIPE){samplePath=store.resolve(take.file);cleanup={...take.cleanup,pauseCuts:false};}
+        else{cleanup=await this.#prepareReference(originalSamplePath,temporary,take.captureMetadata);samplePath=temporary;}
+      }
+      const profile=await this.profiles.create({name,holder,consent,referenceText,samplePath,originalSamplePath,sourcePath,cleanup,...this.tools});
+      if(sampleId)await rm(path.dirname(this.#stagedSample(sampleId)),{recursive:true,force:true});
+      return {profile:publicProfile(profile)};
+    }finally{if(temporary)await rm(temporary,{force:true});}
   }
 
   /** Tela “Minha voz”: perfis gravados e o texto de leitura da amostra. */
   async voiceStudio() {
     const profiles = await this.profiles.list();
-    return { profiles: profiles.map(publicProfile), sampleText: VOICE_SAMPLE_TEXT, sampleLimitSeconds: VOICE_SAMPLE_LIMIT_SECONDS, checkPhrase: VOICE_CHECK_PHRASE };
+    return { profiles: profiles.map(publicProfile), noiseProfiles:await this.noise.list(), sampleText: VOICE_SAMPLE_TEXT, sampleLimitSeconds: VOICE_SAMPLE_LIMIT_SECONDS, checkPhrase: VOICE_CHECK_PHRASE };
   }
 
   /** Uma geração de voz por vez: as cenas do projeto e a amostra de conferência disputam a mesma RAM. */
@@ -282,26 +322,26 @@ export class NarrationOperations {
    * Recebe a gravação da amostra de voz feita em “Minha voz”. Fica numa área temporária
    * global (`<dados>/voices/.staging/`) até virar perfil; nenhum projeto é tocado.
    */
-  async uploadSample({ name, stream, size }) {
+  async uploadSample({name,stream,size,capture,metadata,sampleId=randomUUID()}) {
     await this.app.requireFeature('narration.treatment');
-    if (!(size > 0) || size > 200 * 1024 ** 2) throw new Error('Envie um áudio de até 200 MB');
-    const safeName = path.basename(String(name || 'amostra.webm')).replace(/[^\w.\- ]+/g, '_').slice(-120) || 'amostra.webm';
-    if (!AUDIO_EXTENSIONS.includes(path.extname(safeName).toLowerCase())) throw new Error('Formato de áudio não suportado');
-    const sampleId = randomUUID();
-    const directory = path.join(this.#stagingRoot(), sampleId);
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    const raw = path.join(directory, safeName);
-    try {
-      let received = 0;
-      stream.on('data', chunk => { received += chunk.length; if (received > size) stream.destroy(new Error('Tamanho maior que o anunciado')); });
-      await pipeline(stream, createWriteStream(raw, { mode: 0o600 }));
-      if (received !== size) throw new Error('Envio incompleto');
-      const wav = path.join(directory, 'amostra.wav');
-      await toWav(this.tools.ffmpeg, raw, wav);
-      const measures = await measureAudio(this.tools, wav);
-      await rm(raw, { force: true });
-      return { sampleId, measures };
-    } catch (error) { await rm(directory, { recursive: true, force: true }); throw error; }
+    if(!(size>0)||size>200*1024**2)throw Error('Envie um áudio de até 200 MB');
+    this.#stagedSample(sampleId);
+    const extension=path.extname(String(name||'amostra.webm')).toLowerCase();
+    if(!AUDIO_EXTENSIONS.includes(extension))throw Error('Formato de áudio não suportado');
+    const directory=path.dirname(this.#stagedSample(sampleId));await mkdir(directory,{recursive:true,mode:0o700});
+    const incoming=path.join(directory,'incoming'+extension),pending=incoming+'.partial';
+    try{
+      let received=0;stream.on('data',chunk=>{received+=chunk.length;if(received>size)stream.destroy(Error('Tamanho maior que o anunciado'));});
+      await pipeline(stream,createWriteStream(pending,{mode:0o600}));if(received!==size)throw Error('Envio incompleto');await rename(pending,incoming);
+      const original=path.join(directory,'original.wav');
+      if(capture)await extractRawCapture({source:incoming,target:original,capture,...this.tools});else await toWav(this.tools.ffmpeg,incoming,original);
+      const wav=path.join(directory,'amostra.wav');
+      const cleanup=await this.app.activities.track(this.app.dataDirectory,'limpeza da referência de voz',()=>this.#prepareReference(original,wav,metadata));
+      const measures=await measureAudio(this.tools,wav);
+      await writeFile(path.join(directory,'sample.json'),JSON.stringify({source:path.basename(incoming),metadata,cleanup}),{mode:0o600});await rm(path.join(directory,'failed.json'),{force:true});
+      return {sampleId,measures,cleanup};
+    }catch(e){await writeFile(path.join(directory,'failed.json'),JSON.stringify({error:e.message}),{mode:0o600});e.details={...e.details,sampleId};throw e;}
+    finally{await rm(pending,{force:true});}
   }
 
   /** Descarta uma amostra gravada que a pessoa não quis transformar em perfil. */
@@ -445,14 +485,14 @@ export class NarrationOperations {
 
   #parts(store, session, takeIds) {
     if (!Array.isArray(takeIds) || !takeIds.length) throw new Error('Selecione ao menos um take');
-    return takeIds.flatMap(id => { const take = requireTake(session, id); return takeSegments(take).map(part => ({ file: store.resolve(take.file), denoised: take.capture === 'deepfilternet3-pcm-v1', ...part })); });
+    return takeIds.flatMap(id => { const take=requireTake(session,id), denoised=take.origin==='generated'||take.cleanup?.recipe===AUTOMATIC_RECIPE;const file=store.resolve(!denoised&&take.capture?take.original:take.file);return takeSegments(take).map(part=>({file,originalFile:take.origin==='generated'?file:store.resolve(take.original),denoised,captureMetadata:take.captureMetadata,...part}));});
   }
 }
 
 function voiceBusy(owner) { return new LifecycleError('VOICE_BUSY', `Outra geração de voz está rodando neste computador (PID ${owner.pid}); aguarde ou cancele por lá`, { owner }); }
 function publicProfile(profile) {
   const { id, name, referenceText, consent, measures, model, createdAt, checkSample } = profile;
-  return { id, name, referenceText, consent, durationSeconds: measures?.durationSeconds ?? null, model, createdAt, checkSample: checkSample ? { phrase: checkSample.phrase, generatedAt: checkSample.generatedAt, durationSeconds: checkSample.measures?.durationSeconds ?? null } : null };
+  return { id, name, referenceText, consent, cleaned:profile.cleanup?.recipe===AUTOMATIC_RECIPE, hasOriginal:Boolean(profile.originalSamplePath), durationSeconds: measures?.durationSeconds ?? null, model, createdAt, checkSample: checkSample ? { phrase: checkSample.phrase, generatedAt: checkSample.generatedAt, durationSeconds: checkSample.measures?.durationSeconds ?? null } : null };
 }
 function requireTake(session, id) { const take = session.takes.find(item => item.id === id); if (!take) throw new Error(`Take desconhecido: ${id}`); return take; }
 function round(value) { return Math.round(value * 1000) / 1000; }

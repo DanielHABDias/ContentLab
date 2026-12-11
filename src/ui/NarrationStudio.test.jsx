@@ -5,7 +5,7 @@ import { NarrationStudio, transcriptionTiming } from './NarrationStudio.jsx';
 import { localApi } from './local-api.js';
 import { createLiveRecording } from '../audio/live-recording.js';
 
-vi.mock('./local-api.js', () => ({ localApi: { getSettings: vi.fn(), updateSettings: vi.fn(), setupStatus: vi.fn(), narration: vi.fn(), openProject: vi.fn(), revealNarration: vi.fn(), jobs: vi.fn(), cancelJob: vi.fn(), chooseMedia: vi.fn(), narrationImport: vi.fn(), updateTake: vi.fn(), reorderTakes: vi.fn(), deleteTake: vi.fn(), narrationPreview: vi.fn(), assembleNarration: vi.fn(), generateVoice: vi.fn(), voicePlan: vi.fn(), productionTranscribeNarration: vi.fn(), uploadTake: vi.fn(), runProjectAction: vi.fn(), systemApps: vi.fn(), closeApp: vi.fn() } }));
+vi.mock('./local-api.js', () => ({ localApi: { getSettings: vi.fn(), updateSettings: vi.fn(), setupStatus: vi.fn(), narration: vi.fn(), openProject: vi.fn(), revealNarration: vi.fn(), jobs: vi.fn(), cancelJob: vi.fn(), chooseMedia: vi.fn(), narrationImport: vi.fn(), updateTake: vi.fn(), reorderTakes: vi.fn(), deleteTake: vi.fn(), narrationPreview: vi.fn(), assembleNarration: vi.fn(), generateVoice: vi.fn(), voicePlan: vi.fn(), productionTranscribeNarration: vi.fn(), uploadTake: vi.fn(), voiceNoise: vi.fn(), runProjectAction: vi.fn(), systemApps: vi.fn(), closeApp: vi.fn() } }));
 
 // Recorder tests exercise UI transitions with a supplied capture engine; DSP is tested in browser QA.
 vi.mock('../audio/live-recording.js', () => ({ createLiveRecording: vi.fn() }));
@@ -32,7 +32,7 @@ function state(overrides = {}) {
   };
 }
 
-beforeEach(() => { vi.resetAllMocks(); createLiveRecording.mockImplementation(fakeCaptureEngine); globalThis.AudioWorkletNode = class {}; localApi.voicePlan.mockResolvedValue({ plan: { status: 'ready' } }); localApi.narration.mockResolvedValue(state()); localApi.jobs.mockResolvedValue({ jobs: [] }); });
+beforeEach(() => { vi.resetAllMocks(); createLiveRecording.mockImplementation(fakeCaptureEngine); globalThis.AudioWorkletNode = class {}; localApi.voicePlan.mockResolvedValue({ plan: { status: 'ready' } }); localApi.narration.mockResolvedValue(state()); localApi.jobs.mockResolvedValue({ jobs: [] }); localApi.voiceNoise.mockResolvedValue({profiles:[]}); });
 
 test('voz clonada bloqueada sem VoxCPM2 leva às dependências', async () => {
   const onOpenSetup = vi.fn();
@@ -69,19 +69,18 @@ test('quando a pessoa grava, a seção de voz clonada some da etapa', async () =
   render(<NarrationStudio details={details('creator')} setup={setup()} onOpenSetup={vi.fn()}/>);
   expect(await screen.findByRole('heading', { name: 'Abertura', exact: true })).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: /narração com a sua voz/i })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /permitir microfone/i })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^gravar$/i })).toBeInTheDocument();
 });
 
 test('microfone só é pedido depois do clique explícito', async () => {
-  const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [] });
+  const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [], getAudioTracks: () => [{label:'Teste'}] });
   Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
   globalThis.MediaRecorder = class { static isTypeSupported() { return true; } };
   render(<NarrationStudio details={details('creator')} setup={setup()} onOpenSetup={vi.fn()}/>);
   await screen.findByRole('heading', { name: 'Abertura', exact: true });
   expect(getUserMedia).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: /permitir microfone/i }));
-  expect(await screen.findByRole('button', { name: /^gravar$/i })).toBeInTheDocument();
-  expect(getUserMedia).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: /^gravar$/i }));
+  await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
 });
 
 test('reordena, corta sem destruir e mostra preview A/B medido', async () => {
@@ -99,11 +98,11 @@ test('reordena, corta sem destruir e mostra preview A/B medido', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Manter seleção' }));
   fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
   await waitFor(() => expect(localApi.updateTake).toHaveBeenCalledWith(expect.objectContaining({ takeId: 'take_aaaaaa1', segments: [{ start: 1, end: 4 }] })));
-  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Pausas' })).getByRole('radio', { name: /curtas/i }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Mais curto' }));
   fireEvent.click(screen.getByRole('button', { name: /ouvir preview/i }));
   expect(await screen.findByText(/-16\.0 LUFS/)).toBeInTheDocument();
   expect(screen.getByText(/-28\.0 LUFS/)).toBeInTheDocument();
-  expect(localApi.narrationPreview).toHaveBeenCalledWith(expect.objectContaining({ treatment: expect.objectContaining({ maxPauseSeconds: 0.25 }) }));
+  expect(localApi.narrationPreview).toHaveBeenCalledWith(expect.objectContaining({ treatment: expect.objectContaining({ pauseStyle: 'short' }) }));
 });
 
 test('geração pede só as cenas pendentes do perfil escolhido', async () => {
@@ -135,10 +134,11 @@ test('mostra só as seções do jeito escolhido e explica a narração final', a
   const { unmount } = render(<NarrationStudio details={details('ai')} setup={setup()} onOpenSetup={vi.fn()}/>);
   expect(await screen.findByRole('region', { name: /narração com a sua voz/i })).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: /gravações e áudios/i })).not.toBeInTheDocument();
-  expect(screen.queryByRole('region', { name: /ouvir, ajustar e montar/i })).not.toBeInTheDocument();
-  expect(screen.getByText(/não passa por tratamento/i)).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: /ouvir, ajustar e montar/i })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', {name:'Sem cortes'}));
+  fireEvent.change(screen.getByRole('slider', {name:/Volume geral/}), {target:{value:110}});
   fireEvent.click(screen.getByRole('button', { name: /montar narração final/i }));
-  await waitFor(() => expect(localApi.assembleNarration).toHaveBeenCalledWith(expect.objectContaining({ takeIds: ['take_x'], treatment: expect.objectContaining({ aiDenoise: false, removeBreaths: false, trimPauses: false, normalize: true }) })));
+  await waitFor(() => expect(localApi.assembleNarration).toHaveBeenCalledWith(expect.objectContaining({ takeIds: ['take_x'], treatment: expect.objectContaining({ pauseStyle:'original', volumePercent:110 }) })));
   unmount();
   render(<NarrationStudio details={details('creator')} setup={setup()} onOpenSetup={vi.fn()}/>);
   expect(await screen.findByRole('region', { name: /gravações e áudios/i })).toBeInTheDocument();
@@ -238,7 +238,7 @@ test('mostra transcrição pronta e permite retomar a falha sem remontar os take
 
 test('abre roteiro em outra aba ao lado da gravação, mantendo o projeto e a captura ativa', async () => {
   const stopTrack = vi.fn(); const stopRecording = vi.fn(); const startRecording = vi.fn();
-  Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] }) }, configurable: true });
+  Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }], getAudioTracks: () => [{label:'Teste'}] }) }, configurable: true });
   const previousRecorder = globalThis.MediaRecorder;
   globalThis.MediaRecorder = class { static isTypeSupported() { return true; } start = startRecording; stop = stopRecording; };
   const view = render(<NarrationStudio details={details('creator')} setup={setup()}/>);
@@ -249,7 +249,6 @@ test('abre roteiro em outra aba ao lado da gravação, mantendo o projeto e a ca
   const url = new URL(link.href);
   expect(url.searchParams.get('view')).toBe('narration-script');
   expect(url.searchParams.get('project')).toBe('/p');
-  fireEvent.click(within(takes).getByRole('button', { name: /permitir microfone/i }));
   fireEvent.click(await within(takes).findByRole('button', { name: 'Gravar' }));
   fireEvent.click(link);
   expect(await within(takes).findByRole('button', { name: /Parar/ })).toBeEnabled();
@@ -262,7 +261,7 @@ test('abre roteiro em outra aba ao lado da gravação, mantendo o projeto e a ca
 
 test('pausar e retomar mantém um único take; falha de envio permite salvar a mesma gravação novamente', async () => {
   const pause = vi.fn(); const resume = vi.fn(); const stopTrack = vi.fn();
-  Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] }) }, configurable: true });
+  Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }], getAudioTracks: () => [{label:'Teste'}] }) }, configurable: true });
   const previous = globalThis.MediaRecorder;
   globalThis.MediaRecorder = class {
     mimeType = 'audio/webm'; static isTypeSupported() { return true; }
@@ -270,24 +269,23 @@ test('pausar e retomar mantém um único take; falha de envio permite salvar a m
     start() { this.ondataavailable({ data: new Blob(['primeira fala']) }); }
     stop() { this.ondataavailable({ data: new Blob(['segunda fala']) }); this.onstop(); }
   };
-  localApi.uploadTake.mockRejectedValueOnce(new Error('Falha de rede')).mockResolvedValueOnce({});
+  localApi.uploadTake.mockRejectedValueOnce(new Error('Falha de rede')).mockResolvedValueOnce({take:take('take_saved', 'Gravação salva')});
   const view = render(<NarrationStudio details={details('creator')} setup={setup()}/>);
-  fireEvent.click(await screen.findByRole('button', { name: 'Permitir microfone' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Gravar' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Pausar gravação' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Pausar' }));
   await waitFor(() => expect(pause).toHaveBeenCalledTimes(1));
   expect(screen.getByText('Gravação pausada')).toBeInTheDocument();
-  fireEvent.click(await screen.findByRole('button', { name: 'Retomar gravação' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Continuar' }));
   await waitFor(() => expect(resume).toHaveBeenCalledTimes(1));
   fireEvent.click(await screen.findByRole('button', { name: /Parar e salvar/ }));
-  expect(await screen.findByRole('button', { name: 'Tentar salvar gravação' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Tentar salvar novamente' })).toBeInTheDocument();
   const blob = localApi.uploadTake.mock.calls[0][0].blob;
   expect(blob.size).toBe('primeira falasegunda fala'.length);
-  fireEvent.click(screen.getByRole('button', { name: 'Tentar salvar gravação' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Tentar salvar novamente' }));
   await waitFor(() => expect(localApi.uploadTake).toHaveBeenCalledTimes(2));
   expect(localApi.uploadTake.mock.calls[1][0].blob).toBe(blob);
-  expect(await screen.findByRole('button', { name: 'Gravar' })).toBeInTheDocument();
-  expect(stopTrack).not.toHaveBeenCalled();
+  expect(await screen.findByRole('dialog', { name: 'Editar take' })).toBeInTheDocument();
+  expect(stopTrack).toHaveBeenCalledTimes(1);
   view.unmount(); globalThis.MediaRecorder = previous;
 });
 
@@ -412,7 +410,7 @@ test('estimativa só aparece com progresso suficiente', () => {
 
 test.each(['Cancelar', 'Fechar', 'Escape', 'Salvar'])('nova gravação fica fora da lista até salvar; saída %s', async action => {
   const previous = globalThis.MediaRecorder;
-  Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }) }, configurable: true });
+  Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }], getAudioTracks: () => [{label:'Teste'}] }) }, configurable: true });
   globalThis.MediaRecorder = class {
     mimeType = 'audio/webm'; static isTypeSupported() { return true; }
     start() { this.ondataavailable({ data: new Blob(['fala']) }); }
@@ -425,8 +423,7 @@ test.each(['Cancelar', 'Fechar', 'Escape', 'Salvar'])('nova gravação fica fora
   localApi.updateTake.mockResolvedValue({ narration: { ...uploaded, revision: 5 } });
   const view = render(<NarrationStudio details={details('creator')} setup={setup()}/>);
   try {
-    fireEvent.click(await screen.findByRole('button', { name: 'Permitir microfone' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Gravar' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Gravar' }));
     fireEvent.click(await screen.findByRole('button', { name: /Parar e salvar/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Editar take' });
     expect(screen.queryByRole('button', { name: 'Excluir Nova gravação' })).not.toBeInTheDocument();

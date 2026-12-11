@@ -1,18 +1,18 @@
 import { fakeWordTranscriber } from '../test/transcription-fixture.js';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, copyFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { LocalApplicationService } from './local-application-service.js';
 import { createContentLabServer } from './http-server.js';
-import { measureAudio, scenesFromScript, treatmentFilters } from '../audio/narration-service.js';
+import { measureAudio, scenesFromScript } from '../audio/narration-service.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const roots = [];
 afterEach(async () => Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))));
 const exists = target => stat(target).then(() => true, () => false);
-const ALL = ['ffmpeg', 'ffprobe', 'zenity', 'yt-dlp', 'whisper-cli', 'whisper-large-v3', 'voxcpm2'];
+const ALL = ['ffmpeg', 'ffprobe', 'zenity', 'yt-dlp', 'whisper-cli', 'whisper-large-v3', 'voxcpm2', 'deepfilternet', 'silero-vad'];
 const plan = { status: 'ready', device: 'cpu', threads: 4, memoryLimitBytes: 8 * 1024 ** 3, memoryGuard: 'none', reasons: [], estimate: { realtimeFactor: 30, source: 'medido' } };
 function fakeSetup({ ready = ALL } = {}) {
   return { toolsDirectory: '/x', status: async () => ({ items: ALL.map(id => ({ id, label: id, ready: ready.includes(id) })) }), toolPath: async name => name, modelPath: () => '/x/model', jobs: () => [], voicePlan: async () => plan, recordCalibration: async () => {} };
@@ -28,10 +28,11 @@ function fakeVoice(calls, { delay = 0 } = {}) {
 }
 async function setup({ ready, voice, transcriber = fakeWordTranscriber } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'contentlab-narration-')); roots.push(root);
-  const calls = [];
-  const service = new LocalApplicationService({ dataDirectory: path.join(root, 'data'), setup: fakeSetup({ ready }), transcriber, voice: voice || fakeVoice(calls) });
+  const calls = [], cleaned = [];
+  const voiceCleanup = async ({source,target}) => { cleaned.push(source); await copyFile(source,target); return {recipe:'automatic-voice-v1'}; };
+  const service = new LocalApplicationService({ dataDirectory: path.join(root, 'data'), setup: fakeSetup({ ready }), transcriber, voice: voice || fakeVoice(calls), voiceCleanup });
   const project = await service.createProject({ title: 'Narração', type: 'long', aspectRatio: '16:9' });
-  return { root, service, project, calls };
+  return { root, service, project, calls, cleaned };
 }
 function tone(root, name, { frequency = 440, duration = 2, volume = 0.5 } = {}) {
   const file = path.join(root, name);
@@ -73,9 +74,7 @@ test('preview A/B e montagem tratada geram WAV 48 kHz mono medido e vinculado ao
   const { narration } = await service.narrationState({ path: project.path });
   const ids = narration.takes.map(take => take.id);
   await service.narrationUpdateTake({ path: project.path, baseRevision: narration.revision, takeId: ids[0], trim: { start: 1, end: 3 } });
-  const treatment = { aiDenoise: false, removeBreaths: false, trimPauses: false, compress: true, normalize: true, targetLufs: -16 };
-  expect(treatmentFilters(treatment).join(',')).toMatch(/^acompressor=/);
-  await expect(service.narrationPreview({ path: project.path, takeIds: ids, treatment: { ...treatment, aiDenoise: true } })).rejects.toMatchObject({ code: 'DEPENDENCY_MISSING' });
+  const treatment = { pauseStyle: 'original', volumePercent: 100 };
   const preview = await service.narrationPreview({ path: project.path, takeIds: ids, treatment });
   expect(preview.original.measures.durationSeconds).toBeCloseTo(6, 0);
   expect(preview.treated.measures.integratedLufs).toBeGreaterThan(preview.original.measures.integratedLufs + 3);
@@ -91,7 +90,7 @@ test('preview A/B e montagem tratada geram WAV 48 kHz mono medido e vinculado ao
   const media = (await service.inspectProject(project.path)).project.media;
   expect(media).toEqual([expect.objectContaining({ id: done.result.mediaId, kind: 'audio', rights: 'owned', name: 'Narração montada' })]);
   const state = await service.narrationState({ path: project.path });
-  expect(state.narration.assembled).toMatchObject({ takeIds: ids, mediaId: done.result.mediaId, treatment: { aiDenoise: false, normalize: true } });
+  expect(state.narration.assembled).toMatchObject({ takeIds: ids, mediaId: done.result.mediaId, treatment });
 });
 
 test('gravação enviada pelo navegador vira take; perfil exige consentimento, texto e amostra válida', async () => {
@@ -390,7 +389,7 @@ test('abrir pasta resolve o WAV final pelo projeto e recusa narração inexisten
 });
 
 test('live capture separates raw and cleaned float audio; assembly never denoises that voice twice', async () => {
-  const { root, service, project } = await setup();
+  const { root, service, project, cleaned } = await setup();
   const input = path.join(root, 'dual.wav');
   execFileSync('ffmpeg', ['-v','error','-f','lavfi','-i','sine=frequency=220:duration=2','-f','lavfi','-i','sine=frequency=880:duration=2','-filter_complex','[0:a][1:a]amerge=inputs=2','-ar','48000','-c:a','pcm_f32le',input]);
   const { Readable } = await import('node:stream'); const data = await readFile(input);
@@ -403,7 +402,8 @@ test('live capture separates raw and cleaned float audio; assembly never denoise
   // Compare channels decoded to float, verifying the stored original is exactly the raw input channel.
   const decoded = file => execFileSync('ffmpeg',['-v','error','-i',file,'-af','pan=mono|c0=c0','-f','f32le','-']);
   expect(decoded(raw.file)).toEqual(decoded(input));
+  expect(uploaded.take.cleanup?.recipe).toBe('automatic-voice-v1');
   const job = await service.narrationAssemble({ path: project.path, takeIds: [uploaded.take.id], treatment: { aiDenoise: true, removeBreaths: false, trimPauses: false } });
   const done = await service.mediaOps.jobs.waitFor(job.id); expect(done).toMatchObject({ state: 'completed' });
-  expect((await service.narrationState({ path: project.path })).narration.assembled.treatment.aiDenoise).toBe(false);
+  expect(cleaned).toEqual([raw.file]);
 });

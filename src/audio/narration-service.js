@@ -9,77 +9,17 @@ import { sha256File } from '../media/media-service.js';
 
 const run = promisify(execFile);
 
-/**
- * Tratamento da narração, refeito do zero em cima de dois modelos locais:
- * - DeepFilterNet3 (`deep-filter`): remoção de ruído por IA, a 48 kHz, em CPU;
- * - Silero VAD (via whisper.cpp): separa fala de pausa, respiro e ruído entre frases.
- * Com eles: tira o ruído de fundo, silencia respiros, encurta pausas longas e deixa a voz
- * no volume certo. Os originais nunca são alterados.
- */
-export const DEFAULT_TREATMENT = { aiDenoise: true, removeBreaths: true, trimPauses: true, maxPauseSeconds: 0.4, compress: true, normalize: true, targetLufs: -16 };
-
-/** Aceita também o formato antigo (denoise/trimSilence/preset), salvo em narrações existentes. */
-export function normalizeTreatment(input = {}) {
-  const legacy = {};
-  if ('denoise' in input && !('aiDenoise' in input)) legacy.aiDenoise = input.denoise;
-  if ('trimSilence' in input && !('trimPauses' in input)) legacy.trimPauses = input.trimSilence;
-  const value = { ...DEFAULT_TREATMENT, ...legacy, ...input };
-  for (const key of ['aiDenoise', 'removeBreaths', 'trimPauses', 'compress', 'normalize']) value[key] = Boolean(value[key]);
-  value.targetLufs = Number(value.targetLufs);
-  if (!(value.targetLufs >= -24 && value.targetLufs <= -10)) throw new Error('Loudness alvo deve ficar entre -24 e -10 LUFS');
-  value.maxPauseSeconds = Number(value.maxPauseSeconds);
-  if (!(value.maxPauseSeconds >= 0.15 && value.maxPauseSeconds <= 2)) throw new Error('Pausa máxima deve ficar entre 0,15 e 2 s');
-  return { aiDenoise: value.aiDenoise, removeBreaths: value.removeBreaths, trimPauses: value.trimPauses, maxPauseSeconds: value.maxPauseSeconds, compress: value.compress, normalize: value.normalize, targetLufs: value.targetLufs };
-}
-
+import { cleanAutomatically } from './voice-cleanup.js';
+import { DEFAULT_TREATMENT, normalizeTreatment, PAUSE_STYLES } from './treatment-settings.js';
+export { DEFAULT_TREATMENT, normalizeTreatment };
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const DEFAULT_ANALYSIS = { noiseFloorDb: -60, speechLevelDb: -24 };
 
-/** Forma da voz depois da limpeza: high-pass suave e compressão de locução relativa ao nível da fala. */
-export function treatmentFilters(input, analysis = DEFAULT_ANALYSIS) {
+/** Fixed linear baseline plus the user's overall volume; never add compression. */
+export function finishFilters(input, measuredLufs, truePeakDb = null) {
   const settings = normalizeTreatment(input);
-  const speech = Number.isFinite(analysis.speechLevelDb) ? analysis.speechLevelDb : DEFAULT_ANALYSIS.speechLevelDb;
-  const filters = [];
-  if (settings.aiDenoise) filters.push('highpass=f=70:poles=2');
-  if (settings.compress) filters.push(`acompressor=threshold=${round(clamp(speech - 6, -40, -10), 1)}dB:ratio=2.5:attack=15:release=180:knee=4:makeup=1`);
-  return filters;
-}
-
-/** Nível final: ganho linear medido até o alvo e limitador de pico (sem loudnorm dinâmico). */
-export function finishFilters(input, measuredLufs) {
-  const settings = normalizeTreatment(input);
-  if (!settings.normalize || !Number.isFinite(measuredLufs)) return [];
-  const gain = round(clamp(settings.targetLufs - measuredLufs, -30, 36), 2);
-  return [`volume=${gain}dB`, 'alimiter=limit=0.79:attack=5:release=60:level=false'];
-}
-
-/** Piso de ruído (percentil 10) e nível da fala (percentil 90) em janelas de 50 ms, mais o loudness integrado. */
-export async function analyzeVoice(ffmpeg, file, { signal } = {}) {
-  const { stdout, stderr } = await run(ffmpeg, ['-hide_banner', '-nostats', '-i', path.resolve(file), '-af', 'aresample=48000,asetnsamples=n=2400:p=0,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-,ebur128=framelog=quiet', '-f', 'null', '-'], { timeout: 30 * 60_000, maxBuffer: 64 * 1024 * 1024, signal });
-  const levels = [...stdout.matchAll(/RMS_level=(-?[\d.]+)/g)].map(match => Number(match[1])).filter(Number.isFinite).sort((x, y) => x - y);
-  const pick = ratio => (levels.length ? levels[Math.min(levels.length - 1, Math.floor(levels.length * ratio))] : null);
-  const lufs = [...stderr.matchAll(/\bI:\s+(-?[\d.]+|-inf) LUFS/g)].at(-1)?.[1];
-  return { noiseFloorDb: pick(0.1), speechLevelDb: pick(0.9), integratedLufs: lufs === undefined || lufs === '-inf' ? null : Number(lufs) };
-}
-
-/** Remove o ruído com o DeepFilterNet3 (atraso do modelo compensado). */
-export async function aiDenoise(deepFilter, source, target, { signal, ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' } = {}) {
-  const directory = `${path.resolve(target)}.df`;
-  await mkdir(directory, { recursive: true });
-  try {
-    const input = path.join(directory, 'input.wav');
-    const { stdout } = await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', path.resolve(source)], { signal, timeout: 60000 });
-    const duration = Number(stdout.trim());
-    if (!(duration > 0)) throw new Error('Duração inválida para limpeza');
-    await ffmpegRun(ffmpeg, ['-i', path.resolve(source), '-af', 'apad=pad_dur=0.1', '-c:a', 'pcm_f32le', '-ar', '48000', '-ac', '1', '-y', input], { signal, target: input });
-    await run(deepFilter, ['--compensate-delay', '--output-dir', path.join(directory, 'output'), input], { timeout: 6 * 60 * 60_000, maxBuffer: 16 * 1024 * 1024, signal });
-    // The CLI compensates delay by dropping leading samples, but does not append its tail.
-    // Pad before inference and trim back afterwards to preserve the end and exact duration.
-    await ffmpegRun(ffmpeg, ['-i', path.join(directory, 'output', 'input.wav'), '-t', String(duration), '-c:a', 'pcm_f32le', '-ar', '48000', '-ac', '1', '-y', target], { signal, target });
-  } catch (error) {
-    if (signal?.aborted) throw Object.assign(new Error('Cancelado'), { code: 'CANCELLED' });
-    throw new Error(`Falha na limpeza por IA: ${`${error.stderr || error.message}`.trim().split(/\r?\n/).slice(-2).join(' ')}`);
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  const desired = (Number.isFinite(measuredLufs) ? -16 - measuredLufs : 0) + 20 * Math.log10(settings.volumePercent / 100);
+  const gain = round(Math.min(clamp(desired, -60, 36), Number.isFinite(truePeakDb) ? -1 - truePeakDb : 36), 3);
+  return Math.abs(gain) > .0005 ? [`volume=${gain}dB`] : [];
 }
 
 /** Trechos de fala (em segundos) detectados pelo Silero VAD. */
@@ -91,12 +31,12 @@ export async function speechSegments({ binary, model }, file, { signal } = {}) {
 
 /**
  * Plano de edição a partir dos trechos de fala: cada fala ganha uma folga curta, as pausas
- * longas viram `maxPauseSeconds` e, com `removeBreaths`, o que fica entre as falas
- * (respiro, estalo, ruído) vira silêncio.
+ * longas são encurtadas conforme o ritmo escolhido. O som natural das pausas permanece.
  */
 export function editPlan(segments, duration, input) {
   const settings = normalizeTreatment(input);
-  if (!segments.length || !(settings.trimPauses || settings.removeBreaths)) return null;
+  if (settings.pauseStyle === 'original' || !segments.length) return null;
+  const pauseSeconds = PAUSE_STYLES[settings.pauseStyle].seconds;
   const PRE = 0.08; const POST = 0.14; const EDGE = 0.2;
   const spans = [];
   for (const segment of segments) {
@@ -104,95 +44,60 @@ export function editPlan(segments, duration, input) {
     const last = spans.at(-1);
     if (last && start <= last.end) last.end = Math.max(last.end, end); else spans.push({ start, end });
   }
-  const pieces = []; const gapLength = (length, limit) => (settings.trimPauses ? Math.min(length, limit) : length);
+  const pieces = []; const gapLength = (length, limit) => Math.min(length, limit);
   const gap = (from, to, limit) => {
     const length = gapLength(to - from, limit);
     if (length < 0.01) return;
-    pieces.push(settings.removeBreaths ? { silence: round(length) } : { start: round(from), end: round(from + length) });
+    pieces.push({ start: round(from), end: round(from + length) });
   };
   gap(0, spans[0].start, EDGE);
-  spans.forEach((span, index) => { pieces.push({ start: round(span.start), end: round(span.end) }); if (spans[index + 1]) gap(span.end, spans[index + 1].start, settings.maxPauseSeconds); });
+  spans.forEach((span, index) => { pieces.push({ start: round(span.start), end: round(span.end) }); if (spans[index + 1]) gap(span.end, spans[index + 1].start, Math.max(0, pauseSeconds - PRE - POST)); });
   gap(spans.at(-1).end, duration, EDGE);
-  const kept = pieces.reduce((sum, piece) => sum + (piece.silence ?? piece.end - piece.start), 0);
+  const kept = pieces.reduce((sum, piece) => sum + (piece.end - piece.start), 0);
   return { pieces, removedSeconds: round(Math.max(0, duration - kept), 2) };
 }
 
 async function applyEdit(ffmpeg, source, target, plan, { signal }) {
   const fade = 0.012;
-  const chains = plan.pieces.map((piece, index) => piece.silence !== undefined
-    ? `aevalsrc=0:d=${piece.silence}:s=48000:c=mono[p${index}]`
-    : `[0:a]atrim=start=${piece.start}:end=${piece.end},asetpts=PTS-STARTPTS,afade=t=in:d=${fade},afade=t=out:st=${round(Math.max(0, piece.end - piece.start - fade))}:d=${fade}[p${index}]`);
+  const chains = plan.pieces.map((piece, index) => `[0:a]atrim=start=${piece.start}:end=${piece.end},asetpts=PTS-STARTPTS,afade=t=in:d=${fade},afade=t=out:st=${round(Math.max(0, piece.end - piece.start - fade))}:d=${fade}[p${index}]`);
   const graph = `${chains.join(';')};${plan.pieces.map((_, index) => `[p${index}]`).join('')}concat=n=${plan.pieces.length}:v=0:a=1[out]`;
   await ffmpegRun(ffmpeg, ['-i', source, '-filter_complex', graph, '-map', '[out]', ...WAV_OUT, '-y', target], { signal, target });
 }
 
-/**
- * Tratamento completo: monta os trechos sem filtro (`rawOutput` = "sem tratamento" no preview),
- * limpa com IA, corta pausas e respiros pelo VAD, dá forma à voz e acerta o volume.
- * `ai`: { deepFilter, vad: { binary, model } } — caminhos dos modelos locais.
- */
+/** Approved automatic cleanup, optional pause edits and one overall volume control. */
 export async function treatParts(ffmpeg, parts, output, settingsInput, { rawOutput, limitSeconds = null, signal, ai = {}, onProgress = () => {} } = {}) {
-  const settings = normalizeTreatment(settingsInput);
-  const target = path.resolve(output);
-  const raw = path.resolve(rawOutput || `${target}.bruto.wav`);
-  const temp = name => `${target}.${name}.wav`;
-  const temps = [temp('limpo'), temp('editado'), temp('forma')];
-  const partialCleanups = [];
-  const total = 4 + Number(settings.aiDenoise) + Number(settings.trimPauses || settings.removeBreaths) + Number(settings.normalize);
-  let done = 0;
-  const report = phase => onProgress({ phase, done, total });
+  const settings = normalizeTreatment(settingsInput), target = path.resolve(output);
+  await mkdir(path.dirname(target),{recursive:true});
+  const raw = `${target}.juntado.wav`, edited = `${target}.editado.wav`;
+  const cleaned = new Map(), temporary = [];
+  const unclean = [...new Set(parts.filter(p=>!p.denoised).map(p=>p.file))];
+  const total = unclean.length + 3 + Number(settings.pauseStyle !== 'original'); let done = 0;
+  const report = phase => onProgress({phase,done,total});
   try {
+    for (const file of unclean) {
+      if (!ai.deepFilter) throw Object.assign(new Error('Limpeza automática indisponível. Prepare os recursos de narração em Dependências.'), {code:'DEPENDENCY_MISSING'});
+      report('Limpando a voz automaticamente');
+      const destination = `${target}.limpo-${cleaned.size}.wav`; temporary.push(destination);
+      const part = parts.find(p=>p.file===file), profileFile = await ai.noiseProfileFor?.(part);
+      await (ai.cleanVoice||cleanAutomatically)({source:file,target:destination,profileFile,deepFilter:ai.deepFilter,ffmpeg,ffprobe:ai.ffprobe||'ffprobe',signal});
+      cleaned.set(file,destination); done++;
+    }
     report('Juntando takes');
-    await renderParts(ffmpeg, parts, raw, { limitSeconds, signal });
-    done++;
-    let current = raw;
-    if (settings.aiDenoise) {
-      report('Removendo ruído');
-      if (!ai.deepFilter) throw Object.assign(new Error('Limpeza por IA indisponível: instale “Limpeza de voz com IA” em Dependências'), { code: 'DEPENDENCY_MISSING' });
-      if (parts.some(part => part.denoised)) {
-        // Mixed sessions: enhance only raw files, keeping live takes out of the model.
-        const cleaned = new Map();
-        for (const part of parts.filter(part => !part.denoised)) {
-          if (cleaned.has(part.file)) continue;
-          const file = temp('importado-' + cleaned.size); partialCleanups.push(file);
-          await aiDenoise(ai.deepFilter, part.file, file, { signal, ffmpeg, ffprobe: ai.ffprobe }); cleaned.set(part.file, file);
-        }
-        await renderParts(ffmpeg, parts.map(part => ({ ...part, file: cleaned.get(part.file) || part.file })), temps[0], { limitSeconds, signal });
-      } else await aiDenoise(ai.deepFilter, current, temps[0], { signal, ffmpeg, ffprobe: ai.ffprobe });
-      current = temps[0]; done++;
+    if (rawOutput) await renderParts(ffmpeg, parts.map(p=>({...p,file:p.originalFile||p.file})), rawOutput, {limitSeconds,signal});
+    await renderParts(ffmpeg, parts.map(p=>({...p,file:cleaned.get(p.file)||p.file})), raw, {limitSeconds,signal}); done++;
+    let current = raw, plan = null;
+    if(settings.pauseStyle !== 'original') {
+      report('Ajustando o ritmo dos cortes');
+      if(!ai.vad?.binary||!ai.vad?.model)throw Object.assign(new Error('Detecção de pausas indisponível. Prepare os recursos de narração em Dependências.'),{code:'DEPENDENCY_MISSING'});
+      const duration=(await measureAudio({ffmpeg,ffprobe:ai.ffprobe||'ffprobe'},current)).durationSeconds;
+      plan=editPlan(await speechSegments(ai.vad,current,{signal}),duration,settings);
+      if(plan?.removedSeconds>.01){await applyEdit(ffmpeg,current,edited,plan,{signal});current=edited;} done++;
     }
-    let plan = null;
-    if (settings.trimPauses || settings.removeBreaths) {
-      report('Detectando e ajustando pausas');
-      if (!ai.vad?.binary || !ai.vad?.model) throw Object.assign(new Error('Detecção de pausas indisponível: instale “Whisper large-v3” em Dependências'), { code: 'DEPENDENCY_MISSING' });
-      const duration = (await measureAudio({ ffmpeg, ffprobe: ai.ffprobe || 'ffprobe' }, current)).durationSeconds;
-      plan = editPlan(await speechSegments(ai.vad, current, { signal }), duration, settings);
-      if (plan) { await applyEdit(ffmpeg, current, temps[1], plan, { signal }); current = temps[1]; }
-      done++;
-    }
-    report('Analisando voz');
-    const analysis = await analyzeVoice(ffmpeg, current, { signal });
-    done++;
-    report('Ajustando voz');
-    const shaping = treatmentFilters(settings, analysis);
-    if (shaping.length) { await ffmpegRun(ffmpeg, ['-i', current, '-af', shaping.join(','), ...WAV_OUT, '-y', temps[2]], { signal, target: temps[2] }); current = temps[2]; }
-    done++;
-    let integratedLufs = null;
-    if (settings.normalize) {
-      report('Medindo volume');
-      integratedLufs = (await analyzeVoice(ffmpeg, current, { signal })).integratedLufs;
-      done++;
-    }
-    report('Exportando áudio final');
-    const finish = finishFilters(settings, integratedLufs);
-    await ffmpegRun(ffmpeg, ['-i', current, '-af', finish.length ? finish.join(',') : 'anull', ...(finish.length ? FINAL_WAV_OUT : WAV_OUT), '-y', target], { signal, target });
-    done++;
-    report('Tratamento concluído');
-    return { target, analysis, removedSeconds: plan?.removedSeconds || 0 };
-  } finally {
-    await Promise.all([...temps, ...partialCleanups].map(file => rm(file, { force: true })));
-    if (!rawOutput) await rm(raw, { force: true });
-  }
+    report('Medindo o volume'); const measured=await measureAudio({ffmpeg,ffprobe:ai.ffprobe||'ffprobe'},current);done++;
+    report('Salvando a narração final'); const finish=finishFilters(settings,measured.integratedLufs,measured.truePeakDb);
+    await ffmpegRun(ffmpeg,['-i',current,'-af',finish.length?finish.join(','):'anull',...(finish.length?FINAL_WAV_OUT:WAV_OUT),'-y',target],{signal,target});done++;
+    report('Narração pronta'); return {target,analysis:{integratedLufs:measured.integratedLufs},removedSeconds:plan?.removedSeconds||0};
+  }finally{await Promise.all([...temporary,edited,raw].map(file=>rm(file,{force:true})));}
 }
 
 const FINAL_WAV_OUT = ['-c:a', 'pcm_s24le', '-ar', '48000', '-ac', '1'];
@@ -329,12 +234,12 @@ export class NarrationStore {
     const directory = this.takeDirectory(id);
     await mkdir(directory, { recursive: true });
     try {
-      const extension = capture === 'deepfilternet3-pcm-v1' ? '.wav' : (path.extname(source).toLowerCase().match(/^\.[a-z0-9]{1,5}$/) || ['.bin'])[0];
+      const extension = capture ? '.wav' : (path.extname(source).toLowerCase().match(/^\.[a-z0-9]{1,5}$/) || ['.bin'])[0];
       const original = path.join(directory, `original${extension}`);
       if (moveSource) await rename(source, original).catch(async () => { await copyFile(source, original); await rm(source, { force: true }); });
       else await copyFile(path.resolve(source), original);
       const work = path.join(directory, 'take.wav');
-      if (capture === 'deepfilternet3-pcm-v1') {
+      if (['deepfilternet3-pcm-v1','deepfilternet3-pcm-v2'].includes(capture)) {
         const { stdout } = await run(ffprobe, ['-v', 'error', '-show_entries', 'stream=codec_name,sample_rate,channels', '-of', 'json', original]);
         const audio = JSON.parse(stdout).streams?.[0];
         if (audio?.codec_name !== 'pcm_f32le' || audio.channels !== 2 || Number(audio.sample_rate) !== 48000) throw new Error('Captura de narração inválida');
@@ -373,7 +278,7 @@ export class VoiceProfileStore {
 
   #dir(id) { if (!/^voice_[a-z0-9]{6,32}$/.test(id)) throw new Error('ID de perfil inválido'); return path.join(this.root, id); }
 
-  async create({ name, holder, consent, referenceText, samplePath, ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' }) {
+  async create({ name, holder, consent, referenceText, samplePath, originalSamplePath, sourcePath, cleanup, ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' }) {
     if (consent !== true || !String(holder || '').trim()) throw Object.assign(new Error('Consentimento explícito do titular é obrigatório'), { code: 'CONSENT_REQUIRED' });
     if (!String(referenceText || '').trim()) throw Object.assign(new Error('Digite exatamente o texto lido na amostra'), { code: 'REFERENCE_TEXT_REQUIRED' });
     if (!String(name || '').trim()) throw new Error('Dê um nome ao perfil');
@@ -385,10 +290,13 @@ export class VoiceProfileStore {
     try {
       const sample = path.join(directory, 'sample.wav');
       await toWav(ffmpeg, samplePath, sample);
+      let originalSample = null, sourceFile = null;
+      if(originalSamplePath){originalSample=path.join(directory,'original.wav');await copyFile(originalSamplePath,originalSample);}
+      if(sourcePath){sourceFile=path.join(directory,'source'+path.extname(sourcePath).toLowerCase());await copyFile(sourcePath,sourceFile);}
       const measures = await measureAudio({ ffmpeg, ffprobe }, sample);
       if (measures.durationSeconds < 3 || measures.durationSeconds > 60) throw new Error(`A amostra deve ter de 3 a 60 segundos (tem ${measures.durationSeconds.toFixed(1)} s)`);
       if (measures.integratedLufs === null || measures.integratedLufs < -50) throw new Error('A amostra está silenciosa demais');
-      const value = { schema: 'contentlab-voice-profile-v1', id, name: String(name).trim().slice(0, 80), samplePath: sample, sampleSha256: await sha256File(sample), referenceText: String(referenceText).trim(), consent: { granted: true, holder: String(holder).trim().slice(0, 120), grantedAt: new Date().toISOString(), statement: 'O titular autorizou o uso da própria voz para gerar narrações neste computador.' }, measures, model: 'voxcpm2', createdAt: new Date().toISOString() };
+      const value = { schema: 'contentlab-voice-profile-v1', id, name: String(name).trim().slice(0, 80), samplePath: sample, sampleSha256: await sha256File(sample), ...(originalSample?{originalSamplePath:originalSample,originalSampleSha256:await sha256File(originalSample)}:{}),...(sourceFile?{sourcePath:sourceFile,sourceSha256:await sha256File(sourceFile)}:{}),...(cleanup?{cleanup}:{}), referenceText: String(referenceText).trim(), consent: { granted: true, holder: String(holder).trim().slice(0, 120), grantedAt: new Date().toISOString(), statement: 'O titular autorizou o uso da própria voz para gerar narrações neste computador.' }, measures, model: 'voxcpm2', createdAt: new Date().toISOString() };
       await writeFile(path.join(directory, 'profile.json'), `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
       return value;
     } catch (error) { await rm(directory, { recursive: true, force: true }); throw error; }

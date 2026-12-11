@@ -177,18 +177,24 @@ export const localApi = {
   discardVoiceSample: sampleId => post('/voice/sample-discard', { sampleId }),
   generateVoiceCheck: profileId => post('/voice/profile-check', { profileId }),
   /** Amostra de voz gravada em “Minha voz”: vai para fora de qualquer projeto. */
-  uploadVoiceSample: async ({ blob, name }) => {
-    const response = await fetch(`/api/v1/voice/sample?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob, headers: { 'x-contentlab-client': '1', 'content-type': 'application/octet-stream' } });
+  uploadVoiceSample: async ({ blob, name, capture='', metadata, sampleId='' }) => {
+    const response = await fetch(`/api/v1/voice/sample?name=${encodeURIComponent(name)}&capture=${encodeURIComponent(capture)}&metadata=${encodeURIComponent(JSON.stringify(metadata||null))}&sampleId=${encodeURIComponent(sampleId)}`, { method: 'POST', body: blob, headers: { 'x-contentlab-client': '1', 'content-type': 'application/octet-stream' } });
     const value = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(value.error || `Falha no envio (${response.status})`), { code: value.code, details: value.details });
     return value;
   },
   /** Gravação do microfone (Blob) enviada como corpo bruto. */
-  uploadTake: async ({ path, blob, name, origin = 'recording', capture = '' }) => {
-    const response = await fetch(`/api/v1/narration/upload?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}&origin=${origin}&capture=${encodeURIComponent(capture)}`, { method: 'POST', body: blob, headers: { 'x-contentlab-client': '1', 'content-type': 'application/octet-stream' } });
+  uploadTake: async ({ path, blob, name, origin = 'recording', capture = '', metadata }) => {
+    const response = await fetch(`/api/v1/narration/upload?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}&origin=${origin}&capture=${encodeURIComponent(capture)}&metadata=${encodeURIComponent(JSON.stringify(metadata||null))}`, { method: 'POST', body: blob, headers: { 'x-contentlab-client': '1', 'content-type': 'application/octet-stream' } });
     const value = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(value.error || `Falha no envio (${response.status})`), { code: value.code, details: value.details });
     return value;
+  },
+  voiceNoise:()=>request('/voice/noise'),
+  clearVoiceNoise:profileId=>post('/voice/noise-clear',{profileId}),
+  uploadVoiceNoise:async({blob,capture,metadata})=>{
+    const response=await fetch(`/api/v1/voice/noise?capture=${encodeURIComponent(capture||'')}&metadata=${encodeURIComponent(JSON.stringify(metadata))}`,{method:'POST',body:blob,headers:{'x-contentlab-client':'1','content-type':'application/octet-stream'}});
+    const value=await response.json();if(!response.ok)throw Object.assign(new Error(value.error||'Não foi possível salvar o ruído.'),{code:value.code,details:value.details});return value;
   },
   /** Envio com progresso (arrastar e soltar): o navegador não expõe o caminho do arquivo. */
   upload: ({ path, file, rights, onProgress = () => {} }) => new Promise((resolve, reject) => {

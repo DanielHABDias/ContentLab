@@ -37,7 +37,7 @@ import { BUNDLED_COMPONENTS } from '../timeline/components/catalog.js';
 const bundledDirectory = import.meta.url.startsWith('file:') ? path.join(path.dirname(fileURLToPath(import.meta.url)), '../timeline/components') : path.join(process.cwd(), 'src/timeline/components');
 
 export class LocalApplicationService {
-  constructor({ dataDirectory, dialog = new NativeDialog({ dataDirectory: path.resolve(dataDirectory) }), packages = new PackageService(), media = null, renderer = null, trash = new SystemTrash(), opener = new SystemOpener(), activities = new ActivityTracker(), setup = null, toolsDirectory = null, projectsDirectory = null, renderCacheDirectory = null, transcriber = null, voice = null, updater = null, apps = new AppsService(), faceSwap = {} }) {
+  constructor({ dataDirectory, dialog = new NativeDialog({ dataDirectory: path.resolve(dataDirectory) }), packages = new PackageService(), media = null, renderer = null, trash = new SystemTrash(), opener = new SystemOpener(), activities = new ActivityTracker(), setup = null, toolsDirectory = null, projectsDirectory = null, renderCacheDirectory = null, transcriber = null, voice = null, voiceCleanup, updater = null, apps = new AppsService(), faceSwap = {} }) {
     this.apps = apps;
     this.dataDirectory = path.resolve(dataDirectory);
     this.projectsDirectory = path.resolve(projectsDirectory || path.join(this.dataDirectory, 'projects'));
@@ -49,7 +49,7 @@ export class LocalApplicationService {
     this.workScheduler = new WorkScheduler();
     this.renderOutputReservations = new Set();
     this.mediaOps = new MediaOperations(this, { transcriber });
-    this.narrationOps = new NarrationOperations(this, { voice });
+    this.narrationOps = new NarrationOperations(this, { voice, voiceCleanup });
     this.faceSwap = new FaceSwapService(this, faceSwap);
     this.editOps = new EditOperations(this);
     this.productionOps = new ProductionOperations(this);
@@ -481,6 +481,10 @@ export class LocalApplicationService {
   narrationAssemble(input) { return this.narrationOps.assemble(input); }
   narrationFile(input) { return this.narrationOps.file(input); }
   narrationReveal(input) { return this.narrationOps.reveal(input); }
+  voiceNoiseProfiles(){return this.narrationOps.noiseProfiles();}
+  voiceNoiseUpload(input){return this.narrationOps.noiseUpload(input);}
+  voiceNoiseFile(input){return this.narrationOps.noiseFile(input);}
+  voiceNoiseClear(input){return this.narrationOps.noiseClear(input);}
   voiceStudio() { return this.narrationOps.voiceStudio(); }
   voiceSampleUpload(input) { return this.narrationOps.uploadSample(input); }
   voiceSampleDiscard(input) { return this.narrationOps.discardSample(input); }
