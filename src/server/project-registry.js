@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { parseProject } from '../core/contracts.js';
 import { ProductionIds } from '../core/production-ids.js';
-import { localToday, publicationState } from '../core/publication.js';
+import { publicationToday, publicationState } from '../core/publication.js';
 import { directorySize } from './project-lifecycle.js';
 
 export class ProjectRegistry {
   /** `today`: data local de hoje (injetável em testes) para derivar agendado → publicado na leitura. */
-  constructor(dataDirectory, { scanRoots = () => [], today = localToday } = {}) {
+  constructor(dataDirectory, { scanRoots = () => [], today = publicationToday } = {}) {
     this.today = today;
     this.productionIds = new ProductionIds(dataDirectory);
     this.dataDirectory = path.resolve(dataDirectory);

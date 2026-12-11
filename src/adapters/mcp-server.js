@@ -115,7 +115,7 @@ export function createMcpServer() {
     return { revision: updated.project.revision, ...flowOf(updated.project) };
   });
 
-  tool(server, 'project_publication_set', 'Registra, ou desfaz, a publicação do projeto: marcação manual da pessoa. O Content Lab nunca publica nem agenda no YouTube; isto só guarda o que ela fez lá. Só use quando a pessoa disser que o vídeo já está no ar ou que já agendou. publishedAt AAAA-MM-DD pode ser FUTURA: published=true com data depois de hoje (data local) = “agendado”; quando o dia chega, vira “publicado” sozinho, sem nova chamada. null = data desconhecida (conta como publicado). Publicados e agendados somem do filtro “Em produção”.', { path: projectPath, published: z.boolean(), publishedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), url: z.string().url().nullable().optional() }, async ({ path, ...value }) => {
+  tool(server, 'project_publication_set', 'Registra ou desfaz uma publicação ou um agendamento que a pessoa já fez. Não publica no YouTube. Se a hora for conhecida, envie publishedAt ISO 8601 com fuso (ex.: 2026-12-25T19:00:00-03:00). Data simples continua válida quando a hora é desconhecida.', { path: projectPath, published: z.boolean(), publishedAt: z.union([z.iso.date(), z.iso.datetime({offset:true})]).nullable().optional(), url: z.string().url().nullable().optional() }, async ({ path, ...value }) => {
     const { project } = await openProject(path);
     const updated = await api('/projects/action', { path, baseRevision: project.revision, action: { type: 'publication.set', ...value } });
     return { revision: updated.project.revision, publication: updated.project.publication, publicationState: updated.card?.publicationState ?? 'none' };

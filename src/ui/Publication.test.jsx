@@ -63,8 +63,9 @@ test('o diálogo aceita data futura: sem limite, rótulo novo, botão e título 
   expect(screen.getByText(/Registre aqui o agendamento que você fez no YouTube/)).toBeInTheDocument();
   fireEvent.change(input, { target: { value: '2026-12-25' } });
   expect(screen.getByRole('heading', { name: 'Marcar como agendado' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Horário (Brasília)'), {target:{value:'19:15'}});
   fireEvent.click(screen.getByRole('button', { name: /Marcar como agendado/ }));
-  expect(onSave).toHaveBeenCalledWith({ published: true, publishedAt: '2026-12-25', url: null });
+  expect(onSave).toHaveBeenCalledWith({ published: true, publishedAt: '2026-12-25T19:15:00-03:00', url: null });
 });
 
 test('editar um agendamento: título, badge e botão próprios', () => {
