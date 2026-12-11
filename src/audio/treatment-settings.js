@@ -1,4 +1,10 @@
-export const PAUSE_STYLES = { short: { seconds: .25, label: 'Mais curto' }, natural: { seconds: .4, label: 'Natural' }, calm: { seconds: .7, label: 'Mais calmo' }, original: { seconds: null, label: 'Sem cortes' } };
+export const PAUSE_STYLES = {
+  short: { seconds: .07, label: 'Mais curto', before: .012, after: .028, edge: .08, detectorPadMs: 10 },
+  natural: { seconds: .30, label: 'Natural', before: .08, after: .14, edge: .2, detectorPadMs: 30 },
+  calm: { seconds: .7, label: 'Mais calmo', before: .08, after: .14, edge: .2, detectorPadMs: 30 },
+  original: { seconds: null, label: 'Sem cortes' },
+};
+const LEGACY_PAUSE_SECONDS = { short:.25, natural:.4, calm:.7 };
 export const DEFAULT_TREATMENT = { pauseStyle: 'natural', volumePercent: 100 };
 
 /** Read old manifests; new writes contain only rhythm and overall volume. */
@@ -9,7 +15,7 @@ export function normalizeTreatment(input = {}) {
     else if (input.maxPauseSeconds !== undefined) {
       const seconds = Number(input.maxPauseSeconds);
       if (!(seconds >= .15 && seconds <= 2)) throw Error('Pausa máxima deve ficar entre 0,15 e 2 s');
-      pauseStyle = ['short','natural','calm'].sort((a,b)=>Math.abs(PAUSE_STYLES[a].seconds-seconds)-Math.abs(PAUSE_STYLES[b].seconds-seconds))[0];
+      pauseStyle = ['short','natural','calm'].sort((a,b)=>Math.abs(LEGACY_PAUSE_SECONDS[a]-seconds)-Math.abs(LEGACY_PAUSE_SECONDS[b]-seconds))[0];
     } else pauseStyle = 'natural';
   }
   if (!Object.hasOwn(PAUSE_STYLES, pauseStyle)) throw Error('Escolha um ritmo de cortes válido.');

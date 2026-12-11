@@ -23,9 +23,46 @@ export function finishFilters(input, measuredLufs, truePeakDb = null) {
   return Math.abs(gain) > .0005 ? [`volume=${gain}dB`] : [];
 }
 
+const MIN_PAUSE_MS = 120;
+const SILENCE_PEAK_DBFS = -42;
+
+async function quietSegments(ffmpeg, file, {signal} = {}) {
+  const {stderr} = await run(ffmpeg, ['-hide_banner','-nostats','-i',file,'-af',`silencedetect=noise=${SILENCE_PEAK_DBFS}dB:duration=${MIN_PAUSE_MS / 1000}`,'-f','null','-'], {
+    signal, timeout: 30 * 60_000, maxBuffer: 16 * 1024 * 1024,
+  });
+  const quiet = [];
+  let start = null;
+  for (const event of stderr.matchAll(/silence_(start|end):\s*([\d.e+-]+)/g)) {
+    const time = Number(event[2]);
+    if (event[1] === 'start') start = time;
+    else if (start !== null && time > start) { quiet.push({start, end:time}); start = null; }
+  }
+  return quiet;
+}
+
+/** Only remove intersections of the speech detector's gaps and measured quiet spans. */
+function confirmQuietCuts(plan, quiet, duration) {
+  const pieces = [];
+  let cursor = 0, quietIndex = 0, removed = 0;
+  const considerGap = (start, end) => {
+    while (quietIndex < quiet.length && quiet[quietIndex].end <= start) quietIndex++;
+    for (let index = quietIndex; index < quiet.length && quiet[index].start < end; index++) {
+      const from = Math.max(start, quiet[index].start), to = Math.min(end, quiet[index].end);
+      if (to - from < MIN_PAUSE_MS / 1000) continue;
+      if (from > cursor) pieces.push({start:cursor, end:from});
+      cursor = to; removed += to - from;
+    }
+  };
+  let gapStart = 0;
+  for (const piece of plan.pieces) { considerGap(gapStart, piece.start); gapStart = piece.end; }
+  considerGap(gapStart, duration);
+  if (cursor < duration) pieces.push({start:cursor, end:duration});
+  return {pieces, removedSeconds:round(removed, 2)};
+}
+
 /** Trechos de fala (em segundos) detectados pelo Silero VAD. */
-export async function speechSegments({ binary, model }, file, { signal } = {}) {
-  const { stdout, stderr } = await run(binary, ['--vad-model', model, '--file', path.resolve(file), '--no-prints', '--vad-min-silence-duration-ms', '120', '--vad-speech-pad-ms', '30'], { timeout: 30 * 60_000, maxBuffer: 16 * 1024 * 1024, signal });
+export async function speechSegments({ binary, model }, file, { signal, padMs = 30 } = {}) {
+  const { stdout, stderr } = await run(binary, ['--vad-model', model, '--file', path.resolve(file), '--no-prints', '--vad-min-silence-duration-ms', String(MIN_PAUSE_MS), '--vad-speech-pad-ms', String(padMs)], { timeout: 30 * 60_000, maxBuffer: 16 * 1024 * 1024, signal });
   // O exemplo do whisper.cpp imprime os tempos em centésimos de segundo.
   return [...`${stdout}\n${stderr}`.matchAll(/start = ([\d.]+), end = ([\d.]+)/g)].map(match => ({ start: Number(match[1]) / 100, end: Number(match[2]) / 100 })).filter(item => item.end > item.start);
 }
@@ -37,8 +74,7 @@ export async function speechSegments({ binary, model }, file, { signal } = {}) {
 export function editPlan(segments, duration, input) {
   const settings = normalizeTreatment(input);
   if (settings.pauseStyle === 'original' || !segments.length) return null;
-  const pauseSeconds = PAUSE_STYLES[settings.pauseStyle].seconds;
-  const PRE = 0.08; const POST = 0.14; const EDGE = 0.2;
+  const {seconds: pauseSeconds, before: PRE, after: POST, edge: EDGE} = PAUSE_STYLES[settings.pauseStyle];
   const spans = [];
   for (const segment of segments) {
     const start = clamp(segment.start - PRE, 0, duration); const end = clamp(segment.end + POST, 0, duration);
@@ -54,8 +90,15 @@ export function editPlan(segments, duration, input) {
   gap(0, spans[0].start, EDGE);
   spans.forEach((span, index) => { pieces.push({ start: round(span.start), end: round(span.end) }); if (spans[index + 1]) gap(span.end, spans[index + 1].start, Math.max(0, pauseSeconds - PRE - POST)); });
   gap(spans.at(-1).end, duration, EDGE);
-  const kept = pieces.reduce((sum, piece) => sum + (piece.end - piece.start), 0);
-  return { pieces, removedSeconds: round(Math.max(0, duration - kept), 2) };
+  // Fades belong only on actual cuts. Don't fade between pieces that touch in the source.
+  const contiguous = [];
+  for (const piece of pieces) {
+    const last = contiguous.at(-1);
+    if (last && last.end === piece.start) last.end = piece.end;
+    else contiguous.push(piece);
+  }
+  const kept = contiguous.reduce((sum, piece) => sum + (piece.end - piece.start), 0);
+  return { pieces: contiguous, removedSeconds: round(Math.max(0, duration - kept), 2) };
 }
 
 async function applyEdit(ffmpeg, source, target, plan, { signal }) {
@@ -91,8 +134,12 @@ export async function treatParts(ffmpeg, parts, output, settingsInput, { rawOutp
       report('Ajustando o ritmo dos cortes');
       if(!ai.vad?.binary||!ai.vad?.model)throw Object.assign(new Error('Detecção de pausas indisponível. Prepare os recursos de narração em Dependências.'),{code:'DEPENDENCY_MISSING'});
       const duration=(await measureAudio({ffmpeg,ffprobe:ai.ffprobe||'ffprobe'},current)).durationSeconds;
-      plan=editPlan(await speechSegments(ai.vad,current,{signal}),duration,settings);
-      if(plan?.removedSeconds>.01){await applyEdit(ffmpeg,current,edited,plan,{signal});current=edited;} done++;
+      plan=editPlan(await speechSegments(ai.vad,current,{signal,padMs:PAUSE_STYLES[settings.pauseStyle].detectorPadMs}),duration,settings);
+      if (plan?.removedSeconds > .01) {
+        plan = confirmQuietCuts(plan, await quietSegments(ffmpeg, current, {signal}), duration);
+        if (plan.removedSeconds > .01) { await applyEdit(ffmpeg,current,edited,plan,{signal}); current=edited; }
+      }
+      done++;
     }
     report('Medindo o volume'); const measured=await measureAudio({ffmpeg,ffprobe:ai.ffprobe||'ffprobe'},current);done++;
     report('Salvando a narração final'); const finish=finishFilters(settings,measured.integratedLufs,measured.truePeakDb);
@@ -183,7 +230,7 @@ export function generationKey({ model = 'voxcpm2', profile, text }) {
   return createHash('sha256').update(JSON.stringify({ model, profile: profile.id, sample: profile.sampleSha256, reference: profile.referenceText, text: text.trim() })).digest('hex').slice(0, 32);
 }
 
-const EMPTY = () => ({ nextTakeNumber: 1, schema: 'contentlab-narration-v1', revision: 0, takes: [], treatment: { ...DEFAULT_TREATMENT }, assembled: null });
+const EMPTY = () => ({ schema: 'contentlab-narration-v1', revision: 0, takes: [], treatment: { ...DEFAULT_TREATMENT }, assembled: null });
 
 /**
  * Sessão de narração do projeto em `<projeto>/narration/`: takes com original

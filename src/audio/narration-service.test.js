@@ -38,8 +38,13 @@ test('tratamento valida parâmetros, aceita o formato antigo e mede loudness e p
 test('plano de edição encurta pausas preservando o som entre as falas', () => {
   const speech = [{ start: 0.5, end: 2 }, { start: 5, end: 6 }];
   const both = editPlan(speech, 7, { maxPauseSeconds: 0.4 });
-  expect(both.pieces).toEqual([{ start: 0, end: 0.2 }, { start: 0.42, end: 2.14 }, { start: 2.14, end: 2.32 }, { start: 4.92, end: 6.14 }, { start: 6.14, end: 6.34 }]);
-  expect(both.removedSeconds).toBeCloseTo(3.48, 2);
+  expect(both.pieces).toEqual([{start:0,end:.2},{start:.42,end:2.22},{start:4.92,end:6.34}]);
+  expect(both.removedSeconds).toBeCloseTo(3.58, 2);
+  const short=editPlan(speech,7,{pauseStyle:'short'});
+  expect(short.pieces).toEqual([{start:0,end:.08},{start:.488,end:2.058},{start:4.988,end:6.108}]);
+  expect((short.pieces[1].end-2)+(5-short.pieces[2].start)).toBeCloseTo(.07, 3);
+  expect(short.removedSeconds).toBeGreaterThan(both.removedSeconds);
+  expect(editPlan(speech, 7, { pauseStyle: 'calm' }).removedSeconds).toBeLessThan(both.removedSeconds);
   expect(editPlan(speech, 7, { pauseStyle: 'calm' }).removedSeconds).toBeLessThan(both.removedSeconds);
   expect(editPlan(speech, 7, { removeBreaths: false, trimPauses: false })).toBeNull();
   expect(editPlan([], 7, {})).toBeNull();
@@ -156,19 +161,39 @@ execFileSync('ffmpeg',['-v','error','-i',input,'-t',String(duration-.03),'-af','
 
 });
 
-test('numeração começa em 1 e não muda ao reordenar ou excluir takes', async () => {
+test('numeração segue a ordem de gravação, fecha lacunas e reinicia após apagar tudo', async () => {
   const { root } = await setup();
   const store = new NarrationStore(root);
-  await store.mutate(undefined, session => session.takes.push(
-    { id:'take_aaaaaaa', origin:'recording' },
-    { id:'take_generated', origin:'generated' },
-    { id:'take_bbbbbbb', origin:'import' },
-  ));
-  await store.mutate(undefined, session => session.takes.reverse());
-  expect((await store.read()).takes.map(take => take.number)).toEqual([2, undefined, 1]);
+  const make = (id, number) => ({id, number, origin:'recording'});
   await store.mutate(undefined, session => {
-    session.takes = session.takes.filter(take => take.id !== 'take_bbbbbbb');
-    session.takes.push({ id:'take_ccccccc', origin:'recording' });
+    session.takes = Array.from({length:20}, (_,i) => make(`take_${i+1}`, i+1));
+    session.takes.push({id:'take_generated', origin:'generated'});
   });
-  expect((await store.read()).takes.map(take => take.number)).toEqual([undefined, 1, 3]);
+  await store.mutate(undefined, session => session.takes.reverse());
+  expect((await store.read()).takes.find(take=>take.id==='take_20').number).toBe(20);
+  await store.mutate(undefined, session => {session.takes=session.takes.filter(t=>t.id!=='take_10');});
+  const numbers = Object.fromEntries((await store.read()).takes.map(t=>[t.id,t.number]));
+  expect(numbers).toMatchObject({take_9:9,take_11:10,take_12:11,take_20:19,take_generated:undefined});
+  await store.mutate(undefined, session => {session.takes=session.takes.filter(t=>t.id!=='take_1');});
+  expect((await store.read()).takes.find(t=>t.id==='take_2').number).toBe(1);
+  await store.mutate(undefined, session => {session.takes=[];});
+  const take = make('take_new');
+  await store.mutate(undefined, session => { session.takes.push(take); });
+  expect(take.number).toBe(1);
+});
+
+test('corta silêncio confirmado mas preserva voz ou som acima do limiar mesmo fora dos trechos do VAD', async () => {
+  const {root} = await setup();
+  const binary = path.join(root,'controlled-vad.sh');
+  await writeFile(binary, '#!/bin/sh\nprintf "start = 0, end = 100\\nstart = 300, end = 400\\n"\n', {mode:0o755});
+  const results = [];
+  for (const [name, level] of [['quiet', .001], ['audible', .025]]) {
+    const source = path.join(root,name+'.wav');
+    // A tone stands in for audible material that the controlled VAD omits.
+    execFileSync('ffmpeg',['-v','error','-f','lavfi','-i',`aevalsrc=if(between(t\\,1\\,3)\\,${level}\\,0.1)*sin(2*PI*230*t):sample_rate=48000:duration=4`,'-y',source]);
+    const outcome = await treatParts('ffmpeg',[{file:source,denoised:true}],path.join(root,name+'-out.wav'),{pauseStyle:'short'},{ai:{vad:{binary,model:'fixture'}}});
+    results.push(outcome.removedSeconds);
+  }
+  expect(results[0]).toBeCloseTo(1.93,2);
+  expect(results[1]).toBe(0);
 });

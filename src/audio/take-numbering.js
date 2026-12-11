@@ -1,11 +1,9 @@
+/** Keep recording order independent of list order, but compact the sequence on deletion. */
 export function numberTakes(session) {
   const visible = session.takes.filter(take => take.origin !== 'generated');
-  const numbered = visible.filter(take => Number.isSafeInteger(take.number) && take.number > 0);
-  let next = numbered.reduce((max, take) => Math.max(max, take.number + 1), Math.max(1, session.nextTakeNumber || 1));
-  const unnumbered = visible.filter(take => !Number.isSafeInteger(take.number) || take.number < 1);
-  unnumbered.sort((a,b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-  for (const take of unnumbered) take.number = next++;
-  session.nextTakeNumber = next;
+  const rank = take => Number.isSafeInteger(take.number) && take.number > 0 ? take.number : Infinity;
+  visible.sort((a,b) => rank(a) - rank(b) || (a.createdAt || '').localeCompare(b.createdAt || ''));
+  visible.forEach((take, index) => { take.number = index + 1; });
+  delete session.nextTakeNumber; // Discard the previous high-water mark in existing manifests.
   return session;
 }
-
