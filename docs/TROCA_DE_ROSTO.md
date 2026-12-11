@@ -17,9 +17,8 @@ Na seção **Motor de troca de rosto**, escolha o perfil do próximo trabalho. O
 | Médio | HyperSwap 1a | Padrão em 256 px para rostos bem visíveis. |
 | Avançado | HyperSwap 1a + XSeg | Usa uma máscara extra para preservar oclusões na imagem original. |
 | Alta qualidade | HyperSwap 1a 512 + XSeg | Compõe o rosto em 512 px com quatro inferências de 256 px por face e por quadro. Usa os mesmos pesos do perfil 1a + XSeg. |
-| Avançado | HyperSwap 1b + XSeg | Variante de síntese em 256 px para comparação, com a mesma máscara extra. |
 
-A interface permite inspecionar qualquer perfil. Somente perfis com pesos verificados e com inferência sintética bem-sucedida pelo runtime isolado local podem ser enviados à fila. O teste verifica compatibilidade básica, sem estimar o tempo de um vídeo inteiro. Os pesos opcionais `xseg_1.onnx` e `hyperswap_1b_256.onnx` seguem no diretório local de modelos. O app mostra o motivo do bloqueio observado no teste.
+A interface permite inspecionar qualquer perfil. Somente perfis com pesos verificados e com inferência sintética bem-sucedida pelo runtime isolado local podem ser enviados à fila. O teste verifica compatibilidade básica, sem estimar o tempo de um vídeo inteiro. O peso opcional `xseg_1.onnx` é compartilhado pelos dois perfis com máscara de oclusão. O app mostra o motivo do bloqueio observado no teste.
 
 ## Runtime e isolamento
 
@@ -114,7 +113,7 @@ A regressão de pipeline usa fixtures que falham se qualquer interface antiga de
 
 O catálogo versionado em `src/face-swap/models.js`, integrado a `src/setup`, fixa
 URLs por commit do repositório oficial, tamanhos, SHA-256 e licenças declaradas.
-HyperSwap 1b tem 402.742.682 bytes. Nenhum peso entra no Git ou no contêiner leve.
+Nenhum peso entra no Git ou no contêiner leve.
 O destino padrão é `.tools/models/face-swap-neural/`; a raiz de ferramentas e a
 pasta personalizada da tela Troca de rosto são respeitadas.
 

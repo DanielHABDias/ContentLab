@@ -14,7 +14,7 @@ vi.mock('./local-api.js', () => ({ OFFLINE_EVENT: 'contentlab:connection', local
 const profiles = [
   { id: 'hyperswap-1a', level: 'Médio', name: 'HyperSwap 1a', description: 'Rostos bem visíveis', available: true },
   { id: 'hyperswap-1a-xseg', level: 'Avançado', name: 'HyperSwap 1a + XSeg', description: 'Máscara de oclusão', available: true },
-  { id: 'hyperswap-1b-xseg', level: 'Avançado', name: 'HyperSwap 1b + XSeg', available: false, issue: 'Peso 1b ausente' },
+  { id: 'hyperswap-1a-512', level: 'Alta qualidade', name: 'HyperSwap 1a 512 + XSeg', available: false, issue: 'Peso XSeg ausente' },
 ];
 const config = { outputDirectory: '/fixture/Downloads', ready: true, modelId: 'hyperswap-1a', profiles };
 beforeEach(() => { vi.clearAllMocks(); localApi.faceSwapStatus.mockResolvedValue(config); localApi.processingQueue.mockResolvedValue({ jobs: [] }); });
@@ -40,7 +40,7 @@ test('previews an unavailable profile, explains its issue and blocks sending eve
   localApi.faceSwapConfigure.mockResolvedValue({ ...config, modelId: 'hyperswap-1a-xseg' });
   localApi.faceSwapSelect.mockResolvedValueOnce({ id: 'photo', path: '/fixture/photo.png', url: '/photo' }).mockResolvedValueOnce({ id: 'video', path: '/fixture/video.mp4', url: '/video' });
   render(<FaceSwapScreen onOpenQueue={vi.fn()}/>);
-  const blocked = await screen.findByRole('button', { name: 'HyperSwap 1b + XSeg, Avançado' });
+  const blocked = await screen.findByRole('button', { name: 'HyperSwap 1a 512 + XSeg, Alta qualidade' });
   expect(blocked).toBeEnabled();
   expect(screen.queryByRole('combobox')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Escolher Python' })).toBeNull();
@@ -51,7 +51,7 @@ test('previews an unavailable profile, explains its issue and blocks sending eve
   fireEvent.click(blocked);
   expect(blocked).toHaveAttribute('aria-pressed', 'true');
   expect(send).toBeDisabled();
-  expect(send).toHaveAccessibleDescription('Peso 1b ausente');
+  expect(send).toHaveAccessibleDescription('Peso XSeg ausente');
   expect(localApi.faceSwapConfigure).not.toHaveBeenCalled();
   fireEvent.submit(send.closest('form'));
   expect(localApi.faceSwapStart).not.toHaveBeenCalled();
@@ -104,16 +104,16 @@ test('shows stage-specific measured frame bars and a local MP4 player for comple
 });
 
 test('unavailable card installs on demand, shows failure and retries without enabling submission', async () => {
-  const blocked = { ...profiles[2], installable: true, missingModels: ['hyperswap_1b_256.onnx'] };
+  const blocked = { ...profiles[2], installable: true, missingModels: ['xseg_1.onnx'] };
   localApi.faceSwapStatus.mockResolvedValue({ ...config, profiles: [...profiles.slice(0, 2), blocked], installJobs: [] });
   localApi.faceSwapInstall.mockImplementation(async () => {
-    localApi.faceSwapStatus.mockResolvedValue({ ...config, profiles: [...profiles.slice(0, 2), blocked], installJobs: [{ id: 'setup_fixture', itemId: 'face-hyperswap_1b_256', label: 'HyperSwap', state: 'failed', phase: 'Falhou', error: 'SHA-256 inválido', total: 100, received: 100 }] });
+    localApi.faceSwapStatus.mockResolvedValue({ ...config, profiles: [...profiles.slice(0, 2), blocked], installJobs: [{ id: 'setup_fixture', itemId: 'face-xseg_1', label: 'XSeg', state: 'failed', phase: 'Falhou', error: 'SHA-256 inválido', total: 100, received: 100 }] });
   });
   render(<FaceSwapScreen/>);
-  fireEvent.click(await screen.findByRole('button', { name: 'HyperSwap 1b + XSeg, Avançado' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'HyperSwap 1a 512 + XSeg, Alta qualidade' }));
   fireEvent.click(screen.getByRole('button', { name: 'Baixar e instalar' }));
   expect(await screen.findByText(/SHA-256 inválido/)).toBeVisible();
-  expect(localApi.faceSwapInstall).toHaveBeenCalledWith({ modelId: 'hyperswap-1b-xseg' });
+  expect(localApi.faceSwapInstall).toHaveBeenCalledWith({ modelId: 'hyperswap-1a-512' });
   expect(screen.getByRole('button', { name: /Enviar troca de rosto/ })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
   await waitFor(() => expect(localApi.setupResume).toHaveBeenCalledWith({ jobId: 'setup_fixture' }));

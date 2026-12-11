@@ -464,7 +464,9 @@ export class SetupService {
     try {
       const value = JSON.parse(await readFile(this.stateFile, 'utf8'));
       if (value.schema !== STATE_SCHEMA) throw new Error('schema');
-      return { schema: STATE_SCHEMA, items: value.items || {}, optionalModels: value.optionalModels || { enabled: false, ids: [] }, calibration: value.calibration || {}, onboarding: { completedAt: null, dismissedAt: null, ...value.onboarding } };
+      const optionalModels = value.optionalModels || { enabled: false, ids: [] };
+      const optionalIds = new Set(this.catalog.filter(item => item.runtime === 'face-model').map(item => item.id));
+      return { schema: STATE_SCHEMA, items: value.items || {}, optionalModels: { enabled: optionalModels.enabled, ids: (optionalModels.ids || []).filter(id => optionalIds.has(id)) }, calibration: value.calibration || {}, onboarding: { completedAt: null, dismissedAt: null, ...value.onboarding } };
     } catch (error) {
       if (error.code !== 'ENOENT' && error.message !== 'schema' && !(error instanceof SyntaxError)) throw error;
       return { schema: STATE_SCHEMA, items: {}, onboarding: { completedAt: null, dismissedAt: null } };

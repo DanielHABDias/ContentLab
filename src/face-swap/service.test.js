@@ -134,12 +134,17 @@ test('exposes failed probes, rejects unavailable models and keeps the chosen mod
   const { app, input, adapter } = await fixture();
   const medium = 'hyperswap-1a';
   const advanced = 'hyperswap-1a-xseg';
-  const unavailable = 'hyperswap-1b-xseg';
+  const unavailable = 'hyperswap-1a-512';
+  const retired = 'hyperswap-1b-xseg';
   adapter.check.mockImplementation(async ({ modelId }) => {
     if (modelId === unavailable) throw Object.assign(new Error('Modelo ausente'), { code: 'MODELS_MISSING' });
     return { version: 'fixture' };
   });
-  expect(await app.faceSwapStatus()).toMatchObject({ modelId: medium, profiles: expect.arrayContaining([expect.objectContaining({ id: unavailable, available: false, issue: 'Modelo ausente', level: 'Avançado', name: expect.any(String), description: expect.any(String) })]) });
+  const status = await app.faceSwapStatus();
+  expect(status.profiles.map(item => item.id)).toEqual([medium, advanced, unavailable]);
+  expect(status).toMatchObject({ modelId: medium, profiles: expect.arrayContaining([expect.objectContaining({ id: unavailable, available: false, issue: 'Modelo ausente', level: 'Alta qualidade', name: expect.any(String), description: expect.any(String) })]) });
+  await expect(app.faceSwapInstall({ modelId: retired })).rejects.toMatchObject({ code: 'INVALID_MODEL' });
+  await expect(app.faceSwapStart({ ...input, modelId: retired })).rejects.toMatchObject({ code: 'INVALID_MODEL' });
   await expect(app.faceSwapConfigure({ modelId: unavailable })).rejects.toMatchObject({ code: 'MODELS_MISSING' });
   await expect(app.faceSwapStart({ ...input, modelId: unavailable })).rejects.toMatchObject({ code: 'MODELS_MISSING' });
   await expect(app.faceSwapConfigure({ modelId: 'toString' })).rejects.toMatchObject({ code: 'INVALID_MODEL' });

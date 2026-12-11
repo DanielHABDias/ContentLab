@@ -13,7 +13,7 @@ const repo = process.cwd();
 await mkdir(path.join(repo, '.contentlab'), { recursive: true });
 const root = await mkdtemp(path.join(repo, '.contentlab/qa-model-install-'));
 const models = path.join(root, 'models'); await mkdir(models);
-for (const item of faceModelCatalog().filter(item => !item.id.includes('hyperswap_1b'))) {
+for (const item of faceModelCatalog().filter(item => item.id !== 'face-xseg_1')) {
   await symlink(path.join(repo, '.tools', item.destination), path.join(models, path.basename(item.destination)));
 }
 const execute = promisify(execFile);
@@ -26,13 +26,13 @@ const server = createContentLabServer({ application: app, staticDirectory: path.
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}/api/v1`;
 try {
-  const response = await fetch(base + '/face-swap/install', { method: 'POST', headers: { 'content-type': 'application/json', 'x-contentlab-client': '1' }, body: JSON.stringify({ modelId: 'hyperswap-1b-xseg' }) });
+  const response = await fetch(base + '/face-swap/install', { method: 'POST', headers: { 'content-type': 'application/json', 'x-contentlab-client': '1' }, body: JSON.stringify({ modelId: 'hyperswap-1a-xseg' }) });
   assert.equal(response.ok, true);
   const jobs = await response.json(); console.log(`Isolated official download and CPU inference: ${root}`);
   const result = await Promise.all(jobs.map(job => setup.waitFor(job.id)));
   assert.equal(result.every(job => job.state === 'completed'), true, JSON.stringify(result));
   const status = await (await fetch(base + '/face-swap')).json();
-  const profile = status.profiles.find(item => item.id === 'hyperswap-1b-xseg');
+  const profile = status.profiles.find(item => item.id === 'hyperswap-1a-xseg');
   assert.equal(profile.available, true, profile.issue);
   assert.deepEqual(app.mediaOps.jobs.list(), []);
   console.log(JSON.stringify({ root, profile, jobs: result.map(({ itemId, state, received, total }) => ({ itemId, state, received, total })), processingQueue: 'empty', activeInstallation: 'untouched' }, null, 2));

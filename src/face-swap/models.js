@@ -42,11 +42,6 @@ const XSEG = {
   sha256: 'c4d1498b8a03b5fe2a3a5d2ef2a0402ab03bd51edaf5b2d8d5fb764702a97dd3',
   license: 'GPL-3.0 (declared)',
 };
-const HYPERSWAP_1B = {
-  file: 'hyperswap_1b_256.onnx',
-  sha256: '5124031789c42f71b9558fb71954ef7aedb6da7ed9fac79293e23c61a792a73e',
-  license: 'ResearchRAIL (declared)',
-};
 
 export const FACE_PROFILES = [
   {
@@ -64,11 +59,6 @@ export const FACE_PROFILES = [
     description: 'Combina quatro passagens do HyperSwap para compor o rosto em 512 px. Indicado para close, com maior custo por quadro.',
     models: [...FACE_MODELS, XSEG], occlusion: true, cropSize: 512,
   },
-  {
-    id: 'hyperswap-1b-xseg', level: 'Avançado', name: 'HyperSwap 1b + XSeg',
-    description: 'Modelo alternativo de 256 px com máscara de oclusão. Compare com o 1a no mesmo vídeo.',
-    models: [HYPERSWAP_1B, ...FACE_MODELS.slice(1), XSEG], occlusion: true,
-  },
 ];
 
 export const DEFAULT_FACE_PROFILE = FACE_PROFILES[0].id;
@@ -81,13 +71,13 @@ const MODEL_RELEASES = {
   '3.3.0': '6271ab1c4619ceb2e534d65e0ec973f22a9aec38',
 };
 const MODEL_SIZES = {
-  'hyperswap_1a_256.onnx': 402742682, 'hyperswap_1b_256.onnx': 402742682,
+  'hyperswap_1a_256.onnx': 402742682,
   'arcface_w600k_r50.onnx': 174388474, 'yoloface_8n.onnx': 12659761,
   '2dfan4.onnx': 97904803, 'fan_68_5.onnx': 944321, 'xseg_1.onnx': 70324286,
 };
 export const faceModelId = file => `face-${file.replace(/\.onnx$/, '')}`;
 export function faceModelCatalog() {
-  return [...FACE_MODELS, HYPERSWAP_1B, XSEG].map(model => {
+  return [...FACE_MODELS, XSEG].map(model => {
     const release = model.file.startsWith('hyperswap') ? '3.3.0' : model === XSEG ? '3.1.0' : '3.0.0';
     const revision = MODEL_RELEASES[release];
     const origin = `https://huggingface.co/facefusion/models-${release}`;
