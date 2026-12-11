@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { afterEach, expect, test } from 'vitest';
 import { writeFile } from 'node:fs/promises';
-import { VoiceProfileStore, VoxCPMVoice, editPlan, finishFilters, measureAudio, normalizeTreatment, renderParts, scenesFromScript, treatParts } from './narration-service.js';
+import { NarrationStore, VoiceProfileStore, VoxCPMVoice, editPlan, finishFilters, measureAudio, normalizeTreatment, renderParts, scenesFromScript, treatParts } from './narration-service.js';
 
 const roots = [];
 afterEach(async () => Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))));
@@ -154,4 +154,21 @@ execFileSync('ffmpeg',['-v','error','-i',input,'-t',String(duration-.03),'-af','
   for (let i = 0; i < live.length; i+=4) error=Math.max(error,Math.abs(tail.readFloatLE(i)-live.readFloatLE(i)*gain));
   expect(error).toBeLessThan(0.0002);
 
+});
+
+test('numeração começa em 1 e não muda ao reordenar ou excluir takes', async () => {
+  const { root } = await setup();
+  const store = new NarrationStore(root);
+  await store.mutate(undefined, session => session.takes.push(
+    { id:'take_aaaaaaa', origin:'recording' },
+    { id:'take_generated', origin:'generated' },
+    { id:'take_bbbbbbb', origin:'import' },
+  ));
+  await store.mutate(undefined, session => session.takes.reverse());
+  expect((await store.read()).takes.map(take => take.number)).toEqual([2, undefined, 1]);
+  await store.mutate(undefined, session => {
+    session.takes = session.takes.filter(take => take.id !== 'take_bbbbbbb');
+    session.takes.push({ id:'take_ccccccc', origin:'recording' });
+  });
+  expect((await store.read()).takes.map(take => take.number)).toEqual([undefined, 1, 3]);
 });

@@ -460,6 +460,19 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .recorder-indicator { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: #6a8a9b; }
 .recorder-indicator.live { background: #fa768b; box-shadow: 0 0 0 4px #fa768b20; }
 .recorder-time { margin-left: auto; color: #dbebf6; font-size: 25px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.recorder-level { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; color: #9aaebe; font-size: 12px; }
+.recorder-level label { display: grid; gap: 5px; flex: 0 1 240px; }
+.recorder-level meter { appearance: none; width: 100%; height: 8px; }
+.recorder-level meter::-webkit-meter-bar { background: #273546; border: 0; border-radius: 8px; }
+.recorder-level meter::-webkit-meter-optimum-value,
+.recorder-level meter::-webkit-meter-suboptimum-value,
+.recorder-level meter::-webkit-meter-even-less-good-value { background: var(--lime); border-radius: 8px; }
+.recorder-level[data-hot="true"] meter::-webkit-meter-suboptimum-value,
+.recorder-level[data-hot="true"] meter::-webkit-meter-even-less-good-value { background: #fa9b76; }
+.take-source-switch { display: inline-flex; align-items: center; gap: 6px; padding: 3px 2px; border: 0; background: none; color: inherit; cursor: pointer; font-size: 12px; }
+.take-source-switch[aria-checked="true"] .switch { background: var(--lime); }
+.take-source-switch[aria-checked="true"] .switch::after { transform: translateX(16px); background: #09090d; }
+.take-source-switch:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
 .recorder-hint { margin: 12px 0 0; color: #9aaebe; font-size: 13px; line-height: 1.6; }
 .recorder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
 .recorder-finish { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-top: 18px; padding-top: 18px; border-top: 1px solid #334254; }
@@ -927,3 +940,5 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .thumbnail-editor-discard { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; font-size: 14px; }
 @media (max-width: 900px) { .thumbnail-editor { width: 100vw; height: 100vh; border-radius: 0; } .thumbnail-editor-body { grid-template-columns: 1fr; overflow-y: auto; } .thumbnail-editor-panel { border-left: 0; border-top: 1px solid var(--line); overflow: visible; } }
 .thumbnail-editor input[type=color]{width:100%;height:36px}
+
+.take-number { display: inline-block; padding: 2px 6px; margin-right: 7px; border: 1px solid #536333; border-radius: 6px; background: #25301b; color: var(--lime); font-variant-numeric: tabular-nums; }

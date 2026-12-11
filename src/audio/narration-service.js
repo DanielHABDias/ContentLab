@@ -1,3 +1,4 @@
+import { numberTakes } from './take-numbering.js';
 import { scriptChapters } from '../core/script.js';
 import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -182,7 +183,7 @@ export function generationKey({ model = 'voxcpm2', profile, text }) {
   return createHash('sha256').update(JSON.stringify({ model, profile: profile.id, sample: profile.sampleSha256, reference: profile.referenceText, text: text.trim() })).digest('hex').slice(0, 32);
 }
 
-const EMPTY = () => ({ schema: 'contentlab-narration-v1', revision: 0, takes: [], treatment: { ...DEFAULT_TREATMENT }, assembled: null });
+const EMPTY = () => ({ nextTakeNumber: 1, schema: 'contentlab-narration-v1', revision: 0, takes: [], treatment: { ...DEFAULT_TREATMENT }, assembled: null });
 
 /**
  * Sessão de narração do projeto em `<projeto>/narration/`: takes com original
@@ -195,7 +196,7 @@ export class NarrationStore {
   constructor(projectDirectory) { this.root = path.join(path.resolve(projectDirectory), 'narration'); this.manifest = path.join(this.root, 'narration.json'); }
 
   async read() {
-    try { return { ...EMPTY(), ...JSON.parse(await readFile(this.manifest, 'utf8')) }; }
+    try { return numberTakes({ ...EMPTY(), ...JSON.parse(await readFile(this.manifest, 'utf8')) }); }
     catch (error) { if (error.code === 'ENOENT') return EMPTY(); throw error; }
   }
 
@@ -206,6 +207,7 @@ export class NarrationStore {
       const session = await this.read();
       if (baseRevision !== undefined && baseRevision !== null && baseRevision !== session.revision) throw Object.assign(new Error(`A narração mudou (revisão ${session.revision}); recarregue antes de salvar`), { code: 'NARRATION_CONFLICT' });
       const result = await change(session);
+      numberTakes(session);
       session.revision += 1;
       await mkdir(this.root, { recursive: true });
       const temporary = `${this.manifest}.${randomUUID()}.tmp`;

@@ -449,3 +449,29 @@ test('cancelar edição de take existente preserva a gravação', async () => {
   expect(localApi.deleteTake).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Excluir Abertura' })).toBeInTheDocument();
 });
+
+test('um interruptor troca a fonte do mesmo player sem perder o ponto de escuta', async () => {
+  const initial = state();
+  initial.narration.takes[0].capture = 'deepfilternet3-pcm-v2';
+  localApi.narration.mockResolvedValue(initial);
+  render(<NarrationStudio details={details('creator')} setup={setup()}/>);
+  const toggle = await screen.findByRole('switch', {name:'Ouvir áudio bruto'});
+  const player = screen.getByRole('group', {name:'Ouvir Abertura'}).querySelector('audio');
+  expect(player.closest('.wave-player').querySelector('.wave-clock').nextElementSibling).toBe(toggle);
+  expect(screen.getByText('#1', {exact:true})).toBeInTheDocument();
+  expect(screen.getByText('#2', {exact:true})).toBeInTheDocument();
+  player.currentTime = 2.4;
+  expect(toggle).toHaveAttribute('aria-checked','false');
+  expect(new URL(player.src).searchParams.has('original')).toBe(false);
+  expect(screen.queryByRole('meter', {name:'Nível do microfone'})).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(screen.getByRole('group', {name:'Ouvir entrada bruta de Abertura'}).querySelector('audio')).toBe(player);
+  expect(toggle).toHaveAttribute('aria-checked','true');
+  expect(new URL(player.src).searchParams.get('original')).toBe('1');
+  player.currentTime = 0;
+  fireEvent.loadedMetadata(player);
+  expect(player.currentTime).toBe(2.4);
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-checked','false');
+  expect(new URL(player.src).searchParams.has('original')).toBe(false);
+});

@@ -1,6 +1,7 @@
 import { NarrationRecorder as Recorder } from './NarrationRecorder.jsx';
 import { WaveAudioPlayer } from './WaveAudioPlayer.jsx';
 import { AudioTakeEditor } from './AudioTakeEditor.jsx';
+import { numberTakes } from '../audio/take-numbering.js';
 import { editDuration, takeSegments } from '../audio/audio-edits.js';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, AudioLines, Check, FolderOpen, Loader2, Gauge, Headphones, Lock, Mic, Pause, Play, Scissors, Sparkles, Square, Trash2, Upload, Volume2, Wand2, Wind, X } from 'lucide-react';
@@ -123,7 +124,7 @@ function NarratorChoice({ project, profiles, path, onUpdated, onOpenVoice }) {
 function TakesSection({ projectPath, narration, act, base }) {
   const [editing, setEditing] = useState(null); const [deleting, setDeleting] = useState(null);
   const [pendingRecordingId, setPendingRecordingId] = useState(null);
-  const takes = narration.takes.filter(take => take.id !== pendingRecordingId);
+  const takes = numberTakes({ ...narration, takes: narration.takes.map(take => ({ ...take })) }).takes.filter(take => take.id !== pendingRecordingId);
   const closeEditor = async () => {
     if (editing.id === pendingRecordingId) {
       const result = await act(() => localApi.deleteTake({ ...base, takeId: editing.id }), 'Gravação descartada.');
@@ -139,12 +140,36 @@ function TakesSection({ projectPath, narration, act, base }) {
     <div className="recording-script-shortcut"><div><strong>Roteiro na segunda tela</strong><small>Deixe as falas abertas enquanto grava aqui.</small></div><NarrationReaderLink projectPath={projectPath}/></div>
     <Recorder key={projectPath} projectPath={projectPath} onDone={async take => { if (take) setPendingRecordingId(take.id); await act(async () => null); if (take) setEditing(take); }}/>
     {takes.length ? <ol className="media-list take-list">{takes.map((take, index) => <li key={take.id}>
-      <span><strong>{take.name}</strong><small>{ORIGINS[take.origin]} · {clock(editDuration(takeSegments(take)))}{take.trim ? ` · usa ${clock(take.trim.start)}–${clock(take.trim.end)}` : ''}{take.stale ? ' · texto da cena mudou' : ''}</small><WaveAudioPlayer src={fileUrl(projectPath, { take: take.id })} label={`Ouvir ${take.name}`} duration={take.durationSeconds} segments={takeSegments(take)}/>{take.capture && <details><summary>Ouvir entrada bruta, sem limpeza</summary><WaveAudioPlayer src={fileUrl(projectPath, { take: take.id, original: '1' })} label={`Ouvir entrada bruta de ${take.name}`} duration={take.durationSeconds}/></details>}</span>
+      <span><strong>{take.number && <span className="take-number" title="Número original do take">#{take.number}</span>}{take.name}</strong><small>{ORIGINS[take.origin]} · {clock(editDuration(takeSegments(take)))}{take.trim ? ` · usa ${clock(take.trim.start)}–${clock(take.trim.end)}` : ''}{take.stale ? ' · texto da cena mudou' : ''}</small><TakePlayback projectPath={projectPath} take={take}/></span>
       <span className="take-actions"><button className="icon-button" aria-label={`Subir ${take.name}`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={16}/></button><button className="icon-button" aria-label={`Descer ${take.name}`} disabled={index === takes.length - 1} onClick={() => move(index, 1)}><ArrowDown size={16}/></button><button className="mini-button" onClick={() => setEditing(take)}>Editar</button><button className="icon-button" aria-label={`Excluir ${take.name}`} onClick={() => setDeleting(take)}><Trash2 size={16}/></button></span>
     </li>)}</ol> : <div className="empty-state"><strong>Nenhum take ainda.</strong><span>Grave pelo microfone ou importe um áudio. Os originais nunca são alterados.</span></div>}
     {editing && <AudioTakeEditor src={fileUrl(projectPath, { take: editing.id })} take={editing} onClose={closeEditor} onSave={async values => { const result = await act(() => localApi.updateTake({ ...base, takeId: editing.id, ...values }), 'Take atualizado.'); if (result) { setPendingRecordingId(null); setEditing(null); } else throw new Error('Não foi possível salvar. Confira o aviso da narração e tente novamente.'); }}/>}
     {deleting && <ConfirmDialog title="Excluir take" message={`“${deleting.name}” e o arquivo dele serão apagados deste projeto.`} confirm="Excluir take" onClose={() => setDeleting(null)} onConfirm={async () => { await act(() => localApi.deleteTake({ ...base, takeId: deleting.id }), 'Take excluído.'); setDeleting(null); }}/>}
   </section>;
+}
+
+function TakePlayback({ projectPath, take }) {
+  const [raw, setRaw] = useState(false);
+  const player = useRef(null);
+  const pending = useRef(null);
+  const src = fileUrl(projectPath, { take: take.id, ...(raw ? { original: '1' } : {}) });
+  const switchSource = () => {
+    const node = player.current;
+    if (node && !pending.current) pending.current = { time: node.currentTime, playing: !node.paused };
+    setRaw(previous => !previous);
+  };
+  const restorePosition = node => {
+    const previous = pending.current;
+    if (!previous || (node.currentSrc && node.currentSrc !== new URL(src, window.location.href).href)) return;
+    pending.current = null;
+    node.currentTime = Math.min(previous.time, Number.isFinite(node.duration) ? node.duration : previous.time);
+    if (previous.playing) node.play().catch(() => {});
+  };
+  const sourceSwitch = take.capture && <button type="button" role="switch" aria-checked={raw} aria-label="Ouvir áudio bruto" onClick={switchSource} className="take-source-switch">
+    <span className="switch" aria-hidden="true"/> Bruto
+  </button>;
+  return <WaveAudioPlayer ref={player} src={src} label={raw ? `Ouvir entrada bruta de ${take.name}` : `Ouvir ${take.name}`}
+    duration={take.durationSeconds} segments={takeSegments(take)} onSourceReady={restorePosition} controlsAfterTime={sourceSwitch}/>;
 }
 
 const seconds = value => `${value.toFixed(value < 1 ? 2 : 1).replace('.', ',')} s`;

@@ -49,7 +49,7 @@ function displayPeaks(wave, spans, duration, count) {
 }
 
 /** Mesmo player em takes, previews, biblioteca e amostras; áudio real, sem ondas decorativas. */
-export const WaveAudioPlayer = forwardRef(function WaveAudioPlayer({ src, label, duration: knownDuration = 0, segments, selection, onSelect, zoom = 1 }, forwardedRef) {
+export const WaveAudioPlayer = forwardRef(function WaveAudioPlayer({ src, label, duration: knownDuration = 0, segments, selection, onSelect, onSourceReady, controlsAfterTime, zoom = 1 }, forwardedRef) {
   const audio = useRef(null); const root = useRef(null); const waveScroll = useRef(null); const drag = useRef(null);
   const [wave, setWave] = useState(null); const [waveError, setWaveError] = useState('');
   const [error, setError] = useState(''); const [position, setPosition] = useState(0);
@@ -115,7 +115,7 @@ export const WaveAudioPlayer = forwardRef(function WaveAudioPlayer({ src, label,
     return () => cancelAnimationFrame(frame);
   }, [playing, signature, length]);
   return <div className={`wave-player ${onSelect ? 'wave-editable' : ''}`} ref={root} role="group" aria-label={label}>
-    <audio ref={node => { audio.current = node; if (typeof forwardedRef === 'function') forwardedRef(node); else if (forwardedRef) forwardedRef.current = node; }} src={src} preload="metadata" onLoadedMetadata={event => { if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration); event.currentTarget.volume = volume; event.currentTarget.playbackRate = rate; }} onTimeUpdate={updatePlayback} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setPosition(length); }} onError={() => setError('Áudio indisponível ou em formato não suportado.')}/>
+    <audio ref={node => { audio.current = node; if (typeof forwardedRef === 'function') forwardedRef(node); else if (forwardedRef) forwardedRef.current = node; }} src={src} preload="metadata" onLoadedMetadata={event => { if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration); event.currentTarget.volume = volume; event.currentTarget.playbackRate = rate; onSourceReady?.(event.currentTarget); }} onTimeUpdate={updatePlayback} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setPosition(length); }} onError={() => setError('Áudio indisponível ou em formato não suportado.')}/>
     <div className="wave-scroll" ref={waveScroll} tabIndex={onSelect ? 0 : undefined} role={onSelect ? 'region' : undefined} aria-label={onSelect ? 'Navegação horizontal da onda' : undefined}><div className="wave-track" style={{ width: `${zoom * 100}%` }} aria-label={`Onda do áudio: ${label}`} role="group"
       onPointerDown={event => { if (event.button !== 0 || !length) return; const start = trackTime(event); drag.current = start; event.currentTarget.setPointerCapture?.(event.pointerId); if (onSelect) onSelect({ start, end: start }); else seek(start); }}
       onPointerMove={event => { if (drag.current === null) return; const end = trackTime(event); if (onSelect) onSelect({ start: Math.min(drag.current, end), end: Math.max(drag.current, end) }); else seek(end); }}
@@ -128,7 +128,7 @@ export const WaveAudioPlayer = forwardRef(function WaveAudioPlayer({ src, label,
     </div></div>
     {onSelect && <p className="wave-pan-hint">Arraste para selecionar · Amplie no Zoom e use a roda do mouse para navegar</p>}
     <input className={`wave-seek ${onSelect ? 'sr-only' : ''}`} type="range" aria-label={`Posição: ${label}`} min="0" max={length || 0} step="0.01" value={Math.min(length, position)} onChange={event => seek(Number(event.target.value))}/>
-    <div className="wave-controls"><button type="button" className="icon-button" onClick={toggle} aria-label={playing ? `Pausar: ${label}` : `Reproduzir: ${label}`}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button><output className="wave-clock">{timeLabel(position)} / {timeLabel(length)}</output>
+    <div className="wave-controls"><button type="button" className="icon-button" onClick={toggle} aria-label={playing ? `Pausar: ${label}` : `Reproduzir: ${label}`}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button><output className="wave-clock">{timeLabel(position)} / {timeLabel(length)}</output>{controlsAfterTime}
       <label className="wave-volume"><Volume2 size={15} aria-hidden="true"/><span className="sr-only">Volume: {label}</span><input type="range" min="0" max="1" step="0.05" value={volume} onChange={event => { const value = Number(event.target.value); setVolume(value); audio.current.volume = value; }}/></label>
       <label><span className="sr-only">Velocidade: {label}</span><select aria-label={`Velocidade: ${label}`} value={rate} onChange={event => { const value = Number(event.target.value); setRate(value); audio.current.playbackRate = value; }}>{[0.75, 1, 1.25, 1.5, 2].map(value => <option key={value} value={value}>{value}×</option>)}</select></label>
     </div>
