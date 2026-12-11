@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { afterEach, expect, test } from 'vitest';
 import { writeFile } from 'node:fs/promises';
-import { NarrationStore, VoiceProfileStore, VoxCPMVoice, editPlan, finishFilters, measureAudio, normalizeTreatment, renderParts, scenesFromScript, treatParts } from './narration-service.js';
+import { NarrationStore, VoiceProfileStore, VoxCPMVoice, editPlan, measureAudio, normalizeTreatment, renderParts, scenesFromScript, treatParts } from './narration-service.js';
 
 const roots = [];
 afterEach(async () => Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))));
@@ -22,8 +22,6 @@ test('tratamento valida parâmetros, aceita o formato antigo e mede loudness e p
   expect(() => normalizeTreatment({ volumePercent: 250 })).toThrow(/Volume/);
   expect(() => normalizeTreatment({ maxPauseSeconds: 5 })).toThrow(/Pausa/);
   expect(normalizeTreatment({ trimSilence: false, preset: 'warm' })).toEqual({ pauseStyle: 'original', volumePercent: 100 });
-  expect(finishFilters({ pauseStyle: 'original', volumePercent: 100 }, -26, -5)).toEqual(['volume=4dB']);
-  await expect(treatParts('ffmpeg', [{ file: a }], path.join(root, 'x.wav'), {pauseStyle:'original'})).rejects.toMatchObject({ code: 'DEPENDENCY_MISSING' });
   const progress = [];
   const { target: treated } = await treatParts('ffmpeg', [{ file: a, denoised:true }], path.join(root, 'tratado.wav'), {pauseStyle:'original'}, { onProgress: value => progress.push(value) });
   expect(progress[0]).toMatchObject({ done: 0, phase: 'Juntando takes' });
@@ -31,8 +29,14 @@ test('tratamento valida parâmetros, aceita o formato antigo e mede loudness e p
   expect(progress.find(value => value.phase === 'Salvando a narração final').done).toBeLessThan(progress.at(-1).total);
   expect(progress.every((value, index) => !index || value.done >= progress[index - 1].done)).toBe(true);
   const measures = await measureAudio({}, treated);
-  expect(measures.integratedLufs).toBeCloseTo(-16, 0);
-  expect(measures.truePeakDb).toBeLessThanOrEqual(-1);
+  const original = await measureAudio({}, a);
+  expect(measures.integratedLufs).toBeCloseTo(original.integratedLufs, 1);
+  expect(measures.truePeakDb).toBeCloseTo(original.truePeakDb, 1);
+  const boosted = await treatParts('ffmpeg', [{file:a,denoised:true}], path.join(root,'manual.wav'), {pauseStyle:'original',volumePercent:125});
+  const decode = file => execFileSync('ffmpeg',['-v','error','-i',file,'-f','f32le','-']);
+  const unchanged=decode(treated), raised=decode(boosted.target);
+  expect(raised.length).toBe(unchanged.length);
+  for (const offset of [4, 100, 2000]) expect(raised.readFloatLE(offset)).toBeCloseTo(unchanged.readFloatLE(offset)*1.25, 6);
 });
 
 test('plano de edição encurta pausas preservando o som entre as falas', () => {
@@ -41,7 +45,7 @@ test('plano de edição encurta pausas preservando o som entre as falas', () => 
   expect(both.pieces).toEqual([{start:0,end:.2},{start:.42,end:2.22},{start:4.92,end:6.34}]);
   expect(both.removedSeconds).toBeCloseTo(3.58, 2);
   const short=editPlan(speech,7,{pauseStyle:'short'});
-  expect(short.pieces).toEqual([{start:0,end:.08},{start:.488,end:2.058},{start:4.988,end:6.108}]);
+  expect(short.pieces).toEqual([{start:0,end:.08},{start:.488,end:2.058},{start:4.988,end:6.228}]);
   expect((short.pieces[1].end-2)+(5-short.pieces[2].start)).toBeCloseTo(.07, 3);
   expect(short.removedSeconds).toBeGreaterThan(both.removedSeconds);
   expect(editPlan(speech, 7, { pauseStyle: 'calm' }).removedSeconds).toBeLessThan(both.removedSeconds);
@@ -109,20 +113,35 @@ test('sem systemd usa só prioridade baixa', () => {
   expect(voice.command(plan({ memoryGuard: 'none' }), ['--x'])).toEqual(['nice', ['-n', '15', 'contentlab-voice', '--x']]);
 });
 
-test('Q8 usa o motor nativo, a mesma referência e só promove o WAV depois de validar', async () => {
+test('Q8 converte a referência float para PCM16 sem alterar o perfil', async () => {
   const { root, a } = await setup(); const calls = [];
+  const original = path.join(root, 'sample.wav');
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', a, '-c:a', 'pcm_f32le', '-ar', '48000', '-ac', '1', original]);
+  const originalBytes = await readFile(original);
   const base = path.join(root, 'base.gguf'); const acoustic = path.join(root, 'acoustic.gguf');
   await writeFile(base, 'weights'); await writeFile(acoustic, 'weights');
+  let fail = false;
   const spawnFile = (command, args, options, callback) => {
     calls.push({ command, args });
+    const prompt = args[args.indexOf('--prompt-wav') + 1];
+    const info = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,sample_rate,channels,duration', '-of', 'json', prompt], { encoding: 'utf8' })).streams[0];
+    expect(info).toMatchObject({ codec_name: 'pcm_s16le', sample_rate: '48000', channels: 1, duration: '4.000000' });
+    if (fail) { callback(new Error('VoxCPM2 falhou'), '', 'Falha no motor'); return; }
     const output = args[args.indexOf('--output') + 1];
     execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', a, '-ar', '48000', '-ac', '1', output]);
     callback(null, '', 'WAV saved');
   };
   const voice = new VoxCPMVoice({ runtime: 'native', runner: await runner(root), modelPath: base, acousticPath: acoustic, planner: async () => plan(), spawnFile, platform: 'linux' });
   const output = path.join(root, 'q8.wav');
-  expect(await voice.generate({ text: 'Texto novo', profile: consented(a), output })).toMatchObject({ model: 'voxcpm2-q8-v1', audioSeconds: 4 });
-  expect(calls[0].args).toEqual(expect.arrayContaining(['--cpu', '--stream', '--prompt-wav', a, '--prompt-text', 'Olá, eu sou o Daniel.', base, acoustic]));
+  expect(await voice.generate({ text: 'Texto novo', profile: consented(original), output })).toMatchObject({ model: 'voxcpm2-q8-v1', audioSeconds: 4 });
+  const promptPath = call => call.args[call.args.indexOf('--prompt-wav') + 1];
+  expect(calls[0].args).toEqual(expect.arrayContaining(['--cpu', '--stream', '--prompt-wav', '--prompt-text', 'Olá, eu sou o Daniel.', base, acoustic]));
+  expect(promptPath(calls[0])).not.toBe(original);
+  await expect(stat(promptPath(calls[0]))).rejects.toMatchObject({ code: 'ENOENT' });
+  fail = true;
+  await expect(voice.generate({ text: 'Outra frase', profile: consented(original), output })).rejects.toThrow('Falha no motor');
+  await expect(stat(promptPath(calls[1]))).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await readFile(original)).toEqual(originalBytes);
   expect((await stat(output)).size).toBeGreaterThan(100);
   await expect(stat(`${output}.partial.wav`)).rejects.toMatchObject({ code: 'ENOENT' });
 });
@@ -134,31 +153,12 @@ test('monta vários intervalos do mesmo arquivo na ordem exata, sem alterar o or
   expect(await readFile(a)).toEqual(before);
 });
 
-test('mixed assembly only denoises raw parts and preserves duration after model delay compensation', async () => {
-  const { root, a, b } = await setup(); const log = path.join(root,'filter-calls.json'); const binary = path.join(root,'fake-filter.mjs');
-  await writeFile(binary, `#!/usr/bin/env node
-import {mkdirSync,appendFileSync} from 'node:fs';import path from 'node:path';import{execFileSync}from'node:child_process';
-const args=process.argv.slice(2),input=args.at(-1),out=args[args.indexOf('--output-dir')+1];mkdirSync(out,{recursive:true});
-const duration=Number(execFileSync('ffprobe',['-v','error','-show_entries','format=duration','-of','default=nw=1:nk=1',input],{encoding:'utf8'}));
-appendFileSync(${JSON.stringify(log)},JSON.stringify({duration})+'\\n');
-// Emulate the native CLI's 30 ms shorter output when compensating delay.
-execFileSync('ffmpeg',['-v','error','-i',input,'-t',String(duration-.03),'-af','volume=0.5','-c:a','pcm_f32le','-y',path.join(out,path.basename(input))]);
-`, { mode: 0o755 });
-  const output=path.join(root,'mixed.wav');
-  const live48 = path.join(root,'live48.wav'); await renderParts('ffmpeg',[{file:b}],live48);
-  await treatParts('ffmpeg',[{file:a,start:0,end:1},{file:live48,denoised:true}],output,{aiDenoise:true,removeBreaths:false,trimPauses:false,compress:false,normalize:false},{ai:{deepFilter:binary}});
-  const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);
-  expect(calls).toHaveLength(1);expect(calls[0].duration).toBeCloseTo(4.2,2);
-  expect((await measureAudio({},output)).durationSeconds).toBeCloseTo(2,3);
-  const decode = (file, filters) => execFileSync('ffmpeg',['-v','error','-i',file,...(filters?['-af',filters]:[]),'-f','f32le','-']);
-  const live=decode(live48), tail=decode(output,'atrim=start=1');
-  expect(tail.length).toBe(live.length);
-  // Only a constant gain applies to the already-cleaned half.
-  const gain = tail.readFloatLE(400) / live.readFloatLE(400);
-  let error = 0;
-  for (let i = 0; i < live.length; i+=4) error=Math.max(error,Math.abs(tail.readFloatLE(i)-live.readFloatLE(i)*gain));
-  expect(error).toBeLessThan(0.0002);
-
+test('a montagem junta arquivos sem limpeza adicional mesmo se o take ainda estiver bruto', async () => {
+  const {root,a,b}=await setup();
+  const takes=[{file:a,start:0,end:1},{file:b}];
+  const expected=await renderParts('ffmpeg',takes,path.join(root,'expected.wav'));
+  const {target}=await treatParts('ffmpeg',takes,path.join(root,'done.wav'),{pauseStyle:'original'},{ai:{deepFilter:'/must-not-be-called'}});
+  expect(await readFile(target)).toEqual(await readFile(expected));
 });
 
 test('numeração segue a ordem de gravação, fecha lacunas e reinicia após apagar tudo', async () => {
@@ -187,13 +187,23 @@ test('corta silêncio confirmado mas preserva voz ou som acima do limiar mesmo f
   const binary = path.join(root,'controlled-vad.sh');
   await writeFile(binary, '#!/bin/sh\nprintf "start = 0, end = 100\\nstart = 300, end = 400\\n"\n', {mode:0o755});
   const results = [];
-  for (const [name, level] of [['quiet', .001], ['audible', .025]]) {
+  for (const [name, level] of [['quiet', .001], ['audible', .025], ['tail', .001]]) {
     const source = path.join(root,name+'.wav');
     // A tone stands in for audible material that the controlled VAD omits.
-    execFileSync('ffmpeg',['-v','error','-f','lavfi','-i',`aevalsrc=if(between(t\\,1\\,3)\\,${level}\\,0.1)*sin(2*PI*230*t):sample_rate=48000:duration=4`,'-y',source]);
+    const tail = name === 'tail' ? '+if(between(t\\,1.04\\,1.12)\\,0.02\\,0)' : '';
+    execFileSync('ffmpeg',['-v','error','-f','lavfi','-i',`aevalsrc=(if(between(t\\,1\\,3)\\,${level}\\,0.1)${tail})*sin(2*PI*230*t):sample_rate=48000:duration=4`,'-y',source]);
     const outcome = await treatParts('ffmpeg',[{file:source,denoised:true}],path.join(root,name+'-out.wav'),{pauseStyle:'short'},{ai:{vad:{binary,model:'fixture'}}});
     results.push(outcome.removedSeconds);
+    if (name === 'quiet') {
+      const expected = await renderParts('ffmpeg', [
+        {file:source,start:0,end:1.058}, {file:source,start:2.988,end:4},
+      ], path.join(root,'expected-dry.wav'));
+      const pcm = file => execFileSync('ffmpeg',['-v','error','-i',file,'-f','f32le','-']);
+      expect(pcm(outcome.target)).toEqual(pcm(expected));
+    }
   }
   expect(results[0]).toBeCloseTo(1.93,2);
   expect(results[1]).toBe(0);
+  expect(results[2]).toBeGreaterThan(1.75);
+  expect(results[2]).toBeLessThan(1.87);
 });

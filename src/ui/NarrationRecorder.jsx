@@ -8,7 +8,7 @@ export function NarrationRecorder({projectPath,onDone}) {
   const [notice,setNotice]=useState('');
   const recorder=useAudioCapture({onRecorded:async payload=>{
     const result=await localApi.uploadTake({path:projectPath,...payload});
-    setNotice(result.take?.cleanupError?'Original salvo. A limpeza será tentada novamente ao montar a narração.':'Gravação salva e limpa.');
+    setNotice(result.take?.cleanupError?'Gravação salva, mas a limpeza final falhou. A montagem vai usar o take como está.':'Gravação salva e limpa.');
     try{await onDone(result.take);}catch(e){setNotice('Gravação salva. Não foi possível atualizar a tela: '+e.message);}
   }});
   const recording=recorder.phase==='recording';

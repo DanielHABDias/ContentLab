@@ -99,8 +99,9 @@ export const WaveAudioPlayer = forwardRef(function WaveAudioPlayer({ src, label,
   const updatePlayback = () => {
     const node = audio.current; if (!node) return;
     const current = node.currentTime;
+    if (!segments) { setPosition(Math.min(length, current)); return; }
     const part = spans.find(item => current >= item.start && current < item.end - 0.005);
-    if (!part && segments) {
+    if (!part) {
       const next = spans.find(item => item.start > current);
       if (next) node.currentTime = next.start;
       else { node.pause(); setPosition(length); return; }
@@ -108,7 +109,7 @@ export const WaveAudioPlayer = forwardRef(function WaveAudioPlayer({ src, label,
     setPosition(editedTime(spans, node.currentTime));
   };
   useEffect(() => {
-    if (!playing || !segments) return;
+    if (!playing) return;
     let frame;
     const tick = () => { updatePlayback(); frame = requestAnimationFrame(tick); };
     frame = requestAnimationFrame(tick);

@@ -23,8 +23,15 @@ export async function createLiveRecording(stream, { noiseOnly = false, onMeter =
   const context = new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' });
   let filter; let source; let input; let capture; let silent; let disposed = false;
   let chunks = []; let frames = 0; let lastMeter = { peak: 0, rms: 0 }; let nextId = 0; let failed = false;
+  let recording = false; let gapReported = false;
+  const track = stream.getAudioTracks()[0];
   const waiting = new Map();
   const fail = message => { if (disposed || failed) return; failed = true; onIssue(message); };
+  const reportGap = () => {
+    if (disposed || !recording || gapReported) return;
+    gapReported = true;
+    onIssue('O microfone interrompeu o sinal durante o take. Confira o áudio antes de usar.');
+  };
   try {
     await context.resume();
     if (!noiseOnly) filter = await createDeepFilterNetAudioWorklet(context, {
@@ -45,18 +52,36 @@ export async function createLiveRecording(stream, { noiseOnly = false, onMeter =
     capture.port.onmessage = ({ data }) => {
       if (data.type === 'pcm') { chunks.push(data.samples); frames += data.samples.length / 2; if (frames >= MAX_FRAMES) onLimit(); }
       if (data.type === 'meter') { lastMeter = data; onMeter({ ...data, frames }); }
+      if (data.type === 'raw-input-gap') reportGap();
       if (data.type === 'ack') { waiting.get(data.id)?.(); waiting.delete(data.id); }
     };
     filter?.node.port.addEventListener('message', ({ data }) => { if (data.type === 'error') fail('O motor de limpeza falhou. Pare e salve o take antes de reconectar o microfone.'); });
     filter?.node.addEventListener('processorerror', () => fail('O motor de limpeza parou. Pare e salve o take antes de reconectar o microfone.'));
     capture.addEventListener('processorerror', () => fail('A captura de áudio parou. Salve o trecho já capturado antes de reconectar.'));
-    for (const track of stream.getAudioTracks()) track.addEventListener('ended', () => fail('O microfone foi desconectado. Salve o trecho já capturado.'));
+    const onEnded = () => fail('O microfone foi desconectado. Salve o trecho já capturado.');
+    track.addEventListener('ended', onEnded);
+    track.addEventListener('mute', reportGap);
     const command = type => new Promise((resolve, reject) => {
       const id = ++nextId;
-      const timeout = setTimeout(() => { waiting.delete(id); reject(new Error('O gravador não respondeu. O áudio recebido continua nesta aba.')); }, 3000);
+      const timeout = setTimeout(() => {
+        waiting.delete(id);
+        if (type === 'start') capture.port.postMessage({ type: 'cancel-start', id });
+        reject(new Error(type === 'start' ? 'O microfone não ficou pronto para gravar. Confira a entrada de áudio.' : 'O gravador não respondeu. O áudio recebido continua nesta aba.'));
+      }, 3000);
       waiting.set(id, () => { clearTimeout(timeout); resolve(); }); capture.port.postMessage({ type, id });
     });
+    const begin = async () => {
+      await context.resume();
+      if (disposed || track.readyState === 'ended') throw new Error('O microfone não está disponível.');
+      input.gain.setValueAtTime(1, context.currentTime);
+      try { await command('start'); }
+      catch (error) { input.gain.setValueAtTime(0, context.currentTime); throw error; }
+      if (disposed) return;
+      recording = true;
+      if (track.muted) reportGap();
+    };
     const drain = async type => {
+      recording = false;
       // Mute the input, then let the 41 ms model/reframing delay reach the capture.
       input.gain.setValueAtTime(0, context.currentTime);
       const until = context.currentTime + 0.15;
@@ -68,11 +93,11 @@ export async function createLiveRecording(stream, { noiseOnly = false, onMeter =
     return {
       sampleRate: RATE,
       get failed() { return failed; },
-      async start() { if (failed) throw new Error('Reconecte o microfone para reiniciar o motor de áudio.'); chunks = []; frames = 0; await context.resume(); await command('start'); input.gain.setValueAtTime(1, context.currentTime); },
+      async start() { if (failed) throw new Error('Reconecte o microfone para reiniciar o motor de áudio.'); chunks = []; frames = 0; gapReported = false; await begin(); },
       pause: () => drain('pause'),
-      async resume() { if (failed) throw new Error('Salve o take e reconecte o microfone.'); await context.resume(); await command('start'); input.gain.setValueAtTime(1, context.currentTime); },
-      async stop() { try { await drain('stop'); } catch (error) { if (!chunks.length) throw error; onIssue(error.message); } if (!frames) throw new Error('Nenhum áudio foi capturado. Reconecte o microfone.'); const track=stream.getAudioTracks()[0]; return { blob: recordingWav(chunks), name: 'gravacao.wav', capture: CAPTURE_FORMAT, metadata: { settings:track.getSettings?.()||{},device:track.label||'',noiseOnly } }; },
-      async dispose() { disposed = true; waiting.forEach(resolve => resolve()); waiting.clear(); source.disconnect(); input.disconnect(); capture.disconnect(); silent.disconnect(); filter?.dispose(); await context.close(); },
+      async resume() { if (failed) throw new Error('Salve o take e reconecte o microfone.'); await begin(); },
+      async stop() { try { await drain('stop'); } catch (error) { if (!chunks.length) throw error; onIssue(error.message); } if (!frames) throw new Error('Nenhum áudio foi capturado. Reconecte o microfone.'); return { blob: recordingWav(chunks), name: 'gravacao.wav', capture: CAPTURE_FORMAT, metadata: { settings:track.getSettings?.()||{},device:track.label||'',noiseOnly } }; },
+      async dispose() { disposed = true; track.removeEventListener('mute', reportGap); track.removeEventListener('ended', onEnded); waiting.forEach(resolve => resolve()); waiting.clear(); source.disconnect(); input.disconnect(); capture.disconnect(); silent.disconnect(); filter?.dispose(); await context.close(); },
     };
   } catch (error) { filter?.dispose(); await context.close(); throw error; }
 }

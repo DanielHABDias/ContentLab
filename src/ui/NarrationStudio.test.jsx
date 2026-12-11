@@ -136,7 +136,12 @@ test('mostra só as seções do jeito escolhido e explica a narração final', a
   expect(screen.queryByRole('region', { name: /gravações e áudios/i })).not.toBeInTheDocument();
   expect(screen.getByRole('region', { name: /ouvir, ajustar e montar/i })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('radio', {name:'Sem cortes'}));
-  fireEvent.change(screen.getByRole('slider', {name:/Volume geral/}), {target:{value:110}});
+  const volume=screen.getByRole('slider', {name:'Volume geral'});
+  expect(volume).toHaveValue('100');
+  const marks = screen.getByRole('group', {name:'Marcas da barra de volume'});
+  expect(marks.parentElement).toContainElement(volume);
+  fireEvent.click(within(marks).getByRole('button', {name:'110%'}));
+  expect(volume).toHaveValue('110');
   fireEvent.click(screen.getByRole('button', { name: /montar narração final/i }));
   await waitFor(() => expect(localApi.assembleNarration).toHaveBeenCalledWith(expect.objectContaining({ takeIds: ['take_x'], treatment: expect.objectContaining({ pauseStyle:'original', volumePercent:110 }) })));
   unmount();

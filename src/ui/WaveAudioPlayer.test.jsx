@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { WaveAudioPlayer } from './WaveAudioPlayer.jsx';
 import { AudioTakeEditor } from './AudioTakeEditor.jsx';
@@ -118,4 +118,24 @@ test.each([[8, 8, 6], [3, 4, 2], [1, 1, 1]])('corte preserva posição de escuta
   view.rerender(<WaveAudioPlayer src={source} label="Corte" duration={10} segments={[{ start: 0, end: 2 }, { start: 4, end: 10 }]}/>);
   expect(audio.currentTime).toBe(sourcePosition);
   expect(screen.getByRole('slider', { name: 'Posição: Corte' })).toHaveValue(String(editedPosition));
+});
+
+test('narração final sem segmentos atualiza a posição entre eventos timeupdate', async () => {
+  const nextFrame = vi.fn(() => 41);
+  const cancelFrame = vi.fn();
+  vi.stubGlobal('requestAnimationFrame', nextFrame);
+  vi.stubGlobal('cancelAnimationFrame', cancelFrame);
+  const view = render(<WaveAudioPlayer src={source} label="Narração final" duration={10}/>);
+  await waitFor(() => expect(screen.queryByText('Carregando ondas…')).not.toBeInTheDocument());
+  const audio = view.container.querySelector('audio');
+  const progress = screen.getByRole('slider', {name:'Posição: Narração final'});
+  fireEvent.play(audio);
+  audio.currentTime = 1.12;
+  act(() => { nextFrame.mock.lastCall[0](); });
+  expect(progress).toHaveValue('1.12');
+  audio.currentTime = 1.18;
+  act(() => { nextFrame.mock.lastCall[0](); });
+  expect(progress).toHaveValue('1.18');
+  fireEvent.pause(audio);
+  expect(cancelFrame).toHaveBeenCalledWith(41);
 });

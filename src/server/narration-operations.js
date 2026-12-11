@@ -187,15 +187,11 @@ export class NarrationOperations {
     return { narration: session };
   }
 
-  /** Modelos locais do tratamento: confere a instalação antes e devolve os caminhos. */
-  async #ai(settings,parts) {
-    const needsCleanup=parts.some(part=>!part.denoised);
-    if(needsCleanup)await this.app.requireFeature('narration.ai');
-    if(settings.pauseStyle!=='original')await this.app.requireFeature('narration.pauses');
-    const profiles=needsCleanup?await this.noise.list():[];
-    return {ffprobe:this.tools.ffprobe,deepFilter:needsCleanup?await this.app.setup.toolPath('deep-filter'):null,
-      vad:settings.pauseStyle!=='original'?{binary:await this.app.setup.toolPath('whisper-vad-speech-segments'),model:this.app.setup.modelPath('silero-vad')}:null,
-      cleanVoice:this.cleanVoice,noiseProfileFor:async part=>{const p=chooseNoiseProfile(profiles,part.captureMetadata);return p?(await this.noise.file(p.id)).file:null;}};
+  async #pauseTools(settings) {
+    const ffprobe = this.tools.ffprobe;
+    if (settings.pauseStyle === 'original') return {ffprobe};
+    await this.app.requireFeature('narration.pauses');
+    return {ffprobe, vad:{binary:await this.app.setup.toolPath('whisper-vad-speech-segments'),model:this.app.setup.modelPath('silero-vad')}};
   }
 
   /** Preview A/B dos primeiros segundos: sem tratamento e com tratamento, ambos medidos. */
@@ -205,7 +201,7 @@ export class NarrationOperations {
     const session = await store.read();
     const settings = normalizeTreatment(treatment);
     const parts = this.#parts(store, session, takeIds);
-    const ai = await this.#ai(settings,parts);
+    const ai = await this.#pauseTools(settings);
     const key = createHash('sha256').update(JSON.stringify({ parts, settings })).digest('hex').slice(0, 24);
     return await this.app.activities.track(directory, 'preview de narração', async () => {
       const before = path.join(store.root, 'previews', `${key}-original.wav`);
@@ -226,7 +222,7 @@ export class NarrationOperations {
     const settings = normalizeTreatment(treatment);
     const ids = takeIds?.length ? takeIds : session.takes.map(take => take.id);
     const parts = this.#parts(store, session, ids);
-    const ai = await this.#ai(settings,parts);
+    const ai = await this.#pauseTools(settings);
     return this.jobs.start({ kind: 'narration.assemble', projectPath: directory, label: `Montar narração (${ids.length} take${ids.length === 1 ? '' : 's'})`, run: ({ signal, progress }) => this.app.activities.track(directory, 'montagem de narração', async activitySignal => {
       let treatmentSteps = 0;
       const { target: output } = await treatParts(this.tools.ffmpeg, parts, path.join(store.root, 'assembled', `narracao-${Date.now()}.wav`), settings, { signal: AbortSignal.any([signal, activitySignal]), ai, onProgress: value => { treatmentSteps = value.total; progress({ ...value, total: value.total + 2 }); } });
@@ -485,7 +481,12 @@ export class NarrationOperations {
 
   #parts(store, session, takeIds) {
     if (!Array.isArray(takeIds) || !takeIds.length) throw new Error('Selecione ao menos um take');
-    return takeIds.flatMap(id => { const take=requireTake(session,id), denoised=take.origin==='generated'||take.cleanup?.recipe===AUTOMATIC_RECIPE;const file=store.resolve(!denoised&&take.capture?take.original:take.file);return takeSegments(take).map(part=>({file,originalFile:take.origin==='generated'?file:store.resolve(take.original),denoised,captureMetadata:take.captureMetadata,...part}));});
+    return takeIds.flatMap(id => {
+      const take = requireTake(session, id);
+      const file = store.resolve(take.file);
+      const originalFile = take.origin === 'generated' ? file : store.resolve(take.original);
+      return takeSegments(take).map(part => ({file, originalFile, ...part}));
+    });
   }
 }
 

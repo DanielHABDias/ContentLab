@@ -1,6 +1,6 @@
 import { numberTakes } from './take-numbering.js';
 import { scriptChapters } from '../core/script.js';
-import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -10,21 +10,13 @@ import { sha256File } from '../media/media-service.js';
 
 const run = promisify(execFile);
 
-import { cleanAutomatically } from './voice-cleanup.js';
 import { DEFAULT_TREATMENT, normalizeTreatment, PAUSE_STYLES } from './treatment-settings.js';
 export { DEFAULT_TREATMENT, normalizeTreatment };
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-/** Fixed linear baseline plus the user's overall volume; never add compression. */
-export function finishFilters(input, measuredLufs, truePeakDb = null) {
-  const settings = normalizeTreatment(input);
-  const desired = (Number.isFinite(measuredLufs) ? -16 - measuredLufs : 0) + 20 * Math.log10(settings.volumePercent / 100);
-  const gain = round(Math.min(clamp(desired, -60, 36), Number.isFinite(truePeakDb) ? -1 - truePeakDb : 36), 3);
-  return Math.abs(gain) > .0005 ? [`volume=${gain}dB`] : [];
-}
-
 const MIN_PAUSE_MS = 120;
 const SILENCE_PEAK_DBFS = -42;
+const QUIET_TAIL_GUARD = .045;
 
 async function quietSegments(ffmpeg, file, {signal} = {}) {
   const {stderr} = await run(ffmpeg, ['-hide_banner','-nostats','-i',file,'-af',`silencedetect=noise=${SILENCE_PEAK_DBFS}dB:duration=${MIN_PAUSE_MS / 1000}`,'-f','null','-'], {
@@ -47,7 +39,7 @@ function confirmQuietCuts(plan, quiet, duration) {
   const considerGap = (start, end) => {
     while (quietIndex < quiet.length && quiet[quietIndex].end <= start) quietIndex++;
     for (let index = quietIndex; index < quiet.length && quiet[index].start < end; index++) {
-      const from = Math.max(start, quiet[index].start), to = Math.min(end, quiet[index].end);
+      const from = Math.max(start, quiet[index].start + QUIET_TAIL_GUARD), to = Math.min(end, quiet[index].end);
       if (to - from < MIN_PAUSE_MS / 1000) continue;
       if (from > cursor) pieces.push({start:cursor, end:from});
       cursor = to; removed += to - from;
@@ -89,8 +81,8 @@ export function editPlan(segments, duration, input) {
   };
   gap(0, spans[0].start, EDGE);
   spans.forEach((span, index) => { pieces.push({ start: round(span.start), end: round(span.end) }); if (spans[index + 1]) gap(span.end, spans[index + 1].start, Math.max(0, pauseSeconds - PRE - POST)); });
-  gap(spans.at(-1).end, duration, EDGE);
-  // Fades belong only on actual cuts. Don't fade between pieces that touch in the source.
+  gap(spans.at(-1).end, duration, Math.max(EDGE, .2));
+  // Keep contiguous pieces together: only actual cuts require separate spans.
   const contiguous = [];
   for (const piece of pieces) {
     const last = contiguous.at(-1);
@@ -101,34 +93,21 @@ export function editPlan(segments, duration, input) {
   return { pieces: contiguous, removedSeconds: round(Math.max(0, duration - kept), 2) };
 }
 
-async function applyEdit(ffmpeg, source, target, plan, { signal }) {
-  const fade = 0.012;
-  const chains = plan.pieces.map((piece, index) => `[0:a]atrim=start=${piece.start}:end=${piece.end},asetpts=PTS-STARTPTS,afade=t=in:d=${fade},afade=t=out:st=${round(Math.max(0, piece.end - piece.start - fade))}:d=${fade}[p${index}]`);
-  const graph = `${chains.join(';')};${plan.pieces.map((_, index) => `[p${index}]`).join('')}concat=n=${plan.pieces.length}:v=0:a=1[out]`;
-  await ffmpegRun(ffmpeg, ['-i', source, '-filter_complex', graph, '-map', '[out]', ...WAV_OUT, '-y', target], { signal, target });
+async function applyEdit(ffmpeg, source, target, plan, {signal}) {
+  return renderParts(ffmpeg, plan.pieces.map(piece => ({file:source, ...piece})), target, {signal});
 }
 
-/** Approved automatic cleanup, optional pause edits and one overall volume control. */
+/** Join saved takes, optionally cut confirmed silence, and apply only user-selected gain. */
 export async function treatParts(ffmpeg, parts, output, settingsInput, { rawOutput, limitSeconds = null, signal, ai = {}, onProgress = () => {} } = {}) {
   const settings = normalizeTreatment(settingsInput), target = path.resolve(output);
   await mkdir(path.dirname(target),{recursive:true});
   const raw = `${target}.juntado.wav`, edited = `${target}.editado.wav`;
-  const cleaned = new Map(), temporary = [];
-  const unclean = [...new Set(parts.filter(p=>!p.denoised).map(p=>p.file))];
-  const total = unclean.length + 3 + Number(settings.pauseStyle !== 'original'); let done = 0;
+  const total = 2 + Number(settings.pauseStyle !== 'original'); let done = 0;
   const report = phase => onProgress({phase,done,total});
   try {
-    for (const file of unclean) {
-      if (!ai.deepFilter) throw Object.assign(new Error('Limpeza automática indisponível. Prepare os recursos de narração em Dependências.'), {code:'DEPENDENCY_MISSING'});
-      report('Limpando a voz automaticamente');
-      const destination = `${target}.limpo-${cleaned.size}.wav`; temporary.push(destination);
-      const part = parts.find(p=>p.file===file), profileFile = await ai.noiseProfileFor?.(part);
-      await (ai.cleanVoice||cleanAutomatically)({source:file,target:destination,profileFile,deepFilter:ai.deepFilter,ffmpeg,ffprobe:ai.ffprobe||'ffprobe',signal});
-      cleaned.set(file,destination); done++;
-    }
     report('Juntando takes');
     if (rawOutput) await renderParts(ffmpeg, parts.map(p=>({...p,file:p.originalFile||p.file})), rawOutput, {limitSeconds,signal});
-    await renderParts(ffmpeg, parts.map(p=>({...p,file:cleaned.get(p.file)||p.file})), raw, {limitSeconds,signal}); done++;
+    await renderParts(ffmpeg, parts, raw, {limitSeconds,signal}); done++;
     let current = raw, plan = null;
     if(settings.pauseStyle !== 'original') {
       report('Ajustando o ritmo dos cortes');
@@ -141,14 +120,15 @@ export async function treatParts(ffmpeg, parts, output, settingsInput, { rawOutp
       }
       done++;
     }
-    report('Medindo o volume'); const measured=await measureAudio({ffmpeg,ffprobe:ai.ffprobe||'ffprobe'},current);done++;
-    report('Salvando a narração final'); const finish=finishFilters(settings,measured.integratedLufs,measured.truePeakDb);
-    await ffmpegRun(ffmpeg,['-i',current,'-af',finish.length?finish.join(','):'anull',...(finish.length?FINAL_WAV_OUT:WAV_OUT),'-y',target],{signal,target});done++;
-    report('Narração pronta'); return {target,analysis:{integratedLufs:measured.integratedLufs},removedSeconds:plan?.removedSeconds||0};
-  }finally{await Promise.all([...temporary,edited,raw].map(file=>rm(file,{force:true})));}
+    report('Salvando a narração final');
+    signal?.throwIfAborted();
+    if (settings.volumePercent === 100) await copyFile(current, target);
+    else await ffmpegRun(ffmpeg, ['-i', current, '-af', `volume=${settings.volumePercent / 100}`, ...WAV_OUT, '-y', target], {signal, target});
+    done++;
+    report('Narração pronta'); return {target, removedSeconds:plan?.removedSeconds||0};
+  }finally{await Promise.all([edited,raw].map(file=>rm(file,{force:true})));}
 }
 
-const FINAL_WAV_OUT = ['-c:a', 'pcm_s24le', '-ar', '48000', '-ac', '1'];
 const WAV_OUT = ['-c:a', 'pcm_f32le', '-ar', '48000', '-ac', '1'];
 
 /** Converte qualquer áudio/vídeo em WAV PCM 48 kHz mono. */
@@ -428,20 +408,31 @@ export class VoxCPMVoice {
     await mkdir(path.dirname(target), { recursive: true });
     const native = this.runtime === 'native';
     const nativeOutput = `${target}.partial.wav`;
-    const args = native
-      ? ['--cpu', '--stream', '--text', text, '--prompt-wav', profile.samplePath, '--prompt-text', profile.referenceText, '--output', nativeOutput, '--steps', '2000', this.modelPath, this.acousticPath]
-      : ['--model', this.modelPath, '--device', plan.device, '--threads', String(plan.threads), '--reference', profile.samplePath, '--reference-text', profile.referenceText, '--text', text, '--output', target];
     const started = Date.now();
-    const [command, commandArgs] = this.command(plan, args);
     let stdout;
+    let promptDirectory;
     const options = { timeout: 6 * 60 * 60_000, maxBuffer: 16 * 1024 * 1024, signal, env: { ...process.env, OMP_NUM_THREADS: String(plan.threads), MKL_NUM_THREADS: String(plan.threads), HF_HUB_OFFLINE: '1' } };
-    try { ({ stdout } = await new Promise((resolve, reject) => this.spawnFile(command, commandArgs, options, (error, out, err) => (error ? reject(Object.assign(error, { stdout: out, stderr: err })) : resolve({ stdout: out, stderr: err }))))); }
+    try {
+      let prompt = profile.samplePath;
+      if (native) {
+        // The native WAV reader expects signed PCM16; never rewrite the stored reference.
+        promptDirectory = await mkdtemp(path.join(os.tmpdir(), 'contentlab-voice-prompt-'));
+        prompt = path.join(promptDirectory, 'reference.wav');
+        await ffmpegRun(this.tools.ffmpeg, ['-i', path.resolve(profile.samplePath), '-vn', '-map_metadata', '-1', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '1', prompt], { signal, target: prompt });
+      }
+      const args = native
+        ? ['--cpu', '--stream', '--text', text, '--prompt-wav', prompt, '--prompt-text', profile.referenceText, '--output', nativeOutput, '--steps', '2000', this.modelPath, this.acousticPath]
+        : ['--model', this.modelPath, '--device', plan.device, '--threads', String(plan.threads), '--reference', prompt, '--reference-text', profile.referenceText, '--text', text, '--output', target];
+      const [command, commandArgs] = this.command(plan, args);
+      ({ stdout } = await new Promise((resolve, reject) => this.spawnFile(command, commandArgs, options, (error, out, err) => (error ? reject(Object.assign(error, { stdout: out, stderr: err })) : resolve({ stdout: out, stderr: err })))));
+    }
     catch (error) {
       await rm(`${target}.partial.wav`, { force: true });
       if (signal?.aborted) throw Object.assign(new Error('Geração de voz cancelada'), { code: 'CANCELLED' });
       if (error.code === 137 || (error.code === 143 && plan.memoryGuard === 'systemd') || error.signal === 'SIGKILL') throw Object.assign(new Error(`A geração passou do limite de memória (${Math.round(plan.memoryLimitBytes / 1024 ** 3)} GB) e foi encerrada sem afetar o sistema. Feche programas e tente de novo.`), { code: 'MEMORY_LIMIT', details: { plan } });
       throw new Error(`Falha na geração de voz: ${`${error.stderr || error.message}`.trim().split(/\r?\n/).slice(-2).join(' ')}`);
     }
+    finally { if (promptDirectory) await rm(promptDirectory, { recursive: true, force: true }); }
     let result;
     if (native) {
       try {

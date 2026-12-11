@@ -77,7 +77,7 @@ test('preview A/B e montagem tratada geram WAV 48 kHz mono medido e vinculado ao
   const treatment = { pauseStyle: 'original', volumePercent: 100 };
   const preview = await service.narrationPreview({ path: project.path, takeIds: ids, treatment });
   expect(preview.original.measures.durationSeconds).toBeCloseTo(6, 0);
-  expect(preview.treated.measures.integratedLufs).toBeGreaterThan(preview.original.measures.integratedLufs + 3);
+  expect(preview.treated.measures.integratedLufs).toBeCloseTo(preview.original.measures.integratedLufs, 1);
   const file = await service.narrationFile({ path: project.path, preview: preview.treated.file });
   expect(file.contentType).toBe('audio/wav');
 
@@ -85,7 +85,7 @@ test('preview A/B e montagem tratada geram WAV 48 kHz mono medido e vinculado ao
   const done = await service.mediaOps.jobs.waitFor(job.id);
   expect(done.state).toBe('completed');
   expect(done.result.measures).toMatchObject({ wav48kMono: true, durationSeconds: expect.closeTo(6, 0) });
-  expect(done.result.measures.integratedLufs).toBeGreaterThan(-19);
+  expect(done.result.measures.integratedLufs).toBeCloseTo(preview.treated.measures.integratedLufs, 1);
   expect(done.result.measures.truePeakDb).toBeLessThan(0);
   const media = (await service.inspectProject(project.path)).project.media;
   expect(media).toEqual([expect.objectContaining({ id: done.result.mediaId, kind: 'audio', rights: 'owned', name: 'Narração montada' })]);
