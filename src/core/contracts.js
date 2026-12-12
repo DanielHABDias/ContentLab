@@ -182,7 +182,7 @@ export const motionBeatSchema = z.object({
   legenda: z.boolean().optional(),
   // Por cima da cena: caixinhas HQ de lembrete e recortes PNG do que está sendo falado (tempos relativos ao beat).
   extras: z.array(z.discriminatedUnion('tipo', [
-    z.object({ tipo: z.literal('caixinha'), preset: z.enum(['inscricao', 'inscricaoClara', 'instagram', 'like', 'sininho', 'comenta', 'produto', 'curso', 'opiniao', 'spoiler', 'fonte', 'livre']).default('inscricao'), texto: z.string().max(40).optional(), canto: z.enum(['superior-esquerdo', 'superior-direito', 'inferior-esquerdo', 'inferior-direito']).optional(), at: z.number().min(0).max(120).default(0), duracao: z.number().min(0.5).max(10).default(3) }),
+    z.object({ tipo: z.literal('caixinha'), preset: z.enum(['inscricao', 'inscricaoClara', 'instagram', 'like', 'sininho', 'comenta', 'produto', 'curso', 'opiniao', 'spoiler', 'fonte', 'livre']).default('inscricao'), texto: z.string().max(40).optional(), cobrirBorda: z.boolean().optional(), canto: z.enum(['superior-esquerdo', 'superior-direito', 'inferior-esquerdo', 'inferior-direito']).optional(), at: z.number().min(0).max(120).default(0), duracao: z.number().min(0.5).max(10).default(3) }),
     z.object({ tipo: z.literal('recorte'), midia: z.string().regex(/^media:[\w.-]+$/), lado: z.enum(['esquerda', 'direita', 'centro']).optional(), tamanho: z.number().min(0.1).max(0.9).optional(), at: z.number().min(0).max(120).default(0), duracao: z.number().min(0.3).max(30).optional(), giro: z.number().min(-45).max(45).optional(), saida: z.enum(['corte', 'voar']).optional() }),
     // Palavras ao lado da cabeça de quem fala, uma por vez (tempos relativos ao beat, vindos da transcrição).
     z.object({ tipo: z.literal('falaFlutuante'), ancora: pontoSchema, ancoraFim: pontoSchema.optional(), lado: z.enum(['esquerda', 'direita', 'auto']).optional(), afastamento: z.number().min(0).max(0.4).optional(),
@@ -212,8 +212,8 @@ export const motionPlanSchema = z.object({
   // Pausas na narração para trechos com o áudio original da obra: `em` no tempo da narração montada.
   pausas: z.array(z.object({ em: z.number().min(0).max(7200), duracao: z.number().min(0.2).max(60) })).max(40).optional(),
   // Ganho da narração na mixagem (1 = original) e alvo de loudness do render final (padrão −14 LUFS).
-  voz: z.object({ volume: z.number().min(0).max(2).default(1) }).optional(),
-  loudness: z.number().min(-20).max(-10).optional(),
+  voz: z.object({ volume: z.number().min(0).max(2).default(1), mediaId: z.string().max(80).optional() }).optional(),
+  loudness: z.number().min(-20).max(-10).nullable().optional(),
   // Textura analógica por cima do vídeo inteiro (tira a cara de digital): filme (padrão: poeira, risco, exposição e
   // oscilação de projetor), papel (soma a fibra de papel) ou nenhuma.
   textura: z.enum(['filme', 'papel', 'nenhuma']).optional(),

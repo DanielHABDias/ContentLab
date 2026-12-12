@@ -17,7 +17,7 @@ import { FalaFlutuante, FalaSpec } from './cinema';
  * - falaFlutuante: uma palavra por vez ao lado da cabeça de quem fala (tempos das palavras relativos ao beat).
  */
 export type Extra =
-  | { tipo: 'caixinha'; preset?: keyof typeof PRESETS; texto?: string; canto?: 'superior-esquerdo' | 'superior-direito' | 'inferior-esquerdo' | 'inferior-direito'; at?: number; duracao?: number }
+  | { tipo: 'caixinha'; preset?: keyof typeof PRESETS; texto?: string; canto?: 'superior-esquerdo' | 'superior-direito' | 'inferior-esquerdo' | 'inferior-direito'; at?: number; duracao?: number; cobrirBorda?: boolean }
   | { tipo: 'recorte'; midia: string; lado?: 'esquerda' | 'direita' | 'centro'; tamanho?: number; at?: number; duracao?: number; giro?: number; saida?: 'corte' | 'voar' }
   | ({ tipo: 'falaFlutuante'; duracao?: number } & FalaSpec)
   | ExtraOnda;
@@ -63,9 +63,8 @@ const Glyph: React.FC<{ name: string; size: number; rot?: number; k?: number }> 
 };
 
 /**
- * Caixinha de CTA (meio de vídeo): pequena, num canto, sem parar o vídeo. Princípios Disney: entra do canto com antecipação
- * (estica na velocidade, amassa ao frear, passa do ponto e assenta), flutua de leve, faz o gesto do preset (o cursor clica e o
- * botão vira INSCRITO/SEGUINDO; o sino balança amortecido; o like estoura) e sai pegando impulso para dentro antes de voar.
+ * Caixinha de CTA (meio de vídeo): pequena, num canto, sem parar o vídeo. A fonte entra do canto e fica parada; os outros
+ * presets mantêm a entrada, flutuação, gesto e saída próprios.
  */
 export const Caixinha: React.FC<{ extra: Extract<Extra, { tipo: 'caixinha' }>; local: number; len: number }> = ({ extra, local, len }) => {
   const { width: W, height: H } = useVideoConfig(); const V = H > W;
@@ -74,21 +73,23 @@ export const Caixinha: React.FC<{ extra: Extract<Extra, { tipo: 'caixinha' }>; l
   const corner = extra.canto || (V ? 'superior-direito' : 'inferior-esquerdo');
   const right = corner.endsWith('direito'); const topSide = corner.startsWith('superior');
   const h = H * (V ? 0.056 : 0.088); const font = h * 0.46; const subFont = h * 0.2; const dir = right ? 1 : -1;
-  const m = W * (V ? 0.05 : 0.035);
+  const fonte = extra.preset === 'fonte';
+  const m = fonte && extra.cobrirBorda && right ? 0 : W * (V ? 0.05 : 0.035);
   // Entrada (0–14 quadros) e saída (últimos 12): posição com antecipação; esticar/amassar acompanha a velocidade.
   const entra = anticipate(local, 0, 14); const saida = local - (len - 12);
-  const sai = saida > 0 ? interpolate(saida, [0, 4, 12], [0, -0.08, 1.2], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.cubic) }) : 0;
+  const sai = !fonte && saida > 0 ? interpolate(saida, [0, 4, 12], [0, -0.08, 1.2], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.cubic) }) : 0;
   const x = (1 - lim(entra, -0.2, 1.1)) * dir * (W * 0.45) + sai * dir * W * 0.45;
-  const sx = interpolate(local, [0, 5, 9, 14], [1.3, 0.9, 1.05, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) * (saida > 4 ? 1 + Math.min(0.3, (saida - 4) * 0.05) : saida > 0 ? 0.94 : 1);
-  const sy = 2 - sx;
-  const flutua = Math.sin(local / 11) * h * 0.04;
+  const entradaScale = interpolate(local, [0, 5, 9, 14], [1.3, 0.9, 1.05, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const sx = (fonte ? entradaScale : entradaScale * (saida > 4 ? 1 + Math.min(0.3, (saida - 4) * 0.05) : saida > 0 ? 0.94 : 1));
+  const sy = fonte ? entradaScale : 2 - sx;
+  const flutua = fonte ? 0 : Math.sin(local / 11) * h * 0.04;
   // Gesto no meio da permanência.
   const g = Math.round(len * 0.45); const dg = local - g;
   const clicou = preset.acao === 'clique' && dg >= 0;
   const aperta = preset.acao === 'clique' ? interpolate(dg, [-2, 0, 3, 7], [1, 0.82, 1.08, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 1;
   const sino = preset.acao === 'sino' && dg >= 0 ? Math.sin(dg * 0.95) * 24 * Math.exp(-dg / 16) : 0;
   const like = preset.acao === 'like' ? interpolate(dg, [0, 4, 9, 14], [1, 1.45, 0.92, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 1;
-  const pulo = preset.acao === 'pulo' ? interpolate(dg, [0, 3, 8, 13], [0, h * 0.06, -h * 0.28, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 0;
+  const pulo = !fonte && preset.acao === 'pulo' ? interpolate(dg, [0, 3, 8, 13], [0, h * 0.06, -h * 0.28, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 0;
   const cursor = preset.acao === 'clique' ? interpolate(dg, [-14, -2, 0, 10], [1, 0, 0, 0.6], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) }) : 1;
   const cursorO = preset.acao === 'clique' ? interpolate(dg, [-14, -10, 12, 16], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 0;
   const box = preset.box === 'instagram' ? INSTAGRAM : clicou ? '#3B3D47' : preset.box;

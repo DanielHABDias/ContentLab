@@ -190,4 +190,14 @@ A interface mantém estes parâmetros por variante. Marca, paleta e escolha edit
 
 ## Direção e enquadramento
 
+Nas montagens editoriais 2D, `vinheta` e `sombraBaixo` ajustam separadamente as bordas e a sombra inferior (0–1); omitir mantém o tratamento anterior. Em `anotacaoCena`, `escuro` controla a sombra fora da marca durante a pausa (padrão 0,5). Para preservar a luminosidade da obra, usar valores baixos, como 0,14 / 0,05 nas montagens e `escuro: 0,06` na anotação.
+
 `evidencia.props.movimento: "fixo"` mantém a câmera e o enquadramento estáveis; vídeos continuam tocando, inclusive áudio original quando autorizado. Os planos antigos preservam o movimento padrão. O planejador automático é um rascunho, não verificação editorial; conferir cada mídia e a adequação ao argumento. Para thumbnails `palavra`, `characterPlacement: {x,y,height}` em frações do quadro permite posicionamento/escala do personagem mantendo a proporção; omitir preserva o comportamento anterior. Ajustes não modificam projetos existentes automaticamente.
+
+### Fonte contínua e voz tratada na edição
+
+As caixinhas `preset: fonte` animam somente a entrada e permanecem imóveis. O mesmo texto, canto e geometria em cortes contíguos compartilha uma única entrada; gaps e mudanças de fonte reiniciam. `cobrirBorda: true` permite cobertura opaca do canto direito durante toda a exibição, inclusive a entrada.
+
+`voz.mediaId` seleciona uma cópia de áudio tratada apenas para a composição. A sessão de narração aprovada e seus tempos de palavras continuam vindo do original; a cópia deve ter a mesma duração (tolerância de um quadro a 30 fps), ser áudio importado com direitos definidos e existir no projeto. Sem esse campo, a voz montada continua sendo usada. O arquivo de staging inclui o ID da cópia para invalidar o cache quando ela muda.
+
+Para preservar uma mixagem com ganho fixo, `loudness: null` desativa a medição, normalização e limitador finais. O áudio já misturado é copiado sem esse processamento; `voz.volume` continua sendo o ganho constante da narração. Um número mantém o comportamento anterior, e omitir o campo mantém o alvo padrão. As prévias por cena já preservam a mixagem sem normalização final.

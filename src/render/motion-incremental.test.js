@@ -1,5 +1,5 @@
 import { expect,test,vi } from 'vitest';
-import { incrementalRanges, incrementalKey, renderRanges } from './motion-incremental.js';
+import { incrementalRanges, incrementalKey, scenePreviewKey, renderRanges } from './motion-incremental.js';
 const beat=(id,at,duration,props={})=>({id,at,duration,props,scene:'evidencia'});
 test('cobre cada frame sem sobreposição e inclui lacuna',()=>{
  expect(incrementalRanges([beat('a',0,2),beat('b',3,2)],30,150)).toEqual([[0,59],[60,89],[90,149]]);
@@ -32,3 +32,14 @@ test('falha isolada preserva as demais e não libera montagem; retry reutiliza r
  const results=await renderRanges(ranges,{workers:2,resolve:async()=>null,render:async range=>{active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,range[0]===0?20:1));active--;return String(range[0]);}});
  expect(peak).toBe(2);expect(results.map(r=>r.file)).toEqual(['0','10','20']);
  });
+
+
+test('prévia com áudio invalida ganho, ducking e fonte sem invalidar o cache de vídeo mudo',()=>{
+ const a={plan:{fps:30,duration:9,voiceVolume:.75,musicVolume:.282,duck:.55,beats:[beat('a',0,3)]},words:[],assets:{},narration:'original.wav',music:'trilha.wav'};
+ for(const [field,value] of [['voiceVolume',1.1],['duck',.3],['musicVolume',.1],['musicRamp',2],['duration',12]]) {
+  const b=structuredClone(a);b.plan[field]=value;
+  expect(scenePreviewKey(a,[0,60],'kit')).not.toBe(scenePreviewKey(b,[0,60],'kit'));
+ }
+ for(const field of ['narration','music']){const b=structuredClone(a);b[field]='outra.wav';expect(scenePreviewKey(a,[0,60],'kit')).not.toBe(scenePreviewKey(b,[0,60],'kit'));}
+ expect(scenePreviewKey(a,[0,60],'kit')).toBe(scenePreviewKey(structuredClone(a),[0,60],'kit'));
+});

@@ -14,6 +14,7 @@ import { NarrationStore, scenesFromScript } from '../audio/narration-service.js'
 import { TranscriptStore, validWordTimings, hasRunawayRepetition } from '../media/transcript-store.js';
 import { alignWindows, impact, planMotion } from './motion-planner.js';
 import { narrationToVideo } from '../motion/kit/pausas.js';
+import { resolveRenderVoiceSource } from './render-voice-source.js';
 
 /** Trilha da composição: a escolhida no plano (music.mediaId) ou a última importada com papel música. */
 const musicFor = project => (project.motion?.music?.mediaId && project.media.find(item => item.id === project.motion.music.mediaId && item.role === 'music')) || project.media.filter(item => item.role === 'music').at(-1) || null;
@@ -732,9 +733,10 @@ export class ProductionOperations {
   async motionInputs(directory, project) {
     const session = await new NarrationStore(directory).read().catch(() => ({}));
     const narration = session.assembled?.mediaId && project.media.find(item => item.id === session.assembled.mediaId);
+    const voice = resolveRenderVoiceSource({ plan: project.motion, media: project.media, narration });
     const words = narration ? await this.#narrationWords(directory, narration) : [];
     const music = project.motion?.music ? musicFor(project) : null;
-    return { narration: narration ? (await this.app.resolveMediaPath(narration)) || narration.uri : null, narrationSeconds: narration?.metadata?.durationSeconds || 0, words, music: music ? (await this.app.resolveMediaPath(music)) || music.uri : null };
+    return { narration: voice.source ? (await this.app.resolveMediaPath(voice.source)) || voice.source.uri : null, narrationSeconds: narration?.metadata?.durationSeconds || 0, words, voiceMediaId: voice.voiceMediaId, music: music ? (await this.app.resolveMediaPath(music)) || music.uri : null };
   }
 
   /** Catálogo do kit para o agente: cenas, props, humores, pacote de personagem e SFX. */
@@ -855,24 +857,29 @@ export class ProductionOperations {
                 const from = Math.round(beat.at * fps); const frames = Math.max(1, Math.round(beat.duration * fps));
                 await update(scene.id, { state: 'running' });
                 try {
-                  const target = path.join(folder, scene.file); const pending = `${target}.partial.mp4`;
+                  const target = path.join(root, scene.file); const pending = `${target}.partial.mp4`;
                   await new Promise((resolve, reject) => execFile(this.ffmpeg, ['-v', 'error', '-y', '-ss', String(from / fps), '-i', path.join(root, finalFile), '-t', String(frames / fps), '-vf', 'scale=trunc(iw/4)*2:-2', '-c:v', 'libx264', '-crf', '22', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', pending], error => error ? reject(error) : resolve()));
                   await rename(pending, target);
                   const row = { state: 'completed', file: scene.file, frameRange: [from, from + frames - 1], fromFinal: true };
                   await update(scene.id, row); rows.push({ id: scene.id, ...row });
-                } catch (error) { await update(scene.id, { state: 'failed', error: String(error.message).slice(0, 400) }); }
+                } catch (error) {
+                  const row = { state: 'failed', error: String(error.message).slice(0, 400) };
+                  await update(scene.id, row); rows.push({ id: scene.id, ...row });
+                }
                 progress({ done: manifest.scenes.filter(item => ids.has(item.id) && ['completed', 'failed'].includes(item.state)).length, total: scenes.length, phase: `Cena ${scene.id}` });
               }
               if (combined.aborted) await settleOpen('Prévia cancelada. Gere novamente.');
+              if (rows.some(row => row.state === 'failed')) throw new Error('Uma ou mais cenas falharam. As demais continuam disponíveis.');
               return { status: combined.aborted ? 'cancelled' : 'completed', scenes: rows };
             }
           }
           const renderer = new MotionRenderer(path.join(this.app.dataDirectory, 'render'), { ffmpeg: this.ffmpeg });
-          const result = await renderer.sceneClips(project, { scenes, directory: root, signal: combined, reuse: async (id, key) => { const hit = manifest.cache[id]; return hit?.key === key && existsSync(path.join(folder, hit.file)) ? hit.file : null; }, onScene: async (id, row) => {
+          const result = await renderer.sceneClips(project, { scenes, directory: root, signal: combined, reuse: async (id, key) => { const hit = manifest.cache[id]; return hit?.key === key && existsSync(path.join(root, hit.file)) ? hit.file : null; }, onScene: async (id, row) => {
             await update(id, row);
             progress({ done: manifest.scenes.filter(item => ids.has(item.id) && ['completed','failed'].includes(item.state)).length, total: scenes.length, phase: `Cena ${id}` });
           } });
-          const keep = new Set([...manifest.scenes.map(row => row.file), ...Object.values(manifest.cache).map(row => row.file), ...[...previous.values()].map(row => row.file), 'manifest.json']);
+          // Manifest paths are relative to output/ (cenas/name.mp4); readdir(folder) returns basenames.
+          const keep = new Set([...manifest.scenes.map(row => row.file), ...Object.values(manifest.cache).map(row => row.file), ...[...previous.values()].map(row => row.file), 'manifest.json'].filter(Boolean).map(file => path.basename(file)));
           for (const name of await readdir(folder).catch(() => [])) if (name.endsWith('.mp4') && !keep.has(name)) await rm(path.join(folder, name), { force: true });
           if (result.status === 'cancelled') await settleOpen('Prévia cancelada. Gere novamente.');
           if (result.status === 'partial') throw new Error('Uma ou mais cenas falharam. As demais continuam disponíveis.');

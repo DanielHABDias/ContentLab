@@ -2,6 +2,11 @@ import { expect, test } from 'vitest';
 import { captionChunks, checkThumbText, defaultVariants, headline, singleVariant } from './production-operations.js';
 import { packagingVariants } from '../core/workflow.js';
 import { thumbnailVariantSchema } from '../core/thumbnail.js';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { TranscriptStore } from '../media/transcript-store.js';
+import { ProductionOperations } from './production-operations.js';
 
 test('chamada do slide corta em palavra inteira e legenda não deixa palavra sozinha', () => {
   expect(headline('Frase curta. Outra.', 80)).toBe('Frase curta.');
@@ -41,4 +46,21 @@ test('schema de thumbnail aceita hq com pergunta, grade, hqBoxes e textX (depend
   const variant = thumbnailVariantSchema.parse({ label: 'A', layout: 'hq', text: 'O herói nunca volta', question: 'Quem ainda acredita?', grade: { preset: 'cinema' }, hqBoxes: { statement: { x: 40, y: 420, width: 560, size: 80, rotate: -2 }, dots: .35 }, textX: .5 });
   expect(variant.question).toBe('Quem ainda acredita?');
   expect(() => checkThumbText(variant)).not.toThrow();
+});
+
+test('motionInputs mantém tempos da montagem e seleciona override só para o arquivo de voz do render', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'contentlab-render-voice-'));
+  try {
+    const original = { id: 'media_original', kind: 'audio', rights: 'owned', uri: '/original.wav', sha256: 'a'.repeat(64), metadata: { durationSeconds: 307.524 } };
+    const levelled = { id: 'media_levelled', kind: 'audio', rights: 'authorized', uri: '/levelled.wav', metadata: { durationSeconds: 307.524 } };
+    await mkdir(path.join(directory, 'narration'), { recursive: true });
+    await writeFile(path.join(directory, 'narration', 'narration.json'), JSON.stringify({ assembled: { mediaId: original.id } }));
+    await new TranscriptStore(directory).saveRaw(original.id, {
+      segments: [{ start: 0.1, end: 0.4, text: 'Olá.' }], srt: '', words: [{ start: 0.1, end: 0.4, text: 'Olá.' }],
+      key: { sha256: original.sha256, model: 'whisper-large-v3' },
+    });
+    const operations = new ProductionOperations({ resolveMediaPath: async item => `/resolved${item.uri}` });
+    const inputs = await operations.motionInputs(directory, { motion: { voz: { mediaId: levelled.id } }, media: [original, levelled] });
+    expect(inputs).toMatchObject({ narration: '/resolved/levelled.wav', narrationSeconds: 307.524, words: [{ start: 0.1, end: 0.4, text: 'Olá.' }], voiceMediaId: levelled.id });
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });

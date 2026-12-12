@@ -158,7 +158,7 @@ export const Evidencia: React.FC<Base & { ajuste?: 'cover' | 'contain'; midia: s
       {reage && <div style={{ position: 'absolute', right: V ? -40 : 20, top: (V ? H * 0.72 : H) - nh * 0.62 * peek, width: figW(nh), height: nh * 0.62, overflow: 'hidden' }}>
         <Figura humor={humor} height={nh} x={0} y={0} tilt={Math.sin(f / 8) * 3} flip />
       </div>}
-      <LuzCinema de="cima" forca={0.7} flashes={[0]} />
+      {tela !== 'sutil' && <LuzCinema de="cima" forca={0.7} flashes={[0]} />}
     </Camera>
     {fala && <FalaFlutuante spec={fala} posicao={(p, t) => {
       // A âncora é um ponto da mídia: segue a câmera (se houver) e a caixa do painel.
@@ -394,7 +394,7 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
       {letters.map((l, i) => <div key={i} style={{ transform: `translateY(${(1 - slide(f, 6 + i * 2, 8)) * -300}px) rotate(${(random(`l${i}`) - 0.5) * 8}deg)`, opacity: f >= 6 + i * 2 ? 1 : 0 }}><Punch size={Math.min(max, ((V ? W - 100 : 1800)) / Math.max(6, letters.length))} color="#fff" split={5}>{l === ' ' ? ' ' : l}</Punch></div>)}
     </div>
   );
-  const bubble = (style: React.CSSProperties, size: number, tail: number, at: number) => f >= at && (
+  const bubble = (style: React.CSSProperties, size: number, tail: number, at: number) => pergunta && f >= at && (
     <div style={{ position: 'absolute', ...style, transform: `scale(${pop(f, at) * (1 + Math.sin(f / 8) * 0.015)}) rotate(${-1 + Math.sin(f / 13)}deg)`, transformOrigin: 'left bottom' }}>
       <div style={{ background: '#fff', border: `8px solid ${C.ink}`, borderRadius: 40, padding: '24px 34px', boxShadow: `12px 12px 0 ${C.ink}`, fontFamily: ROUND, fontWeight: 900, fontSize: size, color: C.ink }}>{pergunta}</div>
       <div style={{ width: 0, height: 0, marginLeft: tail, borderLeft: '40px solid transparent', borderRight: '10px solid transparent', borderTop: `60px solid ${C.ink}` }} />

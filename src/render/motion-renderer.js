@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { cleanMetadata } from './clean-metadata.js';
 import { pngSize } from '../core/character-pack.js';
 import { sceneFrameRange } from './scene-preview.js';
-import { incrementalRanges, incrementalKey, treeDigest, publishCached, renderRanges, writeConcatList } from './motion-incremental.js';
+import { incrementalRanges, incrementalKey, scenePreviewKey, skipIncrementalAsset, treeDigest, publishCached, renderRanges, writeConcatList } from './motion-incremental.js';
 
 const run = promisify(execFile);
 // Versões reais das dependências que mudam pixels: entram na chave do cache incremental.
@@ -73,8 +73,8 @@ export class MotionRenderer {
   }
 
   /** Clipes de revisão da composição, sem recortar/recriar o plano nem normalizar cada trecho. */
-  async sceneClips(project, { scenes, directory, signal, onScene, scale = 0.5 }) {
-    return this.render(project, { output: null, signal, scale, sceneClips: { scenes, directory, onScene } });
+  async sceneClips(project, { scenes, directory, signal, onScene, reuse, scale = 0.5 }) {
+    return this.render(project, { output: null, signal, scale, sceneClips: { scenes, directory, onScene, reuse } });
   }
 
   /**
@@ -162,8 +162,16 @@ export class MotionRenderer {
       for (const name of used) await place(path.join(KIT_ASSETS, 'sfx', `${name}.wav`), path.join(publicDir, 'sfx', `${name}.wav`));
       const assets = await this.#stageMedia(project, mediaRefs(plan), publicDir);
       let narration = null; let music = null;
-      if (plan.narration !== false && inputs.narration) { await place(inputs.narration, path.join(publicDir, 'media', `narracao${path.extname(inputs.narration)}`)); narration = `public:media/narracao${path.extname(inputs.narration)}`; }
-      if (plan.music && inputs.music) { await place(inputs.music, path.join(publicDir, 'media', `trilha${path.extname(inputs.music)}`)); music = `public:media/trilha${path.extname(inputs.music)}`; }
+      if (plan.narration !== false && inputs.narration) {
+        const extension = path.extname(inputs.narration);
+        const filename = inputs.voiceMediaId ? `narracao-${inputs.voiceMediaId}${extension}` : `narracao${extension}`;
+        await place(inputs.narration, path.join(publicDir, 'media', filename)); narration = `public:media/${filename}`;
+      }
+      if (plan.music && inputs.music) {
+        const extension = path.extname(inputs.music);
+        const filename = plan.music.mediaId ? `trilha-${plan.music.mediaId}${extension}` : `trilha${extension}`;
+        await place(inputs.music, path.join(publicDir, 'media', filename)); music = `public:media/${filename}`;
+      }
       if (plan.beats.some(beat => beat.scene === 'telafinal')) await place(path.join(KIT_ASSETS, 'backgrounds/comic-page.png'), path.join(publicDir, 'assets/kit/backgrounds/comic-page.png'));
       const end = Math.max(...plan.beats.map(beat => beat.at + beat.duration), (inputs.narrationSeconds || 0) + pauseTotal(plan.pausas));
       const props = { plan: { fps, width: even(width * scale), height: even(height * scale), duration: end, beats: plan.beats, captions: plan.captions, musicVolume: plan.music?.volume, duck: plan.music?.duck, musicPause: plan.music?.pausa, musicFade: plan.music?.fade, musicStart: plan.music?.inicio, musicRamp: plan.music?.rampa, musicParts: plan.music?.trechos || [], pausas: plan.pausas || [], voiceVolume: plan.voz?.volume, ...(plan.textura ? { textura: plan.textura } : {}) }, assets, narration, music, personagem, words: plan.narration !== false ? inputs.words || [] : [] };
@@ -200,7 +208,7 @@ export class MotionRenderer {
               const frameRange = sceneFrameRange(beat, fps, composition.durationInFrames);
               // Mesma cena, mesmo conteúdo e mesmo ambiente: reaproveita o clipe de outra revisão.
               sceneEnvironment ||= await this.#environment(publicDir, scale, chromiumOptions);
-              const key = incrementalKey(inputProps, frameRange, sceneEnvironment);
+              const key = scenePreviewKey(inputProps, frameRange, sceneEnvironment);
               const reused = await sceneClips.reuse?.(scene.id, key, frameRange);
               if (reused) { const row = { state: 'completed', file: reused, frameRange, key, reused: true }; await sceneClips.onScene(scene.id, row); results.push({ id: scene.id, ...row }); continue; }
               await renderMedia({ serveUrl, composition, frameRange, codec: 'h264', crf: 22, outputLocation: temporary, inputProps, scale, chromiumOptions, ...renderResources(), logLevel: 'error', cancelSignal });
@@ -238,7 +246,7 @@ export class MotionRenderer {
       if (signal?.aborted) return { status: 'cancelled', output: null };
       onProgress({ phase: 'Ajustando o volume', progress: 0.92 });
       const temporary = `${output}.partial.mp4`;
-      await this.#loudness(raw, temporary, plan.loudness ?? LOUDNESS_TARGET);
+      await this.finalizeAudio(raw, temporary, plan.loudness === null ? null : plan.loudness ?? LOUDNESS_TARGET);
       onProgress({ phase: 'Tirando os metadados', progress: 0.96 });
       await cleanMetadata(this, temporary, output); await rm(temporary, { force: true });
       onProgress({ phase: 'Conferindo o arquivo', progress: 0.98 });
@@ -250,8 +258,8 @@ export class MotionRenderer {
   }
 
   /** Ambiente que invalida cenas já renderizadas: kit, mídias do vídeo (sem trilha/SFX), escala e dependências. */
-  async #environment(publicDir, scale, chromiumOptions) {
-    return {kit:await treeDigest(path.resolve(here,'../motion')), assets:await treeDigest(publicDir, relative => /^(sfx\/|media\/trilha\.)/.test(relative.split(path.sep).join('/'))), scale, chromiumOptions, node:process.versions.node, platform:process.platform, arch:process.arch, dependencies:await dependencyVersions(path.resolve(here,'../..')), encoder:INCREMENTAL_ENCODER, kitAssets:await treeDigest(path.resolve(here,'../../assets/kit/backgrounds')).catch(()=>null)};
+  async #environment(publicDir, scale, chromiumOptions, { excludeMusic = false, musicPath = null } = {}) {
+    return {kit:await treeDigest(path.resolve(here,'../motion')), assets:await treeDigest(publicDir, relative => skipIncrementalAsset(relative,{excludeMusic,musicPath})), scale, chromiumOptions, node:process.versions.node, platform:process.platform, arch:process.arch, dependencies:await dependencyVersions(path.resolve(here,'../..')), encoder:INCREMENTAL_ENCODER, kitAssets:await treeDigest(path.resolve(here,'../../assets/kit/backgrounds')).catch(()=>null)};
   }
 
   /** Opt-in: vídeo mudo por intervalo, áudio global uma vez, montagem sem recodificar o vídeo. */
@@ -259,7 +267,8 @@ export class MotionRenderer {
     const fps=composition.fps;
     const cache=path.join(this.root,'motion-incremental-v1');
     await mkdir(cache,{recursive:true});
-    const environment=await this.#environment(publicDir,scale,chromiumOptions);
+    // Segment video is muted: omit only music bytes. Narration stays in the digest because waveforms can affect pixels.
+    const environment=await this.#environment(publicDir,scale,chromiumOptions,{excludeMusic:true,musicPath:inputProps.music});
     const ranges=incrementalRanges(inputProps.plan.beats,fps,composition.durationInFrames);
     const fileFor=range=>path.join(cache,incrementalKey(inputProps,range,environment)+'.mp4');
     const verified=async(file,range)=>{
@@ -308,7 +317,8 @@ export class MotionRenderer {
   }
 
   /** Ganho para o alvo (padrão −14 LUFS, medido) e limitador de pico; sem áudio, só copia. */
-  async #loudness(input, output, target = LOUDNESS_TARGET) {
+  async finalizeAudio(input, output, target = LOUDNESS_TARGET) {
+    if (target === null) { await copyFile(input, output); return; }
     const probe = await run(this.ffmpeg, ['-hide_banner', '-nostats', '-i', input, '-af', 'ebur128', '-f', 'null', '-'], { maxBuffer: 64 * 1024 * 1024 }).catch(error => error);
     const measured = Number(String(probe.stderr || '').match(/I:\s+(-?[\d.]+) LUFS/g)?.at(-1)?.match(/-?[\d.]+/)?.[0]);
     if (!Number.isFinite(measured) || measured < -70) { await copyFile(input, output); return; }

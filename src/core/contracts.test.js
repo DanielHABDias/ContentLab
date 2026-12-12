@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { parseOperation, parseProject, timelineSchema } from './contracts.js';
+import { motionPlanSchema, parseOperation, parseProject, timelineSchema } from './contracts.js';
 
 const timeline = { schema: 'contentlab-timeline-v1', fps: 30, durationInFrames: 300, aspectRatio: '16:9', safeArea: { top: .05, right: .05, bottom: .05, left: .05 }, tracks: [{ id: 'visual_main', kind: 'visual', name: 'Principal', muted: false, locked: false, clips: [{ id: 'clip_intro', type: 'text', startFrame: 0, durationInFrames: 60, fit: 'cover', anchor: 'center', keyframes: {}, effects: [] }] }] };
 
@@ -21,6 +21,12 @@ test('aceita operação transacional com dry-run', () => {
   expect(result.dryRun).toBe(true);
 });
 
+test('motion plan aceita mediaId opcional de voz de render', () => {
+  const plan = motionPlanSchema.parse({ schema: 'contentlab-motion-v1', beats: [{ id: 'beat_one', scene: 'frase', at: 0, duration: 1 }], voz: { mediaId: 'media_levelled' } });
+  expect(plan.voz.mediaId).toBe('media_levelled');
+  expect(motionPlanSchema.parse({ schema: 'contentlab-motion-v1', beats: [{ id: 'beat_one', scene: 'frase', at: 0, duration: 1 }] }).voz).toBeUndefined();
+});
+
 test('migração: componente HQ antigo com prefixo dv_ passa a hq_ na leitura', async () => {
   const { clipSchema } = await import('./contracts.js');
   expect(clipSchema.parse({ id: 'clip_a', type: 'component', startFrame: 0, durationInFrames: 30, componentId: 'dv_texto_hq' }).componentId).toBe('hq_texto_hq');
@@ -33,4 +39,11 @@ test('migra a ordem antiga (roteiro antes da embalagem) sem perder aprovações'
   expect(stages.map(stage => stage.id)).toEqual(['brief', 'packaging', 'script', 'media']);
   expect(stages.map(stage => stage.state)).toEqual(['approved', 'active', 'pending', 'pending']);
   expect(stages[2].dependsOn).toEqual(['packaging']);
+});
+
+test('preserva cobertura de canto no plano salvo para caixinha fonte', () => {
+  const input = { schema: 'contentlab-motion-v1', beats: [{ id: 'a', scene: 'evidencia', at: 0, duration: 2, extras: [{ tipo: 'caixinha', preset: 'fonte', texto: 'ULTIMATO · 2019', cobrirBorda: true }] }] };
+  const saved = motionPlanSchema.parse(input);
+  expect(saved.beats[0].extras[0].cobrirBorda).toBe(true);
+  expect(motionPlanSchema.parse(saved).beats[0].extras[0].cobrirBorda).toBe(true);
 });

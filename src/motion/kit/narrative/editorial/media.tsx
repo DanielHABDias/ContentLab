@@ -9,7 +9,7 @@ export const outline=(n=3,tone=C.ink)=>`${n}px ${n}px 0 ${tone},${-n*.6}px ${-n*
 /** Entrance/turn with anticipation in absolute frames: recoils, fires, overshoots, settles. */
 export const kick=(f:number,at:number,fps:number,s=.45)=>anticipate(f,at,Math.max(6,Math.round(fps*s)));
 export type Clip={midia:string;titulo?:string;fonte?:string;inicio?:number;foco?:string;zoom?:number;deslocamento?:{x:number;y:number}};
-export type Props={len:number;titulo?:string;tom?:string;fundo?:'estrelas'|'solido'|'meio-tom'|'espiral'|'quadrinhos'|'gradiente'|'grade-neon'};
+export type Props={len:number;titulo?:string;tom?:string;vinheta?:number;sombraBaixo?:number;fundo?:'estrelas'|'solido'|'meio-tom'|'espiral'|'quadrinhos'|'gradiente'|'grade-neon'};
 export const useCanvas=()=>{const f=useCurrentFrame(),{width:W,height:H,fps}=useVideoConfig();return {f,W,H,fps,V:H>W};};
 /** 2.5D stage: background drifts slowly behind, directional light, the shot in the middle and fast blurred motes in front. */
 /**
@@ -21,7 +21,7 @@ export const Stage:React.FC<Props&{children:React.ReactNode}>=p=>{
  const intro=interpolate(f,[0,8,14],[1.12,.985,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
  const dolly=1.02+.06*Math.min(1,f/Math.max(1,(p.len||fps*5)));
  const giro=Math.sin(f/fps*.4)*.5;
- return <AbsoluteFill style={{overflow:'hidden',background:C.ink}}><AbsoluteFill style={{transform:`translate(${back.x}px,${back.y}px) scale(1.06)`}}><Background kind={p.fundo||'quadrinhos'} tint={p.tom}/></AbsoluteFill><SceneLight tom={p.tom}/><AbsoluteFill data-camera-palco style={{transform:`scale(${(intro*dolly).toFixed(4)}) rotate(${giro.toFixed(3)}deg)`,transformOrigin:'50% 45%'}}>{p.children}</AbsoluteFill><Foreground tom={p.tom} count={5}/><LuzCinema de="direita" forca={.7} vinheta={.55} baixo={.5}/></AbsoluteFill>;
+ return <AbsoluteFill style={{overflow:'hidden',background:C.ink}}><AbsoluteFill style={{transform:`translate(${back.x}px,${back.y}px) scale(1.06)`}}><Background kind={p.fundo||'quadrinhos'} tint={p.tom}/></AbsoluteFill><SceneLight tom={p.tom}/><AbsoluteFill data-camera-palco style={{transform:`scale(${(intro*dolly).toFixed(4)}) rotate(${giro.toFixed(3)}deg)`,transformOrigin:'50% 45%'}}>{p.children}</AbsoluteFill><Foreground tom={p.tom} count={5}/><LuzCinema de="direita" forca={.7} vinheta={p.vinheta??.55} baixo={p.sombraBaixo??.5}/></AbsoluteFill>;
 };
 /** Every source stays muted. Playback starts at its own cue; inactive clips retain a real source frame. */
 export const Source:React.FC<{item:Clip;len:number;from?:number;until?:number;frame?:number;fit?:'cover'|'contain';fixa?:boolean}>=({item,len,from=0,until=len,frame,fit:adjust='cover',fixa=false})=>{

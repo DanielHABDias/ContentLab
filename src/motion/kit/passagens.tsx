@@ -1,7 +1,8 @@
 import React, { useId, useState } from 'react';
 import { AbsoluteFill, Easing, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ANTON, C, Flash } from './fx';
-import { Extra, Extras } from './overlays';
+import { Caixinha, Extra, Extras } from './overlays';
+import { agruparFontesContinuas, extrasSemFontes } from './fontes-continuas';
 import { FaixasBeat } from './cinema';
 import { BackgroundSlot, ObraCtx, fit } from './stage';
 import { InicioBeat } from './onda-sonora';
@@ -165,12 +166,24 @@ export const passagemDe = (beat: Beat, anterior: Beat | undefined, fps: number):
   return { modo, quadros: quadrosTransicao(modo, beat, fps), direcao: beat.direcao || 'esquerda', janela, titulo: anterior?.scene === 'titulo' };
 };
 
+export const FontePersistente: React.FC<{ extra: Extract<Extra, { tipo: 'caixinha' }>; len: number }> = ({ extra, len }) => {
+  const local = useCurrentFrame();
+  const { width: W, height: H } = useVideoConfig();
+  const mascara = extra.preset === 'fonte' && extra.cobrirBorda && H <= W;
+  return <>
+    {mascara && <div data-fonte-mascara style={{ position: 'absolute', right: 0, bottom: H * 0.075, width: W * 0.25, height: H * 0.095, background: '#0E0E12', zIndex: 959, pointerEvents: 'none' }} />}
+    <Caixinha extra={extra} local={local} len={len} />
+  </>;
+};
+
 /**
  * Os beats do plano, cada um no seu tempo, com as transições entre eles. Usado pelo vídeo e pelas prévias de transição
  * da Documentação (mesmo código, mesmo resultado).
  */
 export const CamadaBeats: React.FC<{ beats: Beat[]; fps: number; cenas: Record<string, React.FC<any>> }> = ({ beats, fps, cenas }) => {
   const frames = (s: number) => Math.max(0, Math.round(s * fps));
+  const molduras = agruparMolduras(beats, fps);
+  const fontes = agruparFontesContinuas(beats, fps);
   return (
     <>
       {beats.map((beat, index) => {
@@ -181,10 +194,28 @@ export const CamadaBeats: React.FC<{ beats: Beat[]; fps: number; cenas: Record<s
         const encostado = next && Math.abs(frames(next.at) - (frames(beat.at) + len)) <= 1;
         const sai = encostado ? passagemDe(next, beat, fps) : null;
         const tail = sai && sai.modo !== 'corte' ? sai.quadros : 0;
-        return Scene ? <Sequence key={beat.id} from={frames(beat.at)} durationInFrames={len + tail} style={{ isolation: 'isolate', zIndex: 0 }}><InicioBeat.Provider value={frames(beat.at)}><ObraCtx.Provider value={{ obra: beat.obra, espelhar: beat.espelhar }}><PassagemBeat len={len} entra={entra} sai={tail ? sai : null} seed={beat.id}><Scene len={len} {...(beat.props || {})} />{beat.extras?.length ? <Extras extras={beat.extras} fps={fps} beatLen={len} /> : null}{beat.faixas ? <FaixasBeat tipo={beat.faixas} /> : null}{(() => { const m = molduraDoBeat(beat); return m ? <MolduraObra moldura={m} len={len} /> : null; })()}</PassagemBeat></ObraCtx.Provider></InicioBeat.Provider></Sequence> : null;
+        const extras = extrasSemFontes(beat.extras);
+        return Scene ? <Sequence key={beat.id} from={frames(beat.at)} durationInFrames={len + tail} style={{ isolation: 'isolate', zIndex: 0 }}><InicioBeat.Provider value={frames(beat.at)}><ObraCtx.Provider value={{ obra: beat.obra, espelhar: beat.espelhar }}><PassagemBeat len={len} entra={entra} sai={tail ? sai : null} seed={beat.id}><Scene len={len} {...(beat.props || {})} />{extras?.length ? <Extras extras={extras} fps={fps} beatLen={len} /> : null}{beat.faixas ? <FaixasBeat tipo={beat.faixas} /> : null}</PassagemBeat></ObraCtx.Provider></InicioBeat.Provider></Sequence> : null;
       })}
+      {fontes.map(run => <Sequence key={`fonte-${run.id}-${run.from}`} from={run.from} durationInFrames={run.len} style={{ zIndex: 950, pointerEvents: 'none' }}><FontePersistente extra={run.extra} len={run.len} /></Sequence>)}
+      {molduras.map(run => <Sequence key={`moldura-${run.id}`} from={run.from} durationInFrames={run.len} style={{ zIndex: 940, pointerEvents: 'none' }}><MolduraObra moldura={run.moldura} len={run.len} /></Sequence>)}
       {beats.filter(b => b.flash !== false && b.transicao === 'corte' && b.at > 0).map(b => <Flash key={`f${b.id}`} at={frames(b.at)} length={5} />)}
     </>
   );
+};
+
+/** Identical frames stay mounted over contiguous hard cuts; a visual transition starts a new run. */
+export const agruparMolduras = (beats: Beat[], fps: number) => {
+  const runs: Array<{ id: string; from: number; len: number; moldura: Moldura }> = [];
+  let previous: typeof runs[number] | undefined;
+  for (const beat of beats) {
+    const moldura = molduraDoBeat(beat);
+    if (!moldura) { previous = undefined; continue; }
+    const from = Math.round(beat.at * fps); const len = Math.max(1, Math.round(beat.duration * fps));
+    const same = previous && JSON.stringify(previous.moldura) === JSON.stringify(moldura);
+    if (same && beat.transicao === 'corte' && Math.abs(previous!.from + previous!.len - from) <= 1) previous!.len = from + len - previous!.from;
+    else { previous = { id: beat.id, from, len, moldura }; runs.push(previous); }
+  }
+  return runs;
 };
 

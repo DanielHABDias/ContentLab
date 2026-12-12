@@ -5,6 +5,12 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+/** Music and SFX have no visual effect on muted render segments; narration remains a visual dependency for waveforms. */
+export function skipIncrementalAsset(relative, { excludeMusic = false, musicPath = null } = {}) {
+  const normalized = relative.split(path.sep).join('/');
+  const stagedMusic = typeof musicPath === 'string' ? musicPath.replace(/^public:/, '').replaceAll('\\', '/').replace(/^\/+/, '') : null;
+  return normalized.startsWith('sfx/') || Boolean(excludeMusic && stagedMusic && normalized === stagedMusic);
+}
 export function incrementalRanges(beats, fps, totalFrames) {
   if (!Number.isInteger(totalFrames) || totalFrames < 1 || !Number.isFinite(fps) || fps <= 0) throw new Error('Timeline inválida');
   const boundaries = new Set([0, totalFrames]);
@@ -20,7 +26,7 @@ export function incrementalRanges(beats, fps, totalFrames) {
 /** Muted video dependencies: scenes, nearby flash/overlays and global caption/time settings. */
 export function incrementalKey(props, frameRange, environment) {
   // O vídeo do intervalo é mudo: trilha, volume da voz e duração total só afetam o áudio e não entram na chave.
-  const { beats, duration, musicVolume, duck, musicPause, musicFade, musicStart, musicParts, voiceVolume, ...global } = props.plan;
+  const { beats, duration, musicVolume, duck, musicPause, musicFade, musicStart, musicRamp, musicParts, voiceVolume, ...global } = props.plan;
   const [from,to] = frameRange;
   const fps = global.fps;
   const local = beats.filter(beat => {
@@ -29,6 +35,11 @@ export function incrementalKey(props, frameRange, environment) {
     return start <= to + 5 && Math.max(end,start+5) >= from;
   });
   return digest({ version: 1, environment, frameRange, global, assets:props.assets, words:props.words, personagem:props.personagem, local });
+}
+/** Scene previews include mixed audio, unlike the muted incremental video cache. */
+export function scenePreviewKey(props, frameRange, environment) {
+  const { duration, musicVolume, duck, musicPause, musicFade, musicStart, musicRamp, musicParts, voiceVolume } = props.plan;
+  return digest({ version: 1, video: incrementalKey(props, frameRange, environment), audio: { narration: props.narration, music: props.music, duration, musicVolume, duck, musicPause, musicFade, musicStart, musicRamp, musicParts, voiceVolume } });
 }
 async function fileDigest(file) {
   const hash=createHash('sha256');

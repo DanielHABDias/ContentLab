@@ -209,7 +209,7 @@ export const Panel: React.FC<{ x: number; y: number; w: number; h: number; rotat
 );
 
 /** Intensidade do filtro de TV: `leve` (0,35), `forte` (1) ou um número 0–1; `true` vale leve. */
-export type NivelTV = boolean | 'leve' | 'normal' | 'forte' | number;
+export type NivelTV = boolean | 'leve' | 'normal' | 'forte' | 'sutil' | number;
 export const intensidadeTV = (nivel: NivelTV | undefined) => nivel === true || nivel === 'leve' || nivel === 'normal' ? 0.35 : nivel === 'forte' ? 1 : typeof nivel === 'number' ? Math.max(0, Math.min(1, nivel)) : 0;
 /** Filtro de cor da mídia na TV (só a mídia): contraste, saturação de tubo e um leve borrão proporcional ao quadro. */
 export const tvFilter = (nivel: NivelTV | undefined, menor = 1080) => { const k = intensidadeTV(nivel); return k > 0 ? `contrast(${(1 + 0.28 * k).toFixed(2)}) saturate(${(1 + 0.12 * k).toFixed(2)}) brightness(${(1 - 0.08 * k).toFixed(2)}) blur(${(0.45 * k * menor / 1080).toFixed(2)}px)` : undefined; };
@@ -222,6 +222,8 @@ export const tvFilter = (nivel: NivelTV | undefined, menor = 1080) => { const k 
  */
 export const TelaTV: React.FC<{ nivel?: NivelTV }> = ({ nivel = 'leve' }) => {
   const f = useCurrentFrame(); const { width: W, height: H } = useVideoConfig();
+  // Static, low-opacity scanlines: no travelling band, brightness filter or animated white trail.
+  if (nivel === 'sutil') return <AbsoluteFill data-tela-tv="sutil" style={{ pointerEvents: 'none', background: 'radial-gradient(ellipse at center, transparent 75%, rgba(0,0,0,.12) 100%)' }}><AbsoluteFill data-tv-linhas style={{ backgroundImage: 'repeating-linear-gradient(to bottom, rgba(0,0,0,.07) 0px, transparent 2px, transparent 4px)' }} /></AbsoluteFill>;
   const k = intensidadeTV(nivel); if (k <= 0) return null;
   const u = Math.min(W, H) / 1080;
   const periodo = Math.max(3, Math.round(5 * u)); const fosforo = periodo * 1.5;

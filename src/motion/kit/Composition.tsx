@@ -98,7 +98,7 @@ export const MotionVideo: React.FC<MotionProps> = (raw) => {
       <NarracaoCtx.Provider value={{ src: narration || null, words: spoken, pausas }}>
       <AbsoluteFill style={{ background: '#000' }}>
         <AbsoluteFill style={textura === 'nenhuma' ? undefined : { transform: `${balancoProjetor(quadro, plan.width)} scale(1.003)` }}><CamadaBeats beats={beats} fps={fps} cenas={ALL_SCENES} /></AbsoluteFill>
-        <Film />
+        {textura !== 'nenhuma' && <Film />}
         <TexturaAnalogica tipo={textura} />
         {plan.captions !== false && words.length > 0 && <Captions words={words} fps={fps} hidden={captionHidden} vertical={plan.height > plan.width} />}
         {narration && narrationSegments(pausas).map(seg => (
