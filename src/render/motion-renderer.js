@@ -23,6 +23,7 @@ export const KIT_ENTRY = path.resolve(here, '../motion/kit/index.ts');
 const KIT_ASSETS = path.resolve(here, '../../assets/kit');
 const SIZES = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080], '4:5': [1080, 1350] };
 const LOUDNESS_TARGET = -14;
+export const renderIncrementalWav = (renderMedia, options, outputLocation) => renderMedia({ ...options, scale: Math.min(options.scale, 0.5), codec: 'wav', outputLocation });
 /** Cenas 3D (Three.js) precisam de WebGL no Chrome headless: ANGLE sobre SwiftShader funciona sem GPU. */
 const SCENES_3D = new Set(['paineis3d']);
 const chromium = plan => (plan.beats.some(beat => SCENES_3D.has(beat.scene)) ? { gl: 'swangle' } : {});
@@ -344,7 +345,7 @@ export class MotionRenderer {
     diagnostics?.phase('mixWav');
     onProgress({phase:'Renderizando mix global',progress:.75});
     const audio=path.join(work,'mix.wav');
-    await renderMedia({...options,codec:'wav',outputLocation:audio});
+    await renderIncrementalWav(renderMedia,options,audio);
     if(signal?.aborted)throw new Error('Render cancelado');
     diagnostics?.phase('mux');
     await run(this.ffmpeg,['-hide_banner','-loglevel','error','-y','-i',video,'-i',audio,'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-b:a','192k',raw]);
