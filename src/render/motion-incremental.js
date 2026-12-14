@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { readdir, mkdir, copyFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { encostados, passagemDe } from '../motion/kit/passagens-regras.js';
 
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 /** Music and SFX have no visual effect on muted render segments; narration remains a visual dependency for waveforms. */
@@ -29,12 +30,24 @@ export function incrementalKey(props, frameRange, environment) {
   const { beats, duration, musicVolume, duck, musicPause, musicFade, musicStart, musicRamp, musicParts, voiceVolume, ...global } = props.plan;
   const [from,to] = frameRange;
   const fps = global.fps;
-  const local = beats.filter(beat => {
-    const start = Math.round(beat.at*fps);
-    const end = start + Math.max(1,Math.round(beat.duration*fps))-1;
-    return start <= to + 5 && Math.max(end,start+5) >= from;
+  const frames = seconds => Math.max(0, Math.round(seconds * fps));
+  const local = beats.filter((beat, index) => {
+    const start = frames(beat.at);
+    const end = start + Math.max(1, frames(beat.duration));
+    const next = beats[index + 1];
+    const tail = next && encostados(beat, next, fps) ? passagemDe(next, beat, fps).quadros : 0;
+    return (start <= to + 5 && Math.max(end - 1, start + 5) >= from) || (tail > 0 && end <= to && end + tail > from);
   });
-  return digest({ version: 1, environment, frameRange, global, assets:props.assets, words:props.words, personagem:props.personagem, local });
+  const entradas = beats.flatMap((beat, index) => {
+    const previous = beats[index - 1];
+    if (!previous || beat.transicao !== 'janela' || local.includes(previous)) return [];
+    const start = frames(beat.at);
+    const passagem = passagemDe(beat, previous, fps);
+    const end = start + passagem.quadros + (passagem.modo === 'empurrar' ? 1 : 0);
+    if (start > to || end <= from) return [];
+    return [{ index, modo: passagem.modo, ...(passagem.modo === 'janela' ? { janela: passagem.janela, titulo: passagem.titulo } : {}) }];
+  });
+  return digest({ version: 1, environment, frameRange, global, assets:props.assets, words:props.words, personagem:props.personagem, local, ...(entradas.length ? { entradas } : {}) });
 }
 /** Scene previews include mixed audio, unlike the muted incremental video cache. */
 export function scenePreviewKey(props, frameRange, environment) {
@@ -69,18 +82,31 @@ export async function publishCached(source,target) {
 }
 
 /** Pure orchestration seam. Only finalize when every range is valid. Other ranges still run after isolated failures. */
-export async function renderRanges(ranges, { signal, resolve, render, onProgress=()=>{}, workers=1 }) {
+export async function renderRanges(ranges, { signal, resolve, render, onProgress=()=>{}, workers=1, diagnostics=null }) {
   if(!Number.isSafeInteger(workers)||workers<1||workers>4)throw new Error('Quantidade de workers inválida');
   const results=new Array(ranges.length);const failures=[];let next=0,done=0;
+  diagnostics?.plan(ranges.length);
   const worker=async()=>{
     while(next<ranges.length&&!signal?.aborted){
       const index=next++;const range=ranges[index];
+      diagnostics?.rangeStarted();
       try {
-        let file=await resolve(range);const cached=Boolean(file);
-        if(!file&&!signal?.aborted)file=await render(range);
-        if(!signal?.aborted)results[index]={range,file,cached};
+        let file,invalid=false;
+        const endLookup=diagnostics?.measure('lookup');
+        try { file=diagnostics?await resolve(range,()=>{invalid=true;}):await resolve(range); }
+        finally { endLookup?.(); }
+        const cached=Boolean(file);
+        if(cached)diagnostics?.hit();
+        if(!file&&!signal?.aborted){
+          diagnostics?.miss(invalid);
+          const endRender=diagnostics?.measure('renderMiss');
+          try { file=await render(range); } finally { endRender?.(); }
+        }
+        if(!signal?.aborted){results[index]={range,file,cached};diagnostics?.rangeFinished('completed');}
+        else diagnostics?.rangeFinished('cancelled');
       }catch(error){
-        if(!signal?.aborted)failures.push({range,error:String(error.message||error)});
+        if(!signal?.aborted){failures.push({range,error:String(error.message||error)});diagnostics?.rangeFinished('failed');}
+        else diagnostics?.rangeFinished('cancelled');
       }
       done++;onProgress(done,ranges.length);
     }

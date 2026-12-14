@@ -18,6 +18,40 @@ test('trilha, volume da voz e duração total não invalidam o vídeo mudo',()=>
  const b=structuredClone(a);b.plan.musicVolume=.6;b.plan.musicParts=[{at:0}];b.plan.voiceVolume=1.2;b.plan.duration=12;
  expect(incrementalKey(a,[0,60],'kit')).toBe(incrementalKey(b,[0,60],'kit'));
 });
+test('chave inclui a cena anterior somente enquanto sua transição está montada',()=>{
+ const a={plan:{fps:30,beats:[beat('a',0,4),{...beat('b',4,4),transicao:'fluida',duracaoTransicao:2},beat('c',8,4)]},words:[],assets:{}};
+ const b=structuredClone(a);b.plan.beats[0].props.zoom=2;
+ const key=(p,range)=>incrementalKey(p,range,'kit');
+ expect(key(a,[120,239])).not.toBe(key(b,[120,239]));
+ expect(key(a,[179,179])).not.toBe(key(b,[179,179]));
+ expect(key(a,[180,180])).toBe(key(b,[180,180]));
+ expect(key(a,[240,359])).toBe(key(b,[240,359]));
+ const cut=structuredClone(a);cut.plan.beats[1].transicao='corte';
+ const cutChanged=structuredClone(cut);cutChanged.plan.beats[0].props.zoom=2;
+ expect(key(cut,[120,239])).toBe(key(cutChanged,[120,239]));
+});
+test('cauda considera contiguidade de um quadro, sem estender cenas separadas',()=>{
+ for (const delta of [-1,0,1,2]) {
+  const a={plan:{fps:30,beats:[beat('a',0,4),{...beat('b',(120+delta)/30,4),transicao:'fluida',duracaoTransicao:2}]},words:[],assets:{}};
+  const b=structuredClone(a);b.plan.beats[0].props.zoom=2;
+  const same=incrementalKey(a,[150,150],'kit')===incrementalKey(b,[150,150],'kit');
+  expect(same).toBe(delta===2);
+ }
+});
+test('janela após lacuna depende apenas do texto e tipo anterior durante a entrada',()=>{
+ const a={plan:{fps:30,beats:[{...beat('a',0,2,{texto:'Primeiro'}),scene:'titulo'},{...beat('b',4,4),transicao:'janela',duracaoTransicao:2}]},words:[],assets:{}};
+ const changed=structuredClone(a);changed.plan.beats[0].props.texto='Segundo';
+ const irrelevant=structuredClone(a);irrelevant.plan.beats[0].props.zoom=2;
+ const otherScene=structuredClone(a);otherScene.plan.beats[0].scene='evidencia';
+ const fallback=structuredClone(a);fallback.plan.beats[0].props.texto='';
+ const key=(p,r)=>incrementalKey(p,r,'kit');
+ expect(key(a,[120,120])).not.toBe(key(changed,[120,120]));
+ expect(key(a,[120,120])).toBe(key(irrelevant,[120,120]));
+ expect(key(a,[120,120])).not.toBe(key(otherScene,[120,120]));
+ expect(key(a,[180,180])).not.toBe(key(fallback,[180,180]));
+ expect(key(a,[181,181])).toBe(key(fallback,[181,181]));
+ expect(key(a,[180,180])).toBe(key(changed,[180,180]));
+});
 test('falha isolada preserva as demais e não libera montagem; retry reutiliza resultados',async()=>{
  const ranges=[[0,9],[10,19],[20,29]], cache=new Map(), fail=vi.fn(async r=>{if(r[0]===10)throw Error('falha');const file=String(r[0]);cache.set(r[0],file);return file;});
  const resolve=async r=>cache.get(r[0]);

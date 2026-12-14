@@ -8,6 +8,8 @@ import { BackgroundSlot, ObraCtx, fit } from './stage';
 import { InicioBeat } from './onda-sonora';
 import { Moldura, MolduraObra, molduraDoBeat } from './moldura';
 import { GlitchPersonagem, PixelarCamada, Rastro, curvaEmpurrao, degrauPixel } from './movimento';
+import { passagemDe, encostados } from './passagens-regras.js';
+export { DURACAO_TRANSICAO, LIMITES_TRANSICAO, palavraJanela, quadrosTransicao, passagemDe } from './passagens-regras.js';
 
 /**
  * Transições entre beats (campo `transicao` do beat que ENTRA; o beat que sai fica montado alguns quadros por baixo):
@@ -26,10 +28,6 @@ import { GlitchPersonagem, PixelarCamada, Rastro, curvaEmpurrao, degrauPixel } f
 export type Beat = { id: string; scene: string; at: number; duration: number; props?: Record<string, unknown>; sfx?: Array<{ name: string; at?: number; volume?: number }>; flash?: boolean; transicao?: Transicao; direcao?: Direcao; janela?: string; duracaoTransicao?: number; legenda?: boolean; extras?: Extra[]; faixas?: 'cinema' | 'ornamento'; obra?: string; espelhar?: boolean; moldura?: boolean | Moldura };
 export type Transicao = 'fluida' | 'corte' | 'empurrar' | 'glitch' | 'pixel' | 'janela';
 export type Direcao = 'esquerda' | 'direita' | 'cima' | 'baixo';
-/** Duração padrão de cada transição em segundos (o beat anterior continua montado por baixo durante esse tempo). */
-export const DURACAO_TRANSICAO: Record<Exclude<Transicao, 'corte'>, number> = { fluida: 10 / 30, empurrar: 16 / 30, glitch: 10 / 30, pixel: 12 / 30, janela: 39 / 30 };
-/** Limites de `duracaoTransicao` (segundos) e a fração máxima do beat que entra que a passagem pode ocupar. */
-export const LIMITES_TRANSICAO = { min: 0.15, max: 3, fracaoBeat: 0.75 } as const;
 const VETOR: Record<Direcao, [number, number]> = { esquerda: [-1, 0], direita: [1, 0], cima: [0, -1], baixo: [0, 1] };
 const lim01 = (v: number) => Math.max(0, Math.min(1, v));
 const suave = Easing.inOut(Easing.cubic);
@@ -40,15 +38,6 @@ const linhasJanela = (texto: string, size: number, largura: number) => {
   for (const palavra of texto.split(/\s+/).filter(Boolean)) { const teste = atual ? `${atual} ${palavra}` : palavra; if (atual && teste.length * size * 0.56 > largura) { linhas.push(atual); atual = palavra; } else atual = teste; }
   if (atual) linhas.push(atual);
   return linhas;
-};
-
-/** Palavra da janela: `janela` do beat que entra ou o texto grande do beat que sai (última palavra do título, destaque, texto). */
-export const palavraJanela = (beat: Beat, anterior?: Beat) => {
-  if (beat.janela) return beat.janela.toUpperCase();
-  const p = (anterior?.props || {}) as Record<string, unknown>;
-  const palavras = Array.isArray(p.palavras) ? p.palavras as string[] : [];
-  const texto = palavras.at(-1) || (typeof p.destaque === 'string' && p.destaque) || (typeof p.texto === 'string' && p.texto) || (typeof p.titulo === 'string' && p.titulo) || '';
-  return String(texto).replace(/[.!?…]+$/, '').toUpperCase() || null;
 };
 
 /** Fração da janela em que ela só "acende" no tamanho do título, antes de crescer. */
@@ -147,25 +136,6 @@ export const PassagemBeat: React.FC<{ len: number; entra: Passagem | null; sai: 
   return conteudo;
 };
 
-/**
- * Quadros da passagem: `duracaoTransicao` do beat (limitada a 0,15–3 s) ou a duração padrão do modo, nunca mais que 75% do
- * beat que entra (a cena nova precisa aparecer inteira depois da passagem) e nunca menos de 4 quadros.
- */
-export const quadrosTransicao = (modo: Transicao, beat: Pick<Beat, 'duration' | 'duracaoTransicao'>, fps: number) => {
-  if (modo === 'corte') return 0;
-  const pedido = typeof beat.duracaoTransicao === 'number' && Number.isFinite(beat.duracaoTransicao) ? Math.max(LIMITES_TRANSICAO.min, Math.min(LIMITES_TRANSICAO.max, beat.duracaoTransicao)) : DURACAO_TRANSICAO[modo];
-  const teto = Math.floor(Math.max(0, beat.duration) * fps * LIMITES_TRANSICAO.fracaoBeat);
-  return Math.max(4, Math.min(Math.round(pedido * fps), teto));
-};
-
-/** Modo efetivo da passagem para o beat `beat` (a janela sem texto vira empurrão). */
-export const passagemDe = (beat: Beat, anterior: Beat | undefined, fps: number): Passagem => {
-  const pedido = beat.transicao ?? 'fluida';
-  const janela = pedido === 'janela' ? palavraJanela(beat, anterior) : null;
-  const modo: Transicao = pedido === 'janela' && !janela ? 'empurrar' : pedido;
-  return { modo, quadros: quadrosTransicao(modo, beat, fps), direcao: beat.direcao || 'esquerda', janela, titulo: anterior?.scene === 'titulo' };
-};
-
 export const FontePersistente: React.FC<{ extra: Extract<Extra, { tipo: 'caixinha' }>; len: number }> = ({ extra, len }) => {
   const local = useCurrentFrame();
   const { width: W, height: H } = useVideoConfig();
@@ -191,7 +161,7 @@ export const CamadaBeats: React.FC<{ beats: Beat[]; fps: number; cenas: Record<s
         const len = Math.max(1, frames(beat.duration));
         const anterior = beats[index - 1]; const next = beats[index + 1];
         const entra = index > 0 ? passagemDe(beat, anterior, fps) : null;
-        const encostado = next && Math.abs(frames(next.at) - (frames(beat.at) + len)) <= 1;
+        const encostado = next && encostados(beat, next, fps);
         const sai = encostado ? passagemDe(next, beat, fps) : null;
         const tail = sai && sai.modo !== 'corte' ? sai.quadros : 0;
         const extras = extrasSemFontes(beat.extras);

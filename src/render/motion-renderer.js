@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { cleanMetadata } from './clean-metadata.js';
 import { pngSize } from '../core/character-pack.js';
 import { sceneFrameRange } from './scene-preview.js';
+import { createMotionDiagnostics } from './motion-diagnostics.js';
 import { incrementalRanges, incrementalKey, scenePreviewKey, skipIncrementalAsset, treeDigest, publishCached, renderRanges, writeConcatList } from './motion-incremental.js';
 
 const run = promisify(execFile);
@@ -151,9 +152,15 @@ export class MotionRenderer {
     const plan = project.motion; const inputs = project.motionInputs || {};
     const [width, height] = SIZES[project.aspectRatio] || SIZES['16:9'];
     const fps = project.timeline?.fps || 30;
-    const work = await mkdtemp(path.join(os.tmpdir(), 'contentlab-motion-')); const publicDir = path.join(work, 'public');
+    const diagnostics = !stills && !sceneClips ? createMotionDiagnostics() : null;
+    let diagnosticStatus = 'failed';
+    diagnostics?.phase('staging');
+    let work;
+    try { work = await mkdtemp(path.join(os.tmpdir(), 'contentlab-motion-')); }
+    catch (error) { diagnostics?.finish('failed'); throw error; }
+    const publicDir = path.join(work, 'public');
     try {
-      if (signal?.aborted) return { status: 'cancelled', output: null };
+      if (signal?.aborted) { diagnosticStatus = 'cancelled'; return { status: 'cancelled', output: null }; }
       onProgress({ phase: 'Preparando mídias', progress: 0.01 });
       await mkdir(path.join(publicDir, 'brand'), { recursive: true }); await mkdir(path.join(publicDir, 'sfx'), { recursive: true }); await mkdir(path.join(publicDir, 'media'), { recursive: true });
       await place(path.join(KIT_ASSETS, 'fonts/Anton-Regular.ttf'), path.join(publicDir, 'brand/Anton-Regular.ttf'));
@@ -177,11 +184,13 @@ export class MotionRenderer {
       const props = { plan: { fps, width: even(width * scale), height: even(height * scale), duration: end, beats: plan.beats, captions: plan.captions, musicVolume: plan.music?.volume, duck: plan.music?.duck, musicPause: plan.music?.pausa, musicFade: plan.music?.fade, musicStart: plan.music?.inicio, musicRamp: plan.music?.rampa, musicParts: plan.music?.trechos || [], pausas: plan.pausas || [], voiceVolume: plan.voz?.volume, ...(plan.textura ? { textura: plan.textura } : {}) }, assets, narration, music, personagem, words: plan.narration !== false ? inputs.words || [] : [] };
       const scaled = scale === 1 ? props : { ...props, plan: { ...props.plan, width, height } };
 
+      diagnostics?.phase('bundle');
       const { bundle } = await import('@remotion/bundler'); const { renderMedia, selectComposition, makeCancelSignal } = await import('@remotion/renderer');
       onProgress({ phase: 'Preparando o kit de motion', progress: 0.03 });
       const serveUrl = await bundle({ entryPoint: KIT_ENTRY, outDir: path.join(work, 'bundle'), publicDir, enableCaching: true, onProgress: () => {} });
       const inputProps = scaled;
       const chromiumOptions = chromium(plan);
+      diagnostics?.phase('selectComposition');
       const composition = await selectComposition({ serveUrl, id: 'KitMotion', inputProps, chromiumOptions, logLevel: 'error' });
       if (stills) {
         const { renderStill } = await import('@remotion/renderer'); await mkdir(stills.directory, { recursive: true }); const files = [];
@@ -236,25 +245,38 @@ export class MotionRenderer {
       const raw = path.join(work, 'raw.mp4');
       const { cancelSignal: cancel, cancel: stop } = makeCancelSignal(); signal?.addEventListener('abort', stop, { once: true });
       try {
-        if (signal?.aborted) return { status: 'cancelled', output: null };
+        if (signal?.aborted) { diagnosticStatus = 'cancelled'; return { status: 'cancelled', output: null }; }
         if (process.env.CONTENTLAB_INCREMENTAL_MOTION !== '0') {
-          await this.#incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress });
+          diagnostics?.mode('incremental');
+          await this.#incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress, diagnostics });
         } else {
+          diagnostics?.mode('continuous');
+          diagnostics?.phase('renderContinuous');
           await renderMedia({ serveUrl, composition, codec: 'h264', crf: 18, outputLocation: raw, inputProps, scale, chromiumOptions, ...renderResources(), logLevel: 'error', cancelSignal: cancel, onProgress: ({ progress }) => onProgress({ phase: 'Renderizando a composição', progress: 0.05 + progress * 0.85 }) });
         }
       } finally { signal?.removeEventListener('abort', stop); }
-      if (signal?.aborted) return { status: 'cancelled', output: null };
+      if (signal?.aborted) { diagnosticStatus = 'cancelled'; return { status: 'cancelled', output: null }; }
+      diagnostics?.phase('finalizeAudio');
       onProgress({ phase: 'Ajustando o volume', progress: 0.92 });
       const temporary = `${output}.partial.mp4`;
       await this.finalizeAudio(raw, temporary, plan.loudness === null ? null : plan.loudness ?? LOUDNESS_TARGET);
+      diagnostics?.phase('metadata');
       onProgress({ phase: 'Tirando os metadados', progress: 0.96 });
       await cleanMetadata(this, temporary, output); await rm(temporary, { force: true });
+      diagnostics?.phase('inspect');
       onProgress({ phase: 'Conferindo o arquivo', progress: 0.98 });
-      return { status: 'completed', output: path.resolve(output), cached: false, inspection: await this.inspect(output) };
+      const result = { status: 'completed', output: path.resolve(output), cached: false, inspection: await this.inspect(output) };
+      diagnosticStatus = 'completed';
+      return result;
     } catch (error) {
-      if (signal?.aborted || /cancel/i.test(error.message)) return { status: 'cancelled', output: null };
+      if (signal?.aborted || /cancel/i.test(error.message)) { diagnosticStatus = 'cancelled'; return { status: 'cancelled', output: null }; }
       throw error.code ? error : Object.assign(new Error(`Render da composição falhou: ${String(error.message).split('\n').slice(0, 3).join(' ')}`), { code: 'MOTION_RENDER_FAILED' });
-    } finally { await rm(work, { recursive: true, force: true }); }
+    } finally {
+      diagnostics?.phase('cleanup');
+      try { await rm(work, { recursive: true, force: true }); }
+      catch (error) { diagnosticStatus = 'failed'; throw error; }
+      finally { diagnostics?.finish(diagnosticStatus); }
+    }
   }
 
   /** Ambiente que invalida cenas já renderizadas: kit, mídias do vídeo (sem trilha/SFX), escala e dependências. */
@@ -263,19 +285,24 @@ export class MotionRenderer {
   }
 
   /** Opt-in: vídeo mudo por intervalo, áudio global uma vez, montagem sem recodificar o vídeo. */
-  async #incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress }) {
+  async #incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress, diagnostics }) {
+    diagnostics?.phase('cacheSetup');
     const fps=composition.fps;
     const cache=path.join(this.root,'motion-incremental-v1');
     await mkdir(cache,{recursive:true});
     // Segment video is muted: omit only music bytes. Narration stays in the digest because waveforms can affect pixels.
+    diagnostics?.phase('hash');
     const environment=await this.#environment(publicDir,scale,chromiumOptions,{excludeMusic:true,musicPath:inputProps.music});
+    diagnostics?.phase('ranges');
     const ranges=incrementalRanges(inputProps.plan.beats,fps,composition.durationInFrames);
     const fileFor=range=>path.join(cache,incrementalKey(inputProps,range,environment)+'.mp4');
-    const verified=async(file,range)=>{
+    const verified=async(file,range,onInvalid)=>{
       const result=await run(this.ffprobe,['-v','error','-select_streams','v:0','-show_entries','stream=nb_frames,width,height,codec_name','-of','json',file]).catch(()=>null);
       if(!result)return false;
       const v=JSON.parse(result.stdout).streams?.[0];
-      return v?.codec_name==='h264'&&Number(v.nb_frames)===range[1]-range[0]+1&&v.width===Math.round(composition.width*scale)&&v.height===Math.round(composition.height*scale);
+      const valid=v?.codec_name==='h264'&&Number(v.nb_frames)===range[1]-range[0]+1&&v.width===Math.round(composition.width*scale)&&v.height===Math.round(composition.height*scale);
+      if(!valid)onInvalid?.();
+      return valid;
     };
     const resources=renderResources();
     const requested=Number(process.env.CONTENTLAB_INCREMENTAL_WORKERS||1);
@@ -287,31 +314,41 @@ export class MotionRenderer {
       mediaCacheSizeInBytes:Math.floor(resources.mediaCacheSizeInBytes/workers),
       logLevel:'error',cancelSignal:cancel};
     const results=await renderRanges(ranges,{
-      signal,workers,
-      resolve:async range=>{const file=fileFor(range);return await verified(file,range)?file:null;},
+      signal,workers,diagnostics,
+      resolve:async (range,onInvalid)=>{const file=fileFor(range);return await verified(file,range,onInvalid)?file:null;},
       render:async range=>{
         const file=fileFor(range);const part=path.join(work,`range-${range[0]}.mp4`);
         try {
-          await renderMedia({...options,frameRange:range,muted:true,codec:INCREMENTAL_ENCODER.codec,crf:INCREMENTAL_ENCODER.crf,outputLocation:part});
+          const endMedia=diagnostics?.measure('renderMedia');
+          try { await renderMedia({...options,frameRange:range,muted:true,codec:INCREMENTAL_ENCODER.codec,crf:INCREMENTAL_ENCODER.crf,outputLocation:part}); }
+          finally { endMedia?.(); }
           if(signal?.aborted)throw new Error('Render cancelado');
-          if(!await verified(part,range))throw new Error('Intervalo de vídeo inválido');
-          await publishCached(part,file);
+          const endValidation=diagnostics?.measure('validateSegment');
+          try { if(!await verified(part,range))throw new Error('Intervalo de vídeo inválido'); }
+          finally { endValidation?.(); }
+          const endPublish=diagnostics?.measure('publishSegment');
+          try { await publishCached(part,file); } finally { endPublish?.(); }
           return file;
         } finally { await rm(part,{force:true}); }
       },
       onProgress:(done,total)=>onProgress({phase:`Intervalos ${done}/${total}`,progress:.05+.65*done/total})
     });
     if(signal?.aborted)throw new Error('Render cancelado');
+    diagnostics?.phase('concat');
     const concat=path.join(work,'ranges.txt');await writeConcatList(concat,results.map(item=>item.file));
     const video=path.join(work,'joined.mp4');
     await run(this.ffmpeg,['-hide_banner','-loglevel','error','-y','-f','concat','-safe','0','-i',concat,'-map','0:v:0','-c:v','copy','-an',video]);
+    diagnostics?.phase('concatValidation');
     if(!await verified(video,[0,composition.durationInFrames-1]))throw new Error('Montagem de intervalos inválida');
     if(signal?.aborted)throw new Error('Render cancelado');
+    diagnostics?.phase('mixWav');
     onProgress({phase:'Renderizando mix global',progress:.75});
     const audio=path.join(work,'mix.wav');
     await renderMedia({...options,codec:'wav',outputLocation:audio});
     if(signal?.aborted)throw new Error('Render cancelado');
+    diagnostics?.phase('mux');
     await run(this.ffmpeg,['-hide_banner','-loglevel','error','-y','-i',video,'-i',audio,'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-b:a','192k',raw]);
+    diagnostics?.phase('muxInspection');
     const inspection=await this.inspect(raw);
     if(!inspection.audio||Math.abs(inspection.duration-composition.durationInFrames/fps)>.2)throw new Error('Mix global fora da duração');
   }
