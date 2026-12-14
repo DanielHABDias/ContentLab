@@ -72,7 +72,7 @@ export class RenderQueue {
         onStart: async () => { job.state = 'running'; job.phase = 'Preparando'; job.updatedAt = new Date().toISOString(); this.#log(job, `Tentativa ${job.attempt} iniciada`); await this.#save(); },
         run: async () => {
           if (!job.payload?.project || !job.payload?.options?.output) throw Object.assign(new Error('Payload do render não está disponível'), { code: 'RENDER_PAYLOAD_MISSING' });
-          return await this.renderer.render(job.payload.project, { ...job.payload.options, signal: controller.signal, onProgress: value => { job.progress = value.progress; job.phase = value.phase; job.updatedAt = new Date().toISOString(); void this.#save(); } });
+          return await this.renderer.render(job.payload.project, { ...job.payload.options, projectPath: job.projectPath, signal: controller.signal, onProgress: value => { job.progress = value.progress; job.phase = value.phase; job.updatedAt = new Date().toISOString(); void this.#save(); } });
         },
       }).then(result => {
         job.state = controller.signal.aborted || job.cancelRequested ? 'cancelled' : result.status;

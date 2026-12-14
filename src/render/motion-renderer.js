@@ -1,3 +1,4 @@
+import { withProjectCacheLease } from './project-cache-lease.js';
 import { copyFile, link, mkdir, mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises';
 import { pauseTotal } from '../motion/kit/pausas.js';
 import { execFile } from 'node:child_process';
@@ -149,7 +150,7 @@ export class MotionRenderer {
     return assets;
   }
 
-  async render(project, { output, signal, onProgress = () => {}, scale = 1, stills = null, sceneClips = null }) {
+  async render(project, { output, signal, onProgress = () => {}, scale = 1, stills = null, sceneClips = null, cacheOwner = null }) {
     const plan = project.motion; const inputs = project.motionInputs || {};
     const [width, height] = SIZES[project.aspectRatio] || SIZES['16:9'];
     const fps = project.timeline?.fps || 30;
@@ -249,7 +250,17 @@ export class MotionRenderer {
         if (signal?.aborted) { diagnosticStatus = 'cancelled'; return { status: 'cancelled', output: null }; }
         if (process.env.CONTENTLAB_INCREMENTAL_MOTION !== '0') {
           diagnostics?.mode('incremental');
-          await this.#incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress, diagnostics });
+          const runIncremental = cache => this.#incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress, diagnostics, cache });
+          if (cacheOwner && process.platform === 'linux') {
+            let started = false;
+            await withProjectCacheLease(cacheOwner.root, cacheOwner.directory, project.id, async cache => {
+              started = true;
+              await runIncremental(cache);
+            }).catch(error => {
+              if (started) throw error;
+              return runIncremental();
+            });
+          } else await runIncremental();
         } else {
           diagnostics?.mode('continuous');
           diagnostics?.phase('renderContinuous');
@@ -286,10 +297,9 @@ export class MotionRenderer {
   }
 
   /** Opt-in: vídeo mudo por intervalo, áudio global uma vez, montagem sem recodificar o vídeo. */
-  async #incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress, diagnostics }) {
+  async #incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress, diagnostics, cache = path.join(this.root, 'motion-incremental-v1') }) {
     diagnostics?.phase('cacheSetup');
     const fps=composition.fps;
-    const cache=path.join(this.root,'motion-incremental-v1');
     await mkdir(cache,{recursive:true});
     // Segment video is muted: omit only music bytes. Narration stays in the digest because waveforms can affect pixels.
     diagnostics?.phase('hash');

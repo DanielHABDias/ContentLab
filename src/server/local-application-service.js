@@ -1,3 +1,5 @@
+import { PublishedCleanup } from './published-cleanup.js';
+import { segmentCacheRoot, withProjectCacheLease } from '../render/project-cache-lease.js';
 import { FaceSwapService } from '../face-swap/service.js';
 import { GoogleSync } from '../integrations/google-sync.js';
 import { VOICE_MODES } from '../core/voice-modes.js';
@@ -40,6 +42,7 @@ export class LocalApplicationService {
   constructor({ dataDirectory, dialog = new NativeDialog({ dataDirectory: path.resolve(dataDirectory) }), packages = new PackageService(), media = null, renderer = null, trash = new SystemTrash(), opener = new SystemOpener(), activities = new ActivityTracker(), setup = null, toolsDirectory = null, projectsDirectory = null, renderCacheDirectory = null, transcriber = null, voice = null, voiceCleanup, updater = null, apps = new AppsService(), faceSwap = {} }) {
     this.apps = apps;
     this.dataDirectory = path.resolve(dataDirectory);
+    this.publishedCleanup = new PublishedCleanup(this);
     this.projectsDirectory = path.resolve(projectsDirectory || path.join(this.dataDirectory, 'projects'));
     this.updater = updater;
     this.google = new GoogleSync(this);
@@ -70,7 +73,7 @@ export class LocalApplicationService {
     this.opener = opener;
     this.activities = activities;
     this.setup = setup || new SetupService({ toolsDirectory: toolsDirectory || path.join(this.dataDirectory, 'tools') });
-    this.renderQueue = new RenderQueue(path.join(this.dataDirectory, 'render-jobs.json'), { render: (...args) => this.renderer.render(...args) }, { scheduler: this.workScheduler });
+    this.renderQueue = new RenderQueue(path.join(this.dataDirectory, 'render-jobs.json'), { render: (project, options) => this.#renderWithOwnedCache(project, options) }, { scheduler: this.workScheduler });
   }
 
   /** Carrega as configurações uma vez e aplica as raízes aos serviços. */
@@ -182,6 +185,9 @@ export class LocalApplicationService {
 
   async storageUsage() { await this.ready(); return await this.storage.usage(); }
   async storageOrphans() { await this.ready(); return await this.storage.orphans(); }
+  async storagePublishedPreview(input) { await this.ready(); return this.publishedCleanup.preview(input); }
+  async storagePublishedCleanup(input) { await this.ready(); return this.publishedCleanup.cleanup(input); }
+
   async storageCleanup(input) { await this.ready(); if (this.activities.any()) throw new LifecycleError('PROJECT_BUSY', 'Aguarde terminar as operações em andamento antes de limpar'); return await this.storage.cleanup(input); }
   async planMigration(input) { await this.ready(); return await this.storage.planMigration(input); }
   async startMigration(input) {
@@ -316,7 +322,17 @@ export class LocalApplicationService {
       }
       const store = new ProjectStore(path.dirname(absolute));
       const agent = new AgentService(store);
-      await agent.run({ schema: 'contentlab-operation-v1', operationId: `op_${randomUUID().replaceAll('-', '')}`, projectId: project.id, baseRevision, dryRun: false, actions: actions || [action] });
+      const apply = () => agent.run({ schema: 'contentlab-operation-v1', operationId: `op_${randomUUID().replaceAll('-', '')}`, projectId: project.id, baseRevision, dryRun: false, actions: actions || [action] });
+      if (process.platform === 'linux' && (actions || [action]).some(item => item?.type === 'publication.set')) {
+        let entered = false;
+        await withProjectCacheLease(segmentCacheRoot(this.dataDirectory), absolute, project.id, () => {
+          entered = true;
+          return apply();
+        }, { create: false }).catch(error => {
+          if (entered || error.code !== 'ENOENT') throw error;
+          return apply();
+        });
+      } else await apply();
       const result = await this.registerProject(absolute);
       this.google.schedule();
       return result;
@@ -617,6 +633,14 @@ export class LocalApplicationService {
   setupCancel({ jobId }) { return this.setup.cancel(jobId); }
   async setupOnboarding({ choice }) { return { onboarding: await this.setup.setOnboarding(choice) }; }
 
+  #renderWithOwnedCache(project, { projectPath, ...options }) {
+    const root = segmentCacheRoot(this.dataDirectory);
+    const output = path.resolve(options.output);
+    if (output === root || output.startsWith(root + path.sep)) throw new Error('Escolha uma pasta de entrega fora do cache');
+    const cacheOwner = projectPath ? { root, directory: projectPath } : null;
+    return this.renderer.render(project, { ...options, cacheOwner });
+  }
+
   async renderProject({ path: directory, outputDirectory }) {
     await this.requireFeature('render');
     await this.ready();
@@ -627,7 +651,7 @@ export class LocalApplicationService {
     const targetDirectory = outputDirectory ? path.resolve(outputDirectory) : this.settings.roots.renderOutput || path.join(path.resolve(directory), 'output');
     await mkdir(targetDirectory, { recursive: true });
     const output = path.join(targetDirectory, `${project.id}-r${project.revision}.mp4`);
-    return await this.activities.track(directory, 'render', signal => this.workScheduler.run({ id: `direct_${randomUUID()}`, signal, run: () => this.renderer.render(project, { output, signal }) }), { cancellable: true });
+    return await this.activities.track(directory, 'render', signal => this.workScheduler.run({ id: `direct_${randomUUID()}`, signal, run: () => this.#renderWithOwnedCache(project, { output, signal, projectPath: directory }) }), { cancellable: true });
   }
 
   async renderPresets({ path: directory }) {

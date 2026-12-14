@@ -48,9 +48,9 @@ export class FfmpegRenderer {
     } finally { await rm(textDirectory, { recursive: true, force: true }); }
   }
 
-  async render(project, { output, signal, onProgress = () => {}, scale = 1 }) {
+  async render(project, { output, signal, onProgress = () => {}, scale = 1, cacheOwner = null }) {
     // Modo composição: o plano de motion é renderizado inteiro pelo kit Remotion (a timeline de clips fica de fora).
-    if (project.motion?.beats?.length) { this.motion ||= new MotionRenderer(this.root, { ffmpeg: this.ffmpeg, ffprobe: this.ffprobe }); await mkdir(path.dirname(output), { recursive: true }); return this.motion.render(project, { output, signal, onProgress, scale }); }
+    if (project.motion?.beats?.length) { this.motion ||= new MotionRenderer(this.root, { ffmpeg: this.ffmpeg, ffprobe: this.ffprobe }); await mkdir(path.dirname(output), { recursive: true }); return this.motion.render(project, { output, signal, onProgress, scale, cacheOwner }); }
     await mkdir(this.root, { recursive: true });
     const plan = this.#plan(project);
     if (!(scale > 0 && scale <= 1)) throw new Error('Escala de render inválida');
