@@ -25,17 +25,20 @@ export function incrementalRanges(beats, fps, totalFrames) {
 }
 
 /** Muted video dependencies: scenes, nearby flash/overlays and global caption/time settings. */
-export function incrementalKey(props, frameRange, environment) {
+export function incrementalKey(props, frameRange, environment, scopedMedia = null) {
   // O vídeo do intervalo é mudo: trilha, volume da voz e duração total só afetam o áudio e não entram na chave.
   const { beats, duration, musicVolume, duck, musicPause, musicFade, musicStart, musicRamp, musicParts, voiceVolume, ...global } = props.plan;
   const [from,to] = frameRange;
   const fps = global.fps;
   const frames = seconds => Math.max(0, Math.round(seconds * fps));
+  const assets = scopedMedia && Object.create(null);
   const local = beats.filter((beat, index) => {
     const start = frames(beat.at);
     const end = start + Math.max(1, frames(beat.duration));
     const next = beats[index + 1];
     const tail = next && encostados(beat, next, fps) ? passagemDe(next, beat, fps).quadros : 0;
+    const id = scopedMedia?.ids[index];
+    if (id && start <= to && end + tail > from) assets[id] = scopedMedia.entries[id];
     return (start <= to + 5 && Math.max(end - 1, start + 5) >= from) || (tail > 0 && end <= to && end + tail > from);
   });
   const entradas = beats.flatMap((beat, index) => {
@@ -47,7 +50,7 @@ export function incrementalKey(props, frameRange, environment) {
     if (start > to || end <= from) return [];
     return [{ index, modo: passagem.modo, ...(passagem.modo === 'janela' ? { janela: passagem.janela, titulo: passagem.titulo } : {}) }];
   });
-  return digest({ version: 1, environment, frameRange, global, assets:props.assets, words:props.words, personagem:props.personagem, local, ...(entradas.length ? { entradas } : {}) });
+  return digest({ version: 1, environment, frameRange, global, assets:assets ?? props.assets, words:props.words, personagem:props.personagem, local, ...(entradas.length ? { entradas } : {}) });
 }
 /** Scene previews include mixed audio, unlike the muted incremental video cache. */
 export function scenePreviewKey(props, frameRange, environment) {
@@ -59,6 +62,40 @@ async function fileDigest(file) {
   for await (const bytes of createReadStream(file)) hash.update(bytes);
   return hash.digest('hex');
 }
+// Only scenes and props whose asset reads were audited can use the scoped key.
+const scopedProps = {
+  titulo: ['palavras'],
+  evidencia: ['midia', 'rotulo', 'legenda', 'tela', 'som'],
+  numero: ['valor', 'de', 'sufixo', 'rotulo', 'fonte'],
+  frase: ['linhas', 'destaque'],
+  cta: ['pergunta'],
+};
+
+export async function scopedIncrementalMedia(props, publicDir) {
+  const ids = [];
+  for (const beat of props.plan.beats) {
+    if (!Object.hasOwn(scopedProps, beat.scene) ||
+        Object.keys(beat.props ?? {}).some(key => !scopedProps[beat.scene].includes(key)) ||
+        (beat.extras ?? []).some(extra => extra.tipo !== 'ondaSonora' &&
+          !(extra.tipo === 'caixinha' && extra.preset === 'fonte'))) return null;
+    const ref = beat.scene === 'evidencia' && beat.props?.midia;
+    const id = typeof ref === 'string' && /^media:([\w.-]+)$/.exec(ref)?.[1];
+    if (beat.scene === 'evidencia' && (!id || !Object.hasOwn(props.assets, id))) return null;
+    ids.push(id);
+  }
+  const media = Object.entries(props.assets);
+  if (!media.length || media.some(([id]) => !ids.includes(id))) return null;
+  const paths = new Set();
+  const entries = Object.create(null);
+  for (const [id, asset] of media) {
+    const relative = /^public:(media\/[\w.-]+)$/.exec(asset.src)?.[1];
+    if (!relative || relative === 'media/.' || relative === 'media/..' || paths.has(relative)) return null;
+    paths.add(relative);
+    entries[id] = { asset, hash: await fileDigest(path.join(publicDir, relative)) };
+  }
+  return { ids, paths, entries };
+}
+
 /** Hash source and staged bytes, not mtimes. Conservatively invalidates all on shared asset changes. */
 export async function treeDigest(root, skip = () => false) {
   const entries=[];

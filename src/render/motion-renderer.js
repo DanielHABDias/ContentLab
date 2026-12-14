@@ -9,7 +9,7 @@ import { cleanMetadata } from './clean-metadata.js';
 import { pngSize } from '../core/character-pack.js';
 import { sceneFrameRange } from './scene-preview.js';
 import { createMotionDiagnostics } from './motion-diagnostics.js';
-import { incrementalRanges, incrementalKey, scenePreviewKey, skipIncrementalAsset, treeDigest, publishCached, renderRanges, writeConcatList } from './motion-incremental.js';
+import { incrementalRanges, incrementalKey, scenePreviewKey, skipIncrementalAsset, scopedIncrementalMedia, treeDigest, publishCached, renderRanges, writeConcatList } from './motion-incremental.js';
 
 const run = promisify(execFile);
 // Versões reais das dependências que mudam pixels: entram na chave do cache incremental.
@@ -281,8 +281,8 @@ export class MotionRenderer {
   }
 
   /** Ambiente que invalida cenas já renderizadas: kit, mídias do vídeo (sem trilha/SFX), escala e dependências. */
-  async #environment(publicDir, scale, chromiumOptions, { excludeMusic = false, musicPath = null } = {}) {
-    return {kit:await treeDigest(path.resolve(here,'../motion')), assets:await treeDigest(publicDir, relative => skipIncrementalAsset(relative,{excludeMusic,musicPath})), scale, chromiumOptions, node:process.versions.node, platform:process.platform, arch:process.arch, dependencies:await dependencyVersions(path.resolve(here,'../..')), encoder:INCREMENTAL_ENCODER, kitAssets:await treeDigest(path.resolve(here,'../../assets/kit/backgrounds')).catch(()=>null)};
+  async #environment(publicDir, scale, chromiumOptions, { excludeMusic = false, musicPath = null, scopedPaths } = {}) {
+    return {kit:await treeDigest(path.resolve(here,'../motion')), assets:await treeDigest(publicDir, relative => scopedPaths?.has(relative.split(path.sep).join('/')) || skipIncrementalAsset(relative,{excludeMusic,musicPath})), scale, chromiumOptions, node:process.versions.node, platform:process.platform, arch:process.arch, dependencies:await dependencyVersions(path.resolve(here,'../..')), encoder:INCREMENTAL_ENCODER, kitAssets:await treeDigest(path.resolve(here,'../../assets/kit/backgrounds')).catch(()=>null)};
   }
 
   /** Opt-in: vídeo mudo por intervalo, áudio global uma vez, montagem sem recodificar o vídeo. */
@@ -293,10 +293,11 @@ export class MotionRenderer {
     await mkdir(cache,{recursive:true});
     // Segment video is muted: omit only music bytes. Narration stays in the digest because waveforms can affect pixels.
     diagnostics?.phase('hash');
-    const environment=await this.#environment(publicDir,scale,chromiumOptions,{excludeMusic:true,musicPath:inputProps.music});
+    const scopedMedia = await scopedIncrementalMedia(inputProps, publicDir);
+    const environment=await this.#environment(publicDir,scale,chromiumOptions,{excludeMusic:true,musicPath:inputProps.music,scopedPaths:scopedMedia?.paths});
     diagnostics?.phase('ranges');
     const ranges=incrementalRanges(inputProps.plan.beats,fps,composition.durationInFrames);
-    const fileFor=range=>path.join(cache,incrementalKey(inputProps,range,environment)+'.mp4');
+    const fileFor=range=>path.join(cache,incrementalKey(inputProps,range,environment,scopedMedia)+'.mp4');
     const verified=async(file,range,onInvalid)=>{
       const result=await run(this.ffprobe,['-v','error','-select_streams','v:0','-show_entries','stream=nb_frames,width,height,codec_name','-of','json',file]).catch(()=>null);
       if(!result)return false;
