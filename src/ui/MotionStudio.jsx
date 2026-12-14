@@ -51,7 +51,7 @@ export function FinalResult({ details, outputs: given }) {
  * Etapa Edição no modo composição: fluxo de cenas com prévias por cena (cada cena é um nó, ligados por uma linha),
  * aprovação no rodapé e, recolhidos, os números do plano e os quadros de prévia. O resultado final fica na Revisão.
  */
-export function MotionPanel({ details, approvalProps, manualEditor }) {
+export function MotionPanel({ details, approvalProps, manualEditor, mcpFirst = false }) {
   const projectPath = details.path; const plan = details.project.motion;
   const outputs = useOutputs(projectPath, details.project.revision);
   const beats = plan?.beats || [];
@@ -60,8 +60,11 @@ export function MotionPanel({ details, approvalProps, manualEditor }) {
   const music = plan?.music ? (details.project.media || []).find(item => item.id === plan.music.mediaId) || (details.project.media || []).filter(item => item.role === 'music').at(-1) : null;
   const originals = beats.filter(beat => beat.props?.som).length;
   const previews = outputs?.previews || [];
+  const previewFrames = previews.length > 0 && <><div className="section-title"><div><h3>Quadros de prévia</h3><span>{previews.length} quadros gerados antes do render</span></div><FolderButton projectPath={projectPath} folder="previas" label="Abrir pasta das prévias"/></div>
+    {mcpFirst && <p className="hint">Os quadros não têm revisão identificada. Confira os clipes e o render da revisão atual antes de aprovar.</p>}
+    <ul className="preview-grid">{previews.map(item => <li key={item.name}><a href={outputUrl(projectPath, item.name, item.modifiedAt)} target="_blank" rel="noreferrer"><img loading="lazy" src={outputUrl(projectPath, item.name, item.modifiedAt)} alt={`Prévia em ${clock(item.second)}`}/></a><small>{clock(item.second)}</small></li>)}</ul></>;
   return <>
-    <SceneFlow details={details} outputs={outputs} approvalProps={approvalProps} manualEditor={manualEditor}/>
+    <SceneFlow details={details} outputs={outputs} approvalProps={approvalProps} manualEditor={manualEditor} mcpFirst={mcpFirst}/>
     <section className={`workflow-card motion-panel ${details.project.aspectRatio === '9:16' ? 'portrait-previews' : ''}`} aria-labelledby="motion-title">
       <details className="plan-details"><summary><h2 id="motion-title"><Clapperboard size={19} aria-hidden="true"/> Detalhes do plano</h2></summary>
         <dl className="motion-stats">
@@ -73,9 +76,9 @@ export function MotionPanel({ details, approvalProps, manualEditor }) {
           <div><dt><Music size={14} aria-hidden="true"/> Trilha</dt><dd className="small">{music ? music.name : 'Sem trilha'}</dd></div>
         </dl>
         <p className="scene-mix">{scenes.map(([scene, count]) => <span key={scene} className="chip">{SCENES[scene] || scene} · {count}</span>)}</p>
-        {previews.length > 0 && <><div className="section-title"><div><h3>Quadros de prévia</h3><span>{previews.length} quadros gerados antes do render</span></div><FolderButton projectPath={projectPath} folder="previas" label="Abrir pasta das prévias"/></div>
-          <ul className="preview-grid">{previews.map(item => <li key={item.name}><a href={outputUrl(projectPath, item.name, item.modifiedAt)} target="_blank" rel="noreferrer"><img loading="lazy" src={outputUrl(projectPath, item.name, item.modifiedAt)} alt={`Prévia em ${clock(item.second)}`}/></a><small>{clock(item.second)}</small></li>)}</ul></>}
+        {!mcpFirst && previewFrames}
       </details>
+      {mcpFirst && previewFrames}
     </section>
   </>;
 }

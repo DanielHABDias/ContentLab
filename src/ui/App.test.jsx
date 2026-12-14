@@ -29,6 +29,150 @@ test('primeira execução fica vazia e não injeta exemplos', async () => {
   render(<App/>); expect(await screen.findByText(/nenhum projeto recente/i)).toBeInTheDocument(); expect(screen.queryByText(/batman|omnitrix|heróis falham/i)).not.toBeInTheDocument();
 });
 
+test('MCP-first muda apenas o acesso global à timeline de motion e persiste na abertura direta', async () => {
+  const key = 'contentlab:mcp-first';
+  const previous = localStorage.getItem(key);
+  const url = window.location.href;
+  const details = realDetails({ motion: { beats: [{ id: 'a', scene: 'titulo', at: 0, duration: 2 }] } });
+  let view;
+  try {
+    localStorage.removeItem(key);
+    window.history.replaceState(null, '', `?project=${encodeURIComponent(details.path)}`);
+    localApi.openProject.mockResolvedValue(details);
+    localApi.editState = vi.fn(async () => ({ edit: {}, components: [] }));
+    localApi.editFrame = vi.fn(async () => ({ name: 'frame.png' }));
+    view = render(<App/>);
+    await screen.findByRole('heading', { name: 'Meu projeto' });
+    expect(localApi.openProject).toHaveBeenCalledWith(details.path);
+    const header = () => within(document.querySelector('.project-header'));
+    const advanced = () => screen.getByText('Ferramentas avançadas').closest('details');
+    const openAdvanced = () => { fireEvent.click(advanced().querySelector('summary')); expect(advanced().open).toBe(true); };
+    expect(header().getByRole('button', { name: 'Timeline' })).toBeInTheDocument();
+    openAdvanced();
+    const preference = screen.getByLabelText('Apresentação MCP-first');
+    expect(preference).not.toBeChecked();
+    fireEvent.click(preference);
+    expect(preference).toBeChecked();
+    expect(header().queryByRole('button', { name: 'Timeline' })).not.toBeInTheDocument();
+    expect(within(advanced()).getByRole('button', { name: 'Timeline' })).toBeInTheDocument();
+    expect(localStorage.getItem(key)).toBe('1');
+    view.unmount();
+    view = render(<App/>);
+    await screen.findByRole('heading', { name: 'Meu projeto' });
+    expect(header().queryByRole('button', { name: 'Timeline' })).not.toBeInTheDocument();
+    expect(advanced().open).toBe(false);
+    openAdvanced();
+    fireEvent.click(within(advanced()).getByRole('button', { name: 'Timeline' }));
+    expect(await screen.findByRole('heading', { name: 'Timeline' })).toBeInTheDocument();
+    expect(localApi.editState).toHaveBeenCalledWith(details.path);
+    fireEvent.click(screen.getByRole('button', { name: 'Fluxo do projeto' }));
+    openAdvanced();
+    fireEvent.click(screen.getByLabelText('Apresentação MCP-first'));
+    expect(header().getByRole('button', { name: 'Timeline' })).toBeInTheDocument();
+    expect(localStorage.getItem(key)).toBe('0');
+    expect(localApi.runProjectAction).not.toHaveBeenCalled();
+  } finally {
+    view?.unmount();
+    window.history.replaceState(null, '', url);
+    if (previous === null) localStorage.removeItem(key); else localStorage.setItem(key, previous);
+    delete localApi.editState;
+    delete localApi.editFrame;
+  }
+});
+
+test('projeto existente sem motion mantém a timeline principal com MCP-first ativo', async () => {
+  const key = 'contentlab:mcp-first';
+  const previous = localStorage.getItem(key);
+  let view;
+  try {
+    localStorage.setItem(key, '1');
+    const details = realDetails();
+    localApi.listProjects.mockResolvedValue({ projects: [details.card] });
+    localApi.openProject.mockResolvedValue(details);
+    view = render(<App/>);
+    fireEvent.click(await screen.findByRole('button', { name: /abrir meu projeto/i }));
+    await screen.findByRole('heading', { name: 'Meu projeto' });
+    expect(within(document.querySelector('.project-header')).getByRole('button', { name: 'Timeline' })).toBeInTheDocument();
+    expect(screen.queryByText('Ferramentas avançadas')).not.toBeInTheDocument();
+    expect(localStorage.getItem(key)).toBe('1');
+    expect(localApi.runProjectAction).not.toHaveBeenCalled();
+  } finally {
+    view?.unmount();
+    if (previous === null) localStorage.removeItem(key); else localStorage.setItem(key, previous);
+  }
+});
+
+test('preferência MCP-first do workspace chega à revisão de motion sem gravar no projeto', async () => {
+  const key = 'contentlab:mcp-first';
+  const previous = localStorage.getItem(key);
+  let view;
+  try {
+    localStorage.removeItem(key);
+    localApi.setupStatus.mockResolvedValue(gatedSetup(['ffmpeg', 'ffprobe', 'zenity']));
+    const details = realDetails({ stages: stageAt('edit'), motion: { beats: [{ id: 'a', scene: 'titulo', at: 0, duration: 2, props: {} }] } });
+    localApi.listProjects.mockResolvedValue({ projects: [details.card] }); localApi.openProject.mockResolvedValue(details);
+    view = render(<App/>);
+    fireEvent.click(await screen.findByRole('button', { name: /abrir meu projeto/i }));
+    fireEvent.click(await screen.findByText('Ferramentas avançadas'));
+    fireEvent.click(screen.getByLabelText('Apresentação MCP-first'));
+    fireEvent.click(screen.getByRole('button', { name: /continuar/i }));
+    const advance = await screen.findByRole('button', { name: /Aprovar cenas e ir para a Revisão/ });
+    const manual = screen.getByRole('button', { name: /Editar manualmente/ });
+    expect(Boolean(advance.compareDocumentPosition(manual) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(localApi.runProjectAction).not.toHaveBeenCalled();
+  } finally {
+    view?.unmount();
+    if (previous === null) localStorage.removeItem(key); else localStorage.setItem(key, previous);
+  }
+});
+
+test.each([
+  { motion: true, enabled: true, video: true, first: true },
+  { motion: true, enabled: false, video: true, first: false },
+  { motion: false, enabled: true, video: true, first: false },
+  { motion: true, enabled: true, video: false, first: true },
+])('Revisão conserva o resultado e a ordem adequada: %j', async ({ motion, enabled, video, first }) => {
+  const key = 'contentlab:mcp-first';
+  const previous = localStorage.getItem(key);
+  let view;
+  try {
+    localStorage.setItem(key, enabled ? '1' : '0');
+    const details = realDetails({ stages: stageAt('review'), ...(motion ? { motion: { beats: [{ id: 'a', scene: 'titulo', at: 0, duration: 2 }] } } : {}) });
+    details.project.media = [{ id: 'thumb', role: 'thumbnail' }];
+    details.project.creative.packaging.thumbnailA = 'thumb';
+    const renders = video ? [{ name: 'meu_projeto-r1.mp4', modifiedAt: '2026-11-13T21:00:00Z' }, { name: 'meu_projeto-r0.mp4', modifiedAt: '2026-11-13T20:00:00Z' }] : [];
+    localApi.productionOutputs.mockResolvedValue({ renders, thumbnails: [{ name: 'thumbnails/thumbnail-A.png' }], delivery: true });
+    localApi.setupStatus.mockResolvedValue(gatedSetup(['ffmpeg', 'ffprobe', 'zenity']));
+    localApi.listProjects.mockResolvedValue({ projects: [details.card] }); localApi.openProject.mockResolvedValue(details);
+    view = render(<App/>);
+    fireEvent.click(await screen.findByRole('button', { name: /abrir meu projeto/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /editar projeto/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /continuar/i }));
+    const result = await screen.findByRole('heading', { name: 'Resultado final' });
+    const resources = screen.getByRole('heading', { name: 'Recursos desta etapa' });
+    expect(Boolean(result.compareDocumentPosition(resources) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(first);
+    expect(screen.getAllByRole('heading', { name: 'Resultado final' })).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Render do projeto' })).toBeInTheDocument();
+    expect(screen.getByAltText('Thumbnail A')).toBeInTheDocument();
+    if (video) {
+      expect(screen.getByLabelText('Vídeo final')).toHaveAttribute('src', expect.stringContaining('meu_projeto-r1.mp4'));
+      fireEvent.click(screen.getByText('Versões anteriores (1)'));
+      expect(screen.getByRole('link', { name: 'meu_projeto-r0.mp4' })).toHaveAttribute('href', expect.stringContaining('meu_projeto-r0.mp4'));
+    } else {
+      expect(screen.getByText('Nenhum vídeo renderizado ainda.')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Vídeo final')).not.toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir pasta de entrega' }));
+    await waitFor(() => expect(localApi.revealOutput).toHaveBeenCalledWith(details.path, 'entrega'));
+    expect(localApi.runProjectAction).not.toHaveBeenCalled();
+  } finally {
+    view?.unmount();
+    localApi.productionOutputs.mockResolvedValue({ renders: [], thumbnails: [] });
+    if (previous === null) localStorage.removeItem(key); else localStorage.setItem(key, previous);
+  }
+});
+
+
 test('cria projeto real pela API e abre o workflow', async () => {
   localApi.createProject.mockResolvedValue(realDetails()); render(<App/>); await screen.findByText(/nenhum projeto recente/i); fireEvent.click(screen.getByRole('button', { name: /novo projeto/i })); fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Meu projeto' } }); fireEvent.click(screen.getByRole('button', { name: /criar projeto/i })); expect(await screen.findByRole('heading', { name: 'Meu projeto' })).toBeInTheDocument(); expect(localApi.createProject).toHaveBeenCalledWith(expect.objectContaining({ title: 'Meu projeto', type: 'long', mode: 'autonomous', pauseAt: [] })); expect(localApi.createProject.mock.calls[0][0]).not.toHaveProperty('narrationBy');
 });

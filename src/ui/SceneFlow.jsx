@@ -48,7 +48,7 @@ function StateIcon({ state, stale }) {
   return <Circle size={15} aria-hidden="true"/>;
 }
 
-export function SceneFlow({ details, outputs, approvalProps, manualEditor }) {
+export function SceneFlow({ details, outputs, approvalProps, manualEditor, mcpFirst = false }) {
   const beats = details.project.motion?.beats || [];
   const revision = details.project.revision; const projectPath = details.path;
   const manifest = outputs?.scenePreviews;
@@ -94,10 +94,12 @@ export function SceneFlow({ details, outputs, approvalProps, manualEditor }) {
   const openIndex = beats.findIndex(beat => beat.id === openId);
   const openBeat = beats[openIndex]; const openRow = rows[openIndex];
   const openStill = openBeat && nearestPreview(outputs?.previews, openBeat);
+  const manualToggle = <button type="button" className="mini-button" aria-pressed={manual} onClick={() => setManual(value => !value)}>Editar manualmente (avançado)</button>;
+  const manualPanel = manual && manualEditor && <div className="manual-editor">{manualEditor}</div>;
 
   return <section className={`workflow-card scene-flow-card ${details.project.aspectRatio === '9:16' ? 'portrait-flow' : ''}`} aria-labelledby="scene-flow-title">
     <div className="section-title"><div><h2 id="scene-flow-title">Cenas</h2><span>{clock(duration)} · {plural(beats.length, 'cena', 'cenas')}. As prévias aparecem aqui conforme ficam prontas.</span></div>
-      <div className="take-actions"><button type="button" className="mini-button" aria-pressed={manual} onClick={() => setManual(value => !value)}>Editar manualmente (avançado)</button>
+      <div className="take-actions">{!mcpFirst && manualToggle}
         <button type="button" className="button primary" disabled={busyNow} onClick={() => start()}>Gerar prévias</button></div></div>
     <div className="scene-progress"><progress max={beats.length || 1} value={completed} aria-label="Cenas prontas"/><strong>{completed} de {beats.length} prontas</strong></div>
     <p className="sr-only" role="status" aria-live="polite">{`${completed} de ${beats.length} cenas prontas${active ? ', prévias em andamento' : ''}`}</p>
@@ -134,11 +136,12 @@ export function SceneFlow({ details, outputs, approvalProps, manualEditor }) {
         <button type="button" className="mini-button" disabled={openIndex === beats.length - 1} onClick={() => setOpenId(beats[openIndex + 1].id)}>Próxima</button>
         <button type="button" className="mini-button" onClick={close}>Fechar</button></div></div>}
     {rows.some(row => row.state === 'failed') && <div className="failed-list"><h3>Cenas com falha</h3><ul>{rows.map((row, index) => row.state === 'failed' && <li key={row.id}><span>Cena {index + 1}: {row.error || 'erro ao renderizar'}</span> <button type="button" className="mini-button" disabled={busyNow} onClick={() => start([row.id])}>Tentar novamente</button></li>)}</ul></div>}
-    {manual && manualEditor && <div className="manual-editor">{manualEditor}</div>}
+    {!mcpFirst && manualPanel}
     {approvalProps && <div className={`scene-footer ${agentWaiting?.stageId === stage?.id ? 'agent-waiting' : ''}`}>
       {agentWaiting?.stageId === stage?.id && <span className="agent-note" role="status"><Sparkles size={14} aria-hidden="true"/> A IA está esperando você revisar. Aprovar ou pedir mudanças avisa a IA; você também pode responder pelo chat.</span>}
       <p id="advance-why" className={blocker ? 'hint' : 'hint ok'}>{blocker || 'Tudo pronto: cenas e render final desta revisão.'}</p>
       <div className="take-actions"><button type="button" className="button quiet" onClick={onRequestChanges} disabled={busy}><MessageSquareText size={17}/> Pedir mudanças</button>
         <button type="button" className="button primary" aria-disabled={Boolean(blocker) || busy} aria-describedby="advance-why" onClick={() => { if (!blocker && !busy) onApprove(); }}><Check size={17}/> Aprovar cenas e ir para a Revisão</button></div></div>}
+    {mcpFirst && <><div className="take-actions">{manualToggle}</div>{manualPanel}</>}
   </section>;
 }
