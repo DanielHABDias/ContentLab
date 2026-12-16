@@ -4,14 +4,14 @@ import { editDuration, editedTime, selectSegments, sourceTime } from '../audio/a
 
 const timeLabel = time => `${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}`;
 
-async function readWaveform(src, signal) {
+async function readWaveform(src, signal, previewBlob) {
   if (src.startsWith('blob:')) {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!Context) throw new Error('Ondas indisponíveis neste navegador');
     const context = new Context();
     try {
-      const response = await fetch(src, { signal });
-      const buffer = await context.decodeAudioData(await response.arrayBuffer());
+      const blob = previewBlob ?? await fetch(src, { signal }).then(response => response.blob());
+      const buffer = await context.decodeAudioData(await blob.arrayBuffer());
       const peaks = Array.from({ length: 2000 }, (_, bin) => {
         let peak = 0;
         const start = Math.floor(bin * buffer.length / 2000); const end = Math.floor((bin + 1) * buffer.length / 2000);
@@ -49,7 +49,7 @@ function displayPeaks(wave, spans, duration, count) {
 }
 
 /** Mesmo player em takes, previews, biblioteca e amostras; áudio real, sem ondas decorativas. */
-export const WaveAudioPlayer = forwardRef(function WaveAudioPlayer({ src, label, duration: knownDuration = 0, segments, selection, onSelect, onSourceReady, controlsAfterTime, zoom = 1 }, forwardedRef) {
+export const WaveAudioPlayer = forwardRef(function WaveAudioPlayer({ src, previewBlob, label, duration: knownDuration = 0, segments, selection, onSelect, onSourceReady, controlsAfterTime, zoom = 1 }, forwardedRef) {
   const audio = useRef(null); const root = useRef(null); const waveScroll = useRef(null); const drag = useRef(null);
   const [wave, setWave] = useState(null); const [waveError, setWaveError] = useState('');
   const [error, setError] = useState(''); const [position, setPosition] = useState(0);
@@ -60,13 +60,13 @@ export const WaveAudioPlayer = forwardRef(function WaveAudioPlayer({ src, label,
     setWave(null); setWaveError(''); setError(''); setPlaying(false); setPosition(0); setDuration(knownDuration);
     const load = () => {
       if (started) return; started = true;
-      readWaveform(src, controller.signal).then(value => { if (active) { setWave(value); setDuration(value.duration); } }).catch(issue => { if (active && issue.name !== 'AbortError') setWaveError(`Ondas indisponíveis. ${issue.message || ''} Você ainda pode ouvir o áudio.`); });
+      readWaveform(src, controller.signal, previewBlob).then(value => { if (active) { setWave(value); setDuration(value.duration); } }).catch(issue => { if (active && issue.name !== 'AbortError') setWaveError(`Ondas indisponíveis. ${issue.message || ''} Você ainda pode ouvir o áudio.`); });
     };
     let observer;
     if (!onSelect && typeof IntersectionObserver !== 'undefined') { observer = new IntersectionObserver(entries => { if (entries.some(item => item.isIntersecting)) { load(); observer.disconnect(); } }, { rootMargin: '100px' }); observer.observe(root.current); }
     else load();
     return () => { active = false; controller.abort(); observer?.disconnect(); };
-  }, [src, retry, Boolean(onSelect)]);
+  }, [src, previewBlob, retry, Boolean(onSelect)]);
   useEffect(() => {
     if (!onSelect) return;
     const node = waveScroll.current;

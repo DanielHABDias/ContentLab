@@ -76,6 +76,18 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
       if(request.method==='GET'&&url.pathname==='/api/v1/voice/noise-file')return await serveAudioOrMedia(request,response,await application.voiceNoiseFile({profileId:url.searchParams.get('id')}));
       if (request.method === 'GET' && url.pathname === '/api/v1/voice/studio') return json(response, 200, await application.voiceStudio());
       if (request.method === 'GET' && url.pathname === '/api/v1/voice/clip-file') return await serveAudioOrMedia(request, response, await application.voiceClipFile({ profileId: url.searchParams.get('profile'), clipId: url.searchParams.get('clip') }));
+      if (request.method === 'POST' && ['/api/v1/voice/clip-record', '/api/v1/voice/clip-preview'].includes(url.pathname)) {
+        const input = {
+          name: url.searchParams.get('name'), capture: url.searchParams.get('capture'), recordingId: url.searchParams.get('recordingId'),
+          treatment: JSON.parse(url.searchParams.get('treatment') || 'null'), segments: JSON.parse(url.searchParams.get('segments') || 'null'),
+          size: Number(request.headers['content-length']), stream: request,
+        };
+        if (url.pathname.endsWith('/clip-record')) return json(response, 201, await application.voiceRecordClip(input));
+        const { audio, durationSeconds } = await application.voicePreviewRecordedClip(input);
+        response.writeHead(200, { 'content-type': 'audio/wav', 'content-length': audio.length, 'x-audio-duration': String(durationSeconds), 'cache-control': 'no-store' });
+        response.end(audio);
+        return;
+      }
       const voiceRoutes = { 'clip-generate': 'voiceGenerateClip', 'clip-adopt': 'voiceAdoptClip', 'clip-use': 'voiceUseClip', 'clip-delete': 'voiceDeleteClip', 'sample-discard': 'voiceSampleDiscard', 'profile-check': 'voiceProfileCheck','noise-clear':'voiceNoiseClear' };
       const voiceMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/voice\/([a-z-]+)$/);
       if (voiceMatch && voiceRoutes[voiceMatch[1]]) return json(response, 200, await application[voiceRoutes[voiceMatch[1]]](await readJson(request)));

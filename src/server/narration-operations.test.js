@@ -454,3 +454,57 @@ test('migração do CTA mantém o WAV idêntico e não duplica nem regenera', as
   expect(await readFile(migrated.file)).toEqual(await readFile(original.file));
   expect(calls).toHaveLength(1);
 });
+
+test('biblioteca grava o áudio já filtrado pelo microfone sem criar perfil, job de IA ou duplicata', async () => {
+  const { root, service, project, calls, cleaned } = await setup({ ready: ['ffmpeg', 'ffprobe'] });
+  const file = path.join(root, 'captura.wav');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'aevalsrc=0.8*sin(2*PI*250*t)|0.1*sin(2*PI*450*t):s=48000:d=1', '-c:a', 'pcm_f32le', file]);
+  const body = await readFile(file);
+  const server = createContentLabServer({ application: service });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const api = 'http://127.0.0.1:' + server.address().port + '/api/v1/voice/';
+    const upload = (recordingId, audio) => fetch(api + 'clip-record?' + new URLSearchParams({
+      name: 'CTA gravada', capture: 'deepfilternet3-pcm-v2', recordingId,
+    }), { method: 'POST', headers: { 'x-contentlab-client': '1' }, body: audio });
+    const failed = await upload('11111111-2222-3333-4444-555555555554', Buffer.alloc(96));
+    expect(failed.ok).toBe(false);
+    expect((await service.voiceStudio()).recordedClips).toEqual([]);
+    const edit = { segments: [{ start: .2, end: .7 }], treatment: { pauseStyle: 'original', volumePercent: 125 } };
+    const query = new URLSearchParams({
+      name: 'CTA revisada', capture: 'deepfilternet3-pcm-v2', recordingId: '11111111-2222-3333-4444-555555555556',
+      treatment: JSON.stringify(edit.treatment), segments: JSON.stringify(edit.segments),
+    });
+    const post = { method: 'POST', headers: { 'x-contentlab-client': '1' }, body };
+    const preview = await fetch(api + 'clip-preview?' + query, post);
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get('x-audio-duration')).toBe('0.5');
+    expect((await service.voiceStudio()).recordedClips).toEqual([]);
+    const edited = await fetch(api + 'clip-record?' + query, post);
+    expect(edited.status).toBe(201);
+    const { clip: editedClip } = await edited.json();
+    const editedWav = await service.voiceClipFile({ clipId: editedClip.id });
+    expect(await readFile(editedWav.file)).toEqual(Buffer.from(await preview.arrayBuffer()));
+    await service.voiceDeleteClip({ clipId: editedClip.id });
+
+    const id = '11111111-2222-3333-4444-555555555555';
+    const saved = await upload(id, body);
+    expect(saved.status).toBe(201);
+    const { clip } = await saved.json();
+    expect(clip).toMatchObject({ origin: 'recording', name: 'CTA gravada', durationSeconds: 1 });
+    expect(await (await upload(id, body)).json()).toEqual({ clip });
+    expect(await service.voiceStudio()).toMatchObject({ profiles: [], recordedClips: [clip] });
+    const downloaded = await fetch(api + 'clip-file?clip=' + clip.id);
+    expect(downloaded.headers.get('content-type')).toBe('audio/wav');
+    const expected = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-af', 'pan=mono|c0=c1', '-f', 'f32le', '-']);
+    const recorded = await service.voiceClipFile({ clipId: clip.id });
+    expect(execFileSync('ffmpeg', ['-v', 'error', '-i', recorded.file, '-f', 'f32le', '-'])).toEqual(expected);
+    const result = await service.voiceUseClip({ path: project.path, clipId: clip.id });
+    expect(result.status).toBe('imported');
+    await service.voiceDeleteClip({ clipId: clip.id });
+    expect((await service.voiceStudio()).recordedClips).toEqual([]);
+    expect((await service.inspectProject(project.path)).project.media).toEqual([expect.objectContaining({ role: 'content', name: clip.name })]);
+    expect(calls).toEqual([]);
+    expect(cleaned).toEqual([]);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});

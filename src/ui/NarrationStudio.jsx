@@ -12,7 +12,8 @@ import { DependencyNotice } from './DependencyGate.jsx';
 import { useVoiceGeneration } from './useVoiceGeneration.js';
 import { MemoryPanel } from './MemoryPanel.jsx';
 import { NarrationChapters, NarrationReaderLink } from './NarrationReader.jsx';
-import { normalizeTreatment, PAUSE_STYLES } from '../audio/treatment-settings.js';
+import { normalizeTreatment } from '../audio/treatment-settings.js';
+import { NarrationTreatmentControls } from './NarrationTreatmentControls.jsx';
 import { featureBlock } from '../core/capabilities.js';
 
 const ORIGINS = { recording: 'Gravação', import: 'Importado', generated: 'Voz clonada' };
@@ -184,31 +185,7 @@ function TreatmentSection({ hideFinal = false, takeIds, projectPath, narration, 
     <div className="section-title"><div><span className="eyebrow">Tratamento</span><h2 id="treatment-title">Ouvir, ajustar e montar</h2></div></div>
     <p className="treat-intro">Junta os takes na ordem da lista, sem aplicar efeitos à voz, num único áudio: a <strong>narração final</strong>, que vai para a edição. Tudo roda no seu computador; os originais nunca são alterados.</p>
     {!takeIds.length && <p className="plan-line">Grave ou importe um take acima para montar a narração final.</p>}
-    <div className="treat-groups">
-      <fieldset className="treat-group"><legend>Ritmo das pausas</legend>
-        <p>Corta o silêncio das pontas e encurta pausas longas, sem suavizar as emendas.</p>
-        <div className="treat-target">{Object.entries(PAUSE_STYLES).map(([style, option]) => <label key={style} className={settings.pauseStyle === style ? 'active' : ''}>
-          <input className="sr-only" type="radio" name="pause-style" checked={settings.pauseStyle === style} onChange={() => set('pauseStyle', style)}/>
-          <strong>{option.label}</strong>
-        </label>)}</div>
-      </fieldset>
-      <fieldset className="treat-group"><legend>Volume</legend>
-        <div className="manual-volume">
-          <div className="manual-volume-heading"><label htmlFor="narration-volume">Volume geral</label><output htmlFor="narration-volume">{settings.volumePercent}%</output></div>
-          <div className="manual-volume-track" style={{'--volume-fill': `${(settings.volumePercent - 10) / 190 * 100}%`}}>
-            <input id="narration-volume" type="range" min="10" max="200" value={settings.volumePercent} aria-valuetext={`${settings.volumePercent}%`} onChange={event => set('volumePercent', Number(event.target.value))}/>
-            <div className="manual-volume-scale" role="group" aria-label="Marcas da barra de volume">
-              {[75,100,110,125,150].map(percent => <button key={percent} type="button"
-                className="manual-volume-mark" data-lower={percent === 110} aria-pressed={settings.volumePercent === percent}
-                style={{'--mark-at': `${(percent - 10) / 190 * 100}%`}} onClick={() => set('volumePercent', percent)}>
-                <span>{percent}%</span>
-              </button>)}
-            </div>
-          </div>
-          <p className="hint">{settings.volumePercent > 100 ? 'Confira o preview: aumentar demais pode estourar o áudio.' : '100% mantém o volume do take. Não há ajuste automático.'}</p>
-        </div>
-      </fieldset>
-    </div>
+    <NarrationTreatmentControls settings={settings} set={set}/>
     <div className="treat-actions"><button className="button quiet" disabled={!takeIds.length || busy || running} onClick={listen}><Headphones size={17} aria-hidden="true"/> {busy ? 'Preparando…' : `Ouvir preview (${previewSeconds} s)`}</button><AssemblyButton assembled={narration.assembled} disabled={!takeIds.length || busy || running} assembly={assembly} onClick={() => startJob(() => localApi.assembleNarration({ ...base, takeIds, treatment: settings }), 'narration.assemble')}/></div>
     {preview && <div className="ab-preview">{[['original', 'Sem tratamento'], ['treated', 'Com tratamento']].map(([key, label]) => <div key={key} className={key}><span className="ab-label"><AudioLines size={14} aria-hidden="true"/> {label}{key === 'treated' && preview.removedSeconds > 0 ? ` · ${seconds(preview.removedSeconds)} de pausas a menos` : ''}</span><WaveAudioPlayer src={fileUrl(projectPath, { preview: preview[key].file })} label={`Preview ${label.toLowerCase()}`} duration={preview[key].measures.durationSeconds}/><small>{measureLine(preview[key].measures)}</small></div>)}</div>}
     {!hideFinal && <FinalNarration projectPath={projectPath} narration={narration}/>}

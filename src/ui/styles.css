@@ -199,7 +199,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .voice-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
 .voice-fields label { display: grid; gap: 7px; align-content: start; font-size: 13px; font-weight: 700; }.voice-fields .wide { grid-column: 1 / -1; }
 .voice-fields .field-hint { margin-top: -3px; }
-.voice-fields input, .voice-fields textarea { width: 100%; min-height: 44px; border: 1px solid #3e3e4c; border-radius: 8px; background: #0f0f15; color: var(--ink); padding: 0 12px; font: inherit; font-weight: 400; }
+.voice-fields input, .voice-fields textarea, .voice-fields select { width: 100%; min-height: 44px; border: 1px solid #3e3e4c; border-radius: 8px; background: #0f0f15; color: var(--ink); padding: 0 12px; font: inherit; font-weight: 400; }
 .voice-fields textarea { padding: 10px 12px; line-height: 1.5; resize: vertical; }
 .voice-fields input:hover, .voice-fields textarea:hover { border-color: #55556a; }
 .voice-consent { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); font-size: 13px; line-height: 1.5; cursor: pointer; }
@@ -967,7 +967,10 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .voice-clips-head, .voice-clips-heading { display: flex; align-items: center; gap: 12px; }
 .voice-clips-head { justify-content: space-between; flex-wrap: wrap; }
 .voice-clips-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 auto; border-radius: 9px; background: rgba(216,255,72,.10); color: var(--lime); }
-.voice-clips h4 { margin: 0; font-size: 15px; }
+.voice-clips h2 { margin: 0; font-size: 17px; }
+.voice-clip-mode, .voice-clip-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.voice-clip-mode button[aria-pressed="true"] { border-color: var(--lime); color: var(--lime); }
+.voice-clip-meta span { color: var(--muted); font-size: 12px; background: #202029; border-radius: 6px; padding: 3px 7px; }
 .voice-clips-heading p, .voice-clip-empty, .voice-clip-copy p { margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .voice-clip-empty { padding: 10px 0 0; border-top: 1px dashed var(--line); }
 .voice-clip-form, .voice-clip { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #101015; }
@@ -981,3 +984,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .voice-clip-destination label { display: grid; gap: 5px; flex: 1 1 180px; min-width: 0; font-size: 12px; color: var(--muted); }
 .voice-clip-destination select { min-width: 0; max-width: 100%; min-height: 40px; padding: 6px 8px; background: #15151d; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
 .voice-clips .hint, .voice-clips .notice { margin: 0; }
+
+.recorded-voice-treatment { margin: 18px 0 4px; }
+.recorded-voice-treatment .treat-groups { margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.recorded-voice-treatment .treat-group { min-width: 0; }
+.recorded-voice-treatment .treat-actions { margin: 12px 0; }

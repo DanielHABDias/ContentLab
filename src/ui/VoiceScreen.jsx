@@ -74,6 +74,10 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
     {resources.plan && <MemoryPanel plan={resources.plan} onChanged={resources.refresh} onRetry={retry} onUseEconomy={resources.useEconomy} busy={resources.busy}/>}
     <JobsPanel jobs={jobs} uploads={[]} onCancel={async jobId => { await localApi.cancelJob(jobId); refreshJobs(); }}/>
 
+    <VoiceClips profiles={state.profiles} recorded={state.recordedClips ?? []}
+      recordingDisabled={Boolean(setup && featureBlock('narration.treatment', setup.items).length)}
+      pauseDisabled={Boolean(setup && featureBlock('narration.pauses', setup.items).length)}
+      generationDisabled={resources.busy || running || Boolean(missing.length)} onGenerate={generateClip} onChanged={load}/>
     <NoiseEnvironmentSettings profiles={state.noiseProfiles||[]} onChanged={load}/>
     <section aria-labelledby="profiles-title">
       <div className="section-title"><h2 id="profiles-title">Perfis de voz</h2><span>{state.profiles.length} {state.profiles.length === 1 ? 'perfil' : 'perfis'}</span></div>
@@ -99,7 +103,6 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
             <button className="mini-button" disabled={resources.busy || running || Boolean(missing.length)} onClick={() => check(profile)}><Play size={15} aria-hidden="true"/> {profile.checkSample ? 'Gerar de novo' : 'Ouvir como ficou'}</button>
           </div>
         </div>
-        <VoiceClips profile={profile} generationDisabled={resources.busy || running || Boolean(missing.length)} onGenerate={generateClip} onChanged={load}/>
       </li>)}</ul> : <div className="empty-state voice-empty">
         <strong>Nenhuma voz gravada ainda.</strong>
         <span>Grave uma amostra lendo um texto curto (cerca de 60 s). Depois disso a narração por voz de IA fica disponível nos seus projetos.</span>

@@ -18,6 +18,20 @@ async function request(pathname, options = {}) {
 
 const post = (pathname, input) => request(pathname, { method: 'POST', body: JSON.stringify(input) });
 
+async function postRecording(route, { blob, name, capture, metadata, treatment, segments, signal }) {
+  const query = new URLSearchParams({ capture });
+  if (metadata?.recordingId) query.set('recordingId', metadata.recordingId);
+  if (name) query.set('name', name);
+  if (treatment) query.set('treatment', JSON.stringify(treatment));
+  if (segments) query.set('segments', JSON.stringify(segments));
+  const response = await fetch('/api/v1/voice/' + route + '?' + query, { method: 'POST', body: blob, signal, headers: { 'x-contentlab-client': '1', 'content-type': 'application/octet-stream' } });
+  if (!response.ok) {
+    const value = await response.json().catch(() => ({}));
+    throw Object.assign(new Error(value.error || 'Não foi possível processar a fala.'), { code: value.code, details: value.details });
+  }
+  return response;
+}
+
 export const localApi = {
   faceSwapSelect: kind => post('/face-swap/select', { kind }),
   faceSwapMediaUrl: jobId => `/api/v1/face-swap/media?job=${encodeURIComponent(jobId)}`,
@@ -177,6 +191,11 @@ export const localApi = {
   closeApp: input => post('/system/close-app', input),
   voiceStudio: () => request('/voice/studio'),
   generateVoiceClip: input => post('/voice/clip-generate', input),
+  recordVoiceClip: input => postRecording('clip-record', input).then(response => response.json()),
+  previewVoiceClip: async input => {
+    const response = await postRecording('clip-preview', input);
+    return { blob: await response.blob(), durationSeconds: Number(response.headers.get('x-audio-duration')) };
+  },
   useVoiceClip: input => post('/voice/clip-use', input),
   deleteVoiceClip: input => post('/voice/clip-delete', input),
   discardVoiceSample: sampleId => post('/voice/sample-discard', { sampleId }),

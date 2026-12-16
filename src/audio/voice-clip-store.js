@@ -4,10 +4,10 @@ import path from 'node:path';
 
 import { VOICE_CLIP_NAME_LIMIT, VOICE_CLIP_TEXT_LIMIT } from '../core/voice-clip-limits.js';
 
-export function voiceClipInput(name, text) {
+export function voiceClipInput(name, text, { requireText = true } = {}) {
   const value = { name: String(name ?? '').trim(), text: String(text ?? '').trim() };
   if (!value.name || value.name.length > VOICE_CLIP_NAME_LIMIT) throw new Error('Dê à fala um nome de até 80 caracteres.');
-  if (!value.text || value.text.length > VOICE_CLIP_TEXT_LIMIT) throw new Error('Digite uma fala de até 400 caracteres.');
+  if ((requireText && !value.text) || value.text.length > VOICE_CLIP_TEXT_LIMIT) throw new Error('Digite uma fala de até 400 caracteres.');
   return value;
 }
 
@@ -34,15 +34,15 @@ export class VoiceClipStore {
     return clips.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   }
 
-  async create({ id = 'clip_' + randomUUID().replaceAll('-', '').slice(0, 16), name, text, writeAudio }) {
-    const fields = voiceClipInput(name, text);
+  async create({ id = 'clip_' + randomUUID().replaceAll('-', '').slice(0, 16), name, text, origin = 'generated', writeAudio }) {
+    const fields = voiceClipInput(name, text, { requireText: origin !== 'recording' });
     const destination = this.#directory(id);
     await mkdir(this.root, { recursive: true, mode: 0o700 });
     const temporary = await mkdtemp(path.join(this.root, '.pending-'));
     try {
       const durationSeconds = await writeAudio(path.join(temporary, 'audio.wav'));
       if (!(durationSeconds > 0)) throw new Error('A fala não gerou áudio válido.');
-      const clip = { id, ...fields, durationSeconds, createdAt: new Date().toISOString() };
+      const clip = { id, ...fields, origin, durationSeconds, createdAt: new Date().toISOString() };
       await writeFile(path.join(temporary, 'clip.json'), JSON.stringify(clip), { mode: 0o600 });
       try { await rename(temporary, destination); }
       catch (error) {

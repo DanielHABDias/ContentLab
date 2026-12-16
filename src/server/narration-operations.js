@@ -1,6 +1,6 @@
 import { takeSegments, validateSegments } from '../audio/audio-edits.js';
 import { voiceMode, VOICE_MODES } from '../core/voice-modes.js';
-import { copyFile, mkdir, rm, stat, readFile, writeFile, rename } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, stat, readFile, writeFile, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -14,8 +14,10 @@ import { TranscriptStore, validWordTimings, hasRunawayRepetition } from '../medi
 import { sha256File } from '../media/media-service.js';
 import { cleanAutomatically,chooseNoiseProfile,AUTOMATIC_RECIPE } from '../audio/voice-cleanup.js';
 import { NoiseProfileStore } from '../audio/noise-profile-store.js';
-import { extractRawCapture } from '../audio/denoise.js';
+import { extractCleanCapture, extractRawCapture } from '../audio/denoise.js';
 import { VoiceClipStore, voiceClipInput } from '../audio/voice-clip-store.js';
+import { CAPTURE_FORMAT } from '../audio/capture-preset.js';
+import { VOICE_CLIP_RECORD_LIMIT_SECONDS } from '../core/voice-clip-limits.js';
 
 const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.webm', '.mp4', '.mov', '.mkv'];
 const MAX_UPLOAD = 2 * 1024 ** 3;
@@ -302,13 +304,72 @@ export class NarrationOperations {
   /** Tela “Minha voz”: perfis gravados e o texto de leitura da amostra. */
   async voiceStudio() {
     const profiles = await this.profiles.list();
-    return { profiles: await Promise.all(profiles.map(async profile => ({ ...publicProfile(profile), clips: await this.#clipStore(profile).list() }))), noiseProfiles:await this.noise.list(), sampleText: VOICE_SAMPLE_TEXT, sampleLimitSeconds: VOICE_SAMPLE_LIMIT_SECONDS, checkPhrase: VOICE_CHECK_PHRASE };
+    return { profiles: await Promise.all(profiles.map(async profile => ({ ...publicProfile(profile), clips: await this.#clipStore(profile).list() }))), recordedClips: await this.#clipStore().list(), noiseProfiles:await this.noise.list(), sampleText: VOICE_SAMPLE_TEXT, sampleLimitSeconds: VOICE_SAMPLE_LIMIT_SECONDS, checkPhrase: VOICE_CHECK_PHRASE };
   }
 
   /** Uma geração de voz por vez: as cenas do projeto e a amostra de conferência disputam a mesma RAM. */
   #voiceRunning() { return this.jobs.list().some(job => ['voice.generate', 'voice.check', 'voice.clip'].includes(job.kind) && ['queued', 'running'].includes(job.state)); }
 
-  #clipStore(profile) { return new VoiceClipStore(path.join(this.profiles.root, profile.id, 'clips')); }
+  #clipStore(profile) {
+    return new VoiceClipStore(profile ? path.join(this.profiles.root, profile.id, 'clips') : path.join(this.profiles.root, '.recorded-clips'));
+  }
+
+  async #renderRecordedClip({ capture, stream, size, segments, treatment }, output, signal) {
+    if (capture !== CAPTURE_FORMAT) throw new Error('Gravação inválida.');
+    // Stereo float32 at 48 kHz, with margin for the final capture buffer.
+    if (!Number.isInteger(size) || size < 44 || size > (VOICE_CLIP_RECORD_LIMIT_SECONDS + 1) * 48000 * 8 + 44) throw new Error('Grave uma fala de até 60 segundos.');
+    const settings = normalizeTreatment(treatment ?? { pauseStyle: 'original' });
+    const ai = await this.#pauseTools(settings);
+    const directory = path.dirname(output);
+    const incoming = path.join(directory, 'capture.wav');
+    const source = path.join(directory, 'microfone.wav');
+    let received = 0;
+    stream.on('data', chunk => { received += chunk.length; if (received > size) stream.destroy(new Error('Tamanho maior que o anunciado.')); });
+    await pipeline(stream, createWriteStream(incoming, { mode: 0o600 }), { signal });
+    if (received !== size) throw new Error('Envio incompleto.');
+    await extractCleanCapture({ source: incoming, target: source, capture, ...this.tools, signal });
+    await rm(incoming);
+    const original = await measureAudio(this.tools, source);
+    if (!original.wav48kMono || !(original.durationSeconds > 0) || original.durationSeconds > VOICE_CLIP_RECORD_LIMIT_SECONDS + 1) throw new Error('A fala deve ser um WAV mono de até 60 segundos.');
+    const kept = segments == null ? [] : validateSegments(segments, original.durationSeconds);
+    const full = segments == null || (kept.length === 1 && kept[0].start === 0 && kept[0].end === original.durationSeconds);
+    const parts = full ? [{ file: source }] : kept.map(part => ({ ...part, file: source }));
+    if (full && settings.pauseStyle === 'original' && settings.volumePercent === 100) {
+      await rename(source, output);
+      return original.durationSeconds;
+    }
+    await treatParts(this.tools.ffmpeg, parts, output, settings, { ai, signal });
+    await rm(source);
+    return (await measureAudio(this.tools, output)).durationSeconds;
+  }
+
+  async previewRecordedClip(input) {
+    await this.app.requireFeature('narration.treatment');
+    return this.app.activities.track(this.app.dataDirectory, 'prévia da fala gravada', async signal => {
+      const directory = await mkdtemp(path.join(os.tmpdir(), 'contentlab-clip-preview-'));
+      try {
+        const output = path.join(directory, 'preview.wav');
+        const durationSeconds = await this.#renderRecordedClip(input, output, signal);
+        return { audio: await readFile(output), durationSeconds };
+      } finally { await rm(directory, { recursive: true, force: true }); }
+    }, { cancellable: true });
+  }
+
+  async recordClip({ name, recordingId, ...input }) {
+    await this.app.requireFeature('narration.treatment');
+    const fields = voiceClipInput(name, '', { requireText: false });
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(recordingId ?? '')) throw new Error('Gravação inválida.');
+    const id = 'clip_' + createHash('sha256').update(recordingId).digest('hex').slice(0, 16);
+    return this.app.activities.track(this.app.dataDirectory, 'salvando fala do microfone', async signal => {
+      const clips = this.#clipStore();
+      const existing = await clips.read(id).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      if (existing) { input.stream.resume(); return { clip: existing.clip }; }
+      const clip = await clips.create({ id, ...fields, origin: 'recording',
+        writeAudio: output => this.#renderRecordedClip(input, output, signal),
+      });
+      return { clip };
+    }, { cancellable: true });
+  }
 
   async #clipProfile(id) {
     const profile = await this.profiles.read(id);
@@ -362,7 +423,7 @@ export class NarrationOperations {
   }
 
   async clipFile({ profileId, clipId }) {
-    return this.#clipStore(await this.#clipProfile(profileId)).read(clipId);
+    return this.#clipStore(profileId ? await this.#clipProfile(profileId) : undefined).read(clipId);
   }
 
   async useClip({ path: directory, profileId, clipId }) {
@@ -375,7 +436,7 @@ export class NarrationOperations {
   }
 
   async deleteClip({ profileId, clipId }) {
-    await this.#clipStore(await this.#clipProfile(profileId)).remove(clipId);
+    await this.#clipStore(profileId ? await this.#clipProfile(profileId) : undefined).remove(clipId);
     return { deleted: true };
   }
 

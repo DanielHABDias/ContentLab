@@ -14,11 +14,14 @@ export async function pcmInfo(file, ffprobe = 'ffprobe', signal) {
   return { frames: Number(stream.duration_ts), sampleRate: 48000, duration: Number(stream.duration_ts) / 48000 };
 }
 
-export async function extractRawCapture({source,target,capture,ffmpeg='ffmpeg',ffprobe='ffprobe',signal}) {
+export const extractRawCapture = options => extractCaptureChannel(options, 0);
+export const extractCleanCapture = options => extractCaptureChannel(options, 1);
+
+async function extractCaptureChannel({source,target,capture,ffmpeg='ffmpeg',ffprobe='ffprobe',signal}, channel) {
   if(!['deepfilternet3-pcm-v1','deepfilternet3-pcm-v2'].includes(capture))throw Error('Formato de gravação inválido.');
   const {stdout}=await run(ffprobe,['-v','error','-show_entries','stream=codec_name,sample_rate,channels','-of','json',source],{...options,signal});
   const audio=JSON.parse(stdout).streams?.[0];if(audio?.codec_name!=='pcm_f32le'||audio.channels!==2||Number(audio.sample_rate)!==48000)throw Error('Formato de gravação inválido.');
-  await run(ffmpeg,['-v','error','-i',source,'-af','pan=mono|c0=c0','-c:a','pcm_f32le','-ar','48000','-y',target],{...options,signal});
+  await run(ffmpeg,['-v','error','-i',source,'-af','pan=mono|c0=c'+channel,'-c:a','pcm_f32le','-ar','48000','-y',target],{...options,signal});
 }
 
 /** Native attenuation limit mixes dry/wet inside the model's aligned STFT path. */

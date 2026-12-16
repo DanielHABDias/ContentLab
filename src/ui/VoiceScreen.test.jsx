@@ -6,7 +6,7 @@ import { createLiveRecording } from '../audio/live-recording.js';
 vi.mock('../audio/live-recording.js', () => ({ createLiveRecording: vi.fn() }));
 import { VOICE_SAMPLE_TEXT } from '../audio/narration-service.js';
 
-vi.mock('./local-api.js', () => ({ localApi: { getSettings: vi.fn(), updateSettings: vi.fn(), setupStatus: vi.fn(), voicePlan: vi.fn(), systemApps: vi.fn(), closeApp: vi.fn(), voiceStudio: vi.fn(), generateVoiceClip: vi.fn(), listProjects: vi.fn(), useVoiceClip: vi.fn(), deleteVoiceClip: vi.fn(), voiceNoise: vi.fn(), jobs: vi.fn(), cancelJob: vi.fn(), uploadVoiceSample: vi.fn(), discardVoiceSample: vi.fn(), createVoiceProfile: vi.fn(), generateVoiceCheck: vi.fn(), voiceProfileReport: vi.fn(), deleteVoiceProfile: vi.fn() } }));
+vi.mock('./local-api.js', () => ({ localApi: { getSettings: vi.fn(), updateSettings: vi.fn(), setupStatus: vi.fn(), voicePlan: vi.fn(), systemApps: vi.fn(), closeApp: vi.fn(), voiceStudio: vi.fn(), generateVoiceClip: vi.fn(), recordVoiceClip: vi.fn(), previewVoiceClip: vi.fn(), listProjects: vi.fn(), useVoiceClip: vi.fn(), deleteVoiceClip: vi.fn(), voiceNoise: vi.fn(), jobs: vi.fn(), cancelJob: vi.fn(), uploadVoiceSample: vi.fn(), discardVoiceSample: vi.fn(), createVoiceProfile: vi.fn(), generateVoiceCheck: vi.fn(), voiceProfileReport: vi.fn(), deleteVoiceProfile: vi.fn() } }));
 
 const setup = (voice = true) => ({ items: [{ id: 'ffmpeg', label: 'FFmpeg', ready: true }, { id: 'ffprobe', label: 'FFprobe', ready: true }, { id: 'voxcpm2', label: 'VoxCPM2 (voz clonada)', ready: voice }] });
 const profile = (extra = {}) => ({ id: 'voice_abc123', name: 'Minha voz', consent: { granted: true, holder: 'Daniel', grantedAt: '2026-11-11T00:00:00Z' }, durationSeconds: 57.6, checkSample: null, ...extra });
@@ -210,8 +210,56 @@ test('biblioteca permite ouvir o CTA, adicioná-lo ao projeto e gerar outra fala
   await waitFor(() => expect(localApi.useVoiceClip).toHaveBeenCalledWith({ path: '/capitao', profileId: 'voice_abc123', clipId: clip.id }));
   fireEvent.click(screen.getByRole('button', { name: 'Nova fala' }));
   fireEvent.change(screen.getByLabelText('Nome da fala'), { target: { value: 'Bordão' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Gerar com IA' }));
   fireEvent.change(screen.getByLabelText('O que a voz vai falar'), { target: { value: 'Falou!' } });
   fireEvent.click(screen.getByRole('button', { name: 'Gerar na fila' }));
   await waitFor(() => expect(localApi.generateVoiceClip).toHaveBeenCalledWith({ profileId: 'voice_abc123', name: 'Bordão', text: 'Falou!' }));
   expect(await screen.findByText('Gerar fala: Bordão')).toBeInTheDocument();
+});
+
+test('revisa antes de salvar, permite ajustar e cancelar e não precisa de IA', async () => {
+  const track = { stop: vi.fn(), label: 'Microfone de teste' };
+  const getUserMedia = vi.fn(async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }));
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+  const blob = new Blob(['capture']);
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: vi.fn(() => 'blob:teste'), revokeObjectURL: vi.fn() }));
+  localApi.previewVoiceClip.mockResolvedValue({ blob, durationSeconds: 4 });
+  createLiveRecording.mockResolvedValue({ start: vi.fn(), stop: async () => ({blob, capture: 'deepfilternet3-pcm-v2'}), dispose: vi.fn() });
+  const clip = { id: 'clip_9876543210abcdef', name: 'Bordão gravado', durationSeconds: 4, origin: 'recording' };
+  localApi.recordVoiceClip.mockRejectedValueOnce(new Error('Falha ao salvar')).mockImplementationOnce(async () => {
+    localApi.voiceStudio.mockResolvedValue({ ...studio(), recordedClips: [clip] });
+    return { clip };
+  });
+  render(<VoiceScreen setup={setup(false)} onOpenSetup={vi.fn()}/>);
+  const library = within(await screen.findByRole('region', { name: 'Falas reutilizáveis' }));
+  fireEvent.click(library.getByRole('button', { name: 'Nova fala' }));
+  fireEvent.change(library.getByLabelText('Nome da fala'), { target: { value: clip.name } });
+  expect(getUserMedia).not.toHaveBeenCalled();
+  fireEvent.click(library.getByRole('button', { name: 'Começar a gravar' }));
+  fireEvent.click(await library.findByRole('button', { name: 'Parar e revisar' }));
+  let review = within(await screen.findByRole('dialog', { name: 'Revisar fala gravada' }));
+  expect(localApi.recordVoiceClip).not.toHaveBeenCalled();
+  fireEvent.click(review.getByRole('button', { name: 'Cancelar' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(localApi.recordVoiceClip).not.toHaveBeenCalled();
+
+  fireEvent.click(library.getByRole('button', { name: 'Começar a gravar' }));
+  fireEvent.click(await library.findByRole('button', { name: 'Parar e revisar' }));
+  review = within(await screen.findByRole('dialog', { name: 'Revisar fala gravada' }));
+  fireEvent.click(review.getByRole('button', { name: '125%' }));
+  fireEvent.click(review.getByRole('button', { name: 'Gerar prévia tratada' }));
+  await waitFor(() => expect(localApi.previewVoiceClip).toHaveBeenLastCalledWith(expect.objectContaining({
+    treatment: { pauseStyle: 'original', volumePercent: 125 },
+  })));
+  fireEvent.click(review.getByRole('button', { name: 'Salvar fala' }));
+  expect(await review.findByText('Falha ao salvar')).toBeInTheDocument();
+  fireEvent.click(review.getByRole('button', { name: 'Salvar fala' }));
+  expect(await library.findByLabelText('Ouvir ' + clip.name)).toBeInTheDocument();
+  expect(library.getByText('Microfone')).toBeInTheDocument();
+  expect(getUserMedia).toHaveBeenCalledTimes(2);
+  expect(track.stop).toHaveBeenCalledTimes(2);
+  expect(localApi.recordVoiceClip).toHaveBeenLastCalledWith(expect.objectContaining({ name: clip.name, segments: [{start: 0, end: 4}], treatment: { pauseStyle: 'original', volumePercent: 125 } }));
+  expect(localApi.recordVoiceClip.mock.calls[0][0]).toEqual(localApi.recordVoiceClip.mock.calls[1][0]);
+  expect(localApi.generateVoiceClip).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
 });

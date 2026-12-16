@@ -505,6 +505,8 @@ export class LocalApplicationService {
   voiceSampleUpload(input) { return this.narrationOps.uploadSample(input); }
   voiceSampleDiscard(input) { return this.narrationOps.discardSample(input); }
   voiceProfileCheck(input) { return this.narrationOps.generateCheckSample(input); }
+  voicePreviewRecordedClip(input) { return this.narrationOps.previewRecordedClip(input); }
+  voiceRecordClip(input) { return this.narrationOps.recordClip(input); }
   voiceGenerateClip(input) { return this.narrationOps.generateClip(input); }
   voiceAdoptClip(input) { return this.narrationOps.adoptClip(input); }
   voiceClipFile(input) { return this.narrationOps.clipFile(input); }
