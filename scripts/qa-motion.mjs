@@ -82,7 +82,7 @@ async function finish(projectPath, label) {
 const results = [];
 try {
   await call('contentlab_start');
-  const kit = await call('motion_kit'); note(`kit: ${Object.keys(kit.cenas).length} cenas, ${kit.humores.length} humores, ${kit.sfx.length} SFX`);
+  const kit = await call('motion_kit', { completo: true }); note(`kit: ${Object.keys(kit.cenas).length} cenas, ${kit.humores.length} humores, ${kit.sfx.length} SFX`);
 
   // A) Vídeo narrado, plano automático.
   if (only.includes('a')) {

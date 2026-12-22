@@ -41,7 +41,7 @@ npm run app
 
 Compila a interface se algo mudou, sobe a interface e a API (um único processo) em segundo plano, abre o navegador e libera o terminal; pode fechá-lo. Para desligar tudo (servidor, renders, importações, voz, downloads), use o botão **Desligar** na barra lateral do app ou `npm run app:stop` (`-- --force` interrompe trabalho em andamento; renders interrompidos continuam ao abrir de novo). `npm run app:status` diz se está aberto. Log em `.contentlab/logs/server.log`.
 
-O MCP não fica rodando: o cliente (Claude, Codex) inicia `npm run mcp` sob demanda via stdio e o encerra sozinho.
+O MCP não fica rodando: o cliente (Claude) inicia `npm run mcp` sob demanda via stdio e o encerra sozinho.
 
 Abra o endereço local mostrado. O comando inicia a interface e a API local juntas. Para uso sem recarga de desenvolvimento, `npm start` compila e serve o aplicativo em `http://127.0.0.1:4173`.
 
@@ -99,7 +99,7 @@ O [editor de roteiro](docs/ROTEIRO.md) organiza capítulos livres com blocos adi
 
 ## CLI e MCP
 
-**Produzir com um agente de IA:** o MCP deixa o Claude/Codex operar o app real — escrever, narrar (gravação própria ou voz clonada), montar, gerar thumbnails A/B, renderizar e entregar, esperando sua aprovação a cada etapa ou em modo autônomo. Configuração e ferramentas: [docs/MCP.md](docs/MCP.md).
+**Produzir com um agente de IA:** o MCP deixa o Claude operar o app real — escrever, narrar (gravação própria ou voz clonada), montar, gerar thumbnails A/B, renderizar e entregar, esperando sua aprovação a cada etapa ou em modo autônomo. Configuração e ferramentas: [docs/MCP.md](docs/MCP.md).
 
 ```bash
 CONTENTLAB_DATA_DIR=/caminho/projetos npm run contentlab -- project.inspect project_id

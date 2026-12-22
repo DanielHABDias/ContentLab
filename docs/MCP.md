@@ -1,6 +1,6 @@
 # MCP: produzir vídeos com um agente de IA
 
-O MCP do Content Lab permite que um chat (Claude, Codex ou outro cliente MCP) **opere o app de verdade**. Ele usa o mesmo núcleo, as mesmas pastas e os mesmos Recentes da interface. Tudo o que o agente faz aparece no app, e o que você aprova no app o agente enxerga.
+O MCP do Content Lab permite que um chat (Claude ou outro cliente MCP) **opere o app de verdade**. Ele usa o mesmo núcleo, as mesmas pastas e os mesmos Recentes da interface. Tudo o que o agente faz aparece no app, e o que você aprova no app o agente enxerga.
 
 O Content Lab nunca publica nada sozinho: ele entrega o vídeo e o pacote, e você decide.
 
@@ -12,13 +12,14 @@ Claude Code:
 claude mcp add content-lab -- node /home/daniel/Documentos/Projects/ContentLab/src/adapters/mcp-server.js
 ```
 
-Codex (`~/.codex/config.toml`):
+Ou instale o plugin, que já registra o servidor e traz as skills `operar` e `cenas`:
 
-```toml
-[mcp_servers.content-lab]
-command = "node"
-args = ["/home/daniel/Documentos/Projects/ContentLab/src/adapters/mcp-server.js"]
+```bash
+claude plugin marketplace add DanielHABDias/ContentLab
+claude plugin install contentlab@contentlab --config contentlab_dir=/home/daniel/Documentos/Projects/ContentLab
 ```
+
+Use um dos dois caminhos, não ambos: o servidor apareceria duplicado.
 
 No app instalado (F23), use o Node embutido e informe o modo instalado:
 
@@ -69,6 +70,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 | `media_import_files`, `media_import_url`, `media_generate_slides` | Mídias próprias ou licenciadas, ou um slide por cena do roteiro quando não há filmagem |
 | `voice_options`, `narration_generate`, `narration_assemble` | Perfis de voz clonada (gravados em Minha voz) e a geração e montagem tratada da narração. Lenta em CPU: ~30 s por segundo de fala |
 | `motion_kit`, `motion_plan_auto`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | **Modo composição** (principal): o vídeo inteiro como motion design do kit de motion, em beats; plano automático, ajuste pelo agente e prévia em PNG. Ver [MOTION.md](MOTION.md) |
+| `motion_kit` (filtros) | Sem parâmetros: índice com nome e uso de cada cena. `cenas: ["evidencia"]`: props, exemplo, som e variantes. `grupo`: compara cenas de uma função. `partes`: regras, sons, fundos, poses, extras, transicoes, thumbnail, posts. `completo: true`: catálogo inteiro, só para manutenção |
 | `character_import` | Importa o personagem do projeto: pasta com PNGs de poses e `catalogo.json` (pose, gesto, tons), com direitos confirmados. Vira mídia com papel `character`. Sem personagem, o plano não tem aparte nem a cena `personagem`. `dryRun` confere sem gravar |
 | `narration_transcribe` | Transcreve a narração montada (Whisper local) para legenda palavra a palavra |
 | `scene_list`, `scene_add` | Cenas HQ do Content Lab, com plano sugerido (um beat visual por frase, cada um com imagem do assunto); adicionar uma cena num intervalo |

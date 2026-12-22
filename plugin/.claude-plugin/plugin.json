@@ -1,0 +1,25 @@
+{
+  "name": "contentlab",
+  "version": "1.1.0",
+  "description": "Opera projetos de vídeo no Content Lab pelo MCP e cria cenas do kit de motion.",
+  "author": {
+    "name": "Daniel Dias"
+  },
+  "repository": "https://github.com/DanielHABDias/ContentLab",
+  "userConfig": {
+    "contentlab_dir": {
+      "type": "directory",
+      "title": "Pasta do Content Lab",
+      "description": "Pasta do repositório ContentLab neste computador (a que tem o package.json).",
+      "required": true
+    }
+  },
+  "mcpServers": {
+    "content-lab": {
+      "command": "node",
+      "args": [
+        "${user_config.contentlab_dir}/src/adapters/mcp-server.js"
+      ]
+    }
+  }
+}

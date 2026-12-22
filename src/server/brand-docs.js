@@ -10,7 +10,7 @@ import { MOTION_KIT } from '../motion/kit-catalog.js';
 export const KIT_ROOT = import.meta.url.startsWith('file:') ? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../assets/kit') : path.join(process.cwd(), 'assets/kit');
 
 /** Onde cada som entra. */
-const SFX_USE = {
+export const SFX_USE = {
   whoosh: 'Corte seco para cena nova (alterna com swish).',
   swish: 'Corte seco para cena nova (alterna com whoosh).',
   'whoosh-rapido': 'Cortes de ritmo acelerado.',

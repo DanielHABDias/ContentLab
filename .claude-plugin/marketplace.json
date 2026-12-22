@@ -1,0 +1,8 @@
+{
+  "name": "contentlab",
+  "owner": { "name": "Daniel Dias" },
+  "description": "Plugin para operar o Content Lab e criar cenas do kit de motion.",
+  "plugins": [
+    { "name": "contentlab", "source": "./plugin", "description": "Opera projetos de vídeo no Content Lab pelo MCP e cria cenas do kit de motion." }
+  ]
+}

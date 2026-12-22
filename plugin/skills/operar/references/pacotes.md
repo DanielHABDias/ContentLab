@@ -9,3 +9,11 @@ Perfis sugeridos:
 - Entrega: render final, títulos A/B, descrição, tags, thumbnail aprovada e legendas; prefira ZIP quando o receptor não usa Content Lab.
 
 O vídeo final e intermediários são opcionais. Nunca recomprima mídia com perdas para fingir melhor compactação.
+
+## Usar
+
+- Exportar com origem e destino explícitos: `.contentlab` para restaurar, ZIP para outros programas. Deflate 6 por padrão; MP4 e JPEG quase não diminuem.
+- Inspecionar antes de restaurar: schema, quantidade de arquivos e destino.
+- Restaurar em pasta vazia ou nova. O serviço recusa sobrescrita, caminho malicioso, link simbólico, duplicata e hash divergente.
+- Reler `project.json` e os arquivos esperados. Informar caminho, quantidade e tamanho.
+- Apagar pacote ou enviar ao Drive exige pedido explícito.

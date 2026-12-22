@@ -86,3 +86,20 @@ test('render recusado não é anunciado como enviado à fila', async () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   } finally { await client.close(); fetcher.mockRestore(); }
 });
+
+test('motion_kit devolve o índice por padrão e só a cena pedida', async () => {
+  const { MOTION_KIT } = await import('../motion/kit-catalog.js');
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => MOTION_KIT });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  const server = createMcpServer(); await server.connect(serverSide);
+  const client = new Client({ name: 'kit', version: '1' }); await client.connect(clientSide);
+  const call = async args => JSON.parse((await client.callTool({ name: 'motion_kit', arguments: args })).content[0].text);
+  try {
+    const indice = await call({});
+    expect(indice.grupos.evidencia.evidencia).toMatch(/Cena da obra/);
+    expect(indice.cenas).toBeUndefined();
+    expect(Object.keys((await call({ cenas: ['titulo'] })).cenas)).toEqual(['titulo']);
+    expect(await call({ cenas: ['naoExiste'] })).toMatchObject({ code: 'UNKNOWN_SCENE' });
+    expect(client.getInstructions().length).toBeLessThan(2800);
+  } finally { await client.close(); fetcher.mockRestore(); }
+});

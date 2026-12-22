@@ -1,0 +1,53 @@
+---
+name: operar
+description: "Use para criar, retomar, revisar, editar, renderizar, exportar ou restaurar um projeto de vídeo no Content Lab pelo MCP."
+---
+
+# Operar o Content Lab
+
+O app é local e neutro: marca, personagem e regra editorial vêm do canal. No Diazverso, seguir também o plugin `diazverso`. Usar as ferramentas do MCP; nunca editar `project.json` ou a timeline à mão. O Content Lab não publica.
+
+## Começar ou retomar
+
+1. `contentlab_status`; se estiver fechado, `contentlab_start`.
+2. **Projeto novo:** uma pergunta só: automático até o render (`mode: "autonomous"`) ou etapa por etapa (`mode: "review"`). Depois `project_create`.
+3. **Retomada:** `project_list` e `project_get`. Anotar caminho, etapa, revisão, pedidos e aprovações.
+4. `contentlab_open` com o `path`, para a pessoa acompanhar.
+
+Quem narra **não** se decide aqui; fica para a etapa Narração.
+
+## Etapas
+
+| Etapa | Ferramentas | Pronto quando |
+| --- | --- | --- |
+| Ideia, título, roteiro | `creative_write`; depois `script_get` e `script_edit` | `project_get` não aponta `missing` |
+| Mídia | `media_import_files`, `media_import_url`, `character_import`, `job_wait` | direitos confirmados e arquivos abertos |
+| Narração | `voice_options`, `project_flow_set`, `narration_generate` ou gravação no app, `narration_assemble` | WAV final montado **e** `narration_transcribe` concluído |
+| Edição | `narration_transcript`, `motion_kit`, `motion_plan_auto`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | prévias conferidas |
+| Render | `render_start` | ver abaixo |
+| Entrega | `deliverable_build`, `project_export` | MP4 assistido |
+
+- **Aprovação:** em `review`, `stage_wait_decision`; usar `stage_approve` com `userApproved: true` só quando a pessoa aprovar no chat. Em `autonomous`, `stage_approve` direto. Silêncio não aprova.
+- **Voz de IA:** só a voz clonada da pessoa, com perfil gravado. Sem perfil, ela grava no app.
+- **Transcrição:** montar não transcreve. O áudio final precisa de Whisper `large-v3` completo antes de aprovar Narração ou editar. Falha preserva o áudio: corrigir e repetir.
+- **Conflito de revisão:** reler, recalcular, tentar de novo. Nunca sobrescrever o que a pessoa mudou.
+- Trabalho longo devolve `jobId`: `job_wait`, menos no render.
+
+## Render
+
+`render_start` só põe na fila. Avisar e **encerrar o turno**, mesmo no automático. Sem acompanhar porcentagem, criar monitor ou prometer avisar. Quando a pessoa voltar, um `job_status`: se terminou, assistir ao MP4; senão, informar e encerrar.
+
+A fila é global e roda um trabalho por vez: `queue_list`, `queue_cancel`, `queue_cancel_all`, `queue_clear_history` (preserva ativos e arquivos).
+
+## Economia
+
+- `motion_kit` sem parâmetros é o índice das cenas. Pedir depois só as `cenas`, o `grupo` ou as `partes` que vai usar. Nunca `completo` para editar vídeo.
+- `narration_transcript` por trecho (`offset`, `limit`).
+- `script_edit` para mudar uma fala; não reenviar o roteiro.
+- Responder com ID, revisão, mudança e erro acionável.
+
+## Abrir só quando precisar
+
+- Montar beats, personagem, legenda e som: [composição](references/composicao.md)
+- Capítulos, blocos e edição por ID: [roteiro](references/roteiro.md)
+- Exportar, inspecionar e restaurar `.contentlab` ou ZIP: [pacotes](references/pacotes.md)
