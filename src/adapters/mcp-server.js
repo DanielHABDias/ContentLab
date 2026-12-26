@@ -36,7 +36,7 @@ async function api(route, body, { method = body === undefined ? 'GET' : 'POST' }
 async function running() { try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; } }
 const text = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value });
 const failure = error => ({ isError: true, content: [{ type: 'text', text: JSON.stringify({ error: error.message, code: error.code || null, details: error.details || null }) }] });
-const tool = (server, name, description, inputSchema, handler) => server.registerTool(name, { description, inputSchema }, async (args, extra) => { try { return text(await handler(args, extra)); } catch (error) { return failure(error); } });
+const register = (server, name, description, inputSchema, handler) => server.registerTool(name, { description, inputSchema }, async (args, extra) => { try { return text(await handler(args, extra)); } catch (error) { return failure(error); } });
 
 const projectPath = z.string().describe('Caminho da pasta do projeto (campo `path` de project_create/project_list).');
 const stageId = z.enum(FLOW_STAGES);
@@ -51,13 +51,22 @@ async function findJob(path, jobId) {
   return job && { id: job.id, kind: job.kind, state: job.state, progress: job.progress, phase: job.progress?.phase, error: job.error, result: job.result };
 }
 
-export function createMcpServer() {
+export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE === 'compact' } = {}) {
+  const essential = new Set(['contentlab_status', 'contentlab_start', 'project_list', 'project_get', 'project_create',
+    'media_list', 'media_import_files', 'video_analyze', 'motion_components', 'motion_plan_get',
+    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'render_start', 'job_status', 'job_wait']);
+  const catalog = new Map();
+  const tool = (server, name, description, shape, handler) => {
+    const active = !compact || essential.has(name);
+    catalog.set(name, { description, shape, handler, active });
+    if (active) register(server, name, description, shape, handler);
+  };
   const server = new McpServer({ name: 'content-lab', version: '2.1.0' }, { instructions: [
     'Content Lab produz vídeos localmente (ideia → título e thumbnail → roteiro → mídia → narração → edição → render). Nunca publica nada. Procedimento completo: skill contentlab:operar, quando instalada.',
     'Antes de project_create, uma pergunta: tudo automático (mode autonomous) ou etapa por etapa (mode review). Depois de criar ou retomar, contentlab_open com o path, para a pessoa acompanhar.',
     'Preencha em cada etapa o que project_get indica como `missing`. Em review, stage_wait_decision; stage_approve com userApproved=true só se a pessoa aprovar no chat. Em autonomous, stage_approve direto.',
     'Quem narra é decidido na ETAPA NARRAÇÃO: narrationBy começa null. Chame voice_options; sem perfil de voz gravado só resta narrationBy="creator". Montar a narração não transcreve: rode narration_transcribe + job_wait (Whisper large-v3) no áudio final e leia narration_transcript antes de editar. Sem isso, Narração e Edição não são aprovadas.',
-    'Edição: motion_components para camadas livres, motion_kit para exemplos. motion_plan_set → motion_preview por segundos. Plano automático opcional.',
+    'Use contentlab_tools para buscar ou ativar comandos adicionais. Edição: motion_components → motion_plan_set → motion_preview. Presets legados são opcionais.',
     'Trabalhos longos devolvem jobId: use job_wait. Render é diferente: render_start só envia à fila. Avise e encerre o turno, inclusive em autonomous; não use job_wait para acompanhar render nem prometa avisar; espere a pessoa voltar ao chat. Aí, um job_status; se concluído, confira o MP4 e siga para deliverable_build e project_export.',
   ].join('\n') });
 
@@ -238,7 +247,7 @@ export function createMcpServer() {
     return { jobId: job.id, scenes: takeIds.length, treatment, hint: 'Use job_wait. A montagem não transcreve: depois rode narration_transcribe + job_wait e leia narration_transcript para editar.' };
   });
 
-  tool(server, 'motion_components', 'Blocos de scene livre. Busque por tipo ou uso. detalhes inclui schemas. Exemplo em motion_kit com cenas ["livre"].', {
+  tool(server, 'motion_components', 'Camadas e JSX/TSX de scene livre. Busque por tipo, uso, codigo, efeito, animacao ou transicao. detalhes inclui schemas.', {
     busca: z.string().max(64).optional(),
     offset: z.number().int().min(0).max(10000).optional(),
     limit: z.number().int().min(1).max(3).optional(),
@@ -273,7 +282,7 @@ export function createMcpServer() {
     to: z.number().int().min(0).max(23).optional(), layer: z.record(z.string(), z.unknown()).optional(),
   }, async args => api('/production/motion-layer-edit', args));
 
-  tool(server, 'motion_plan_set', 'Grava o roteiro em beats escrito ou ajustado pelo agente (contrato contentlab-motion-v1, validado). Beats contíguos em segundos: { id, scene, at, duration, props, sfx: [{ name, at, volume }], flash, legenda, transicao, direcao, janela, duracaoTransicao }. transicao diz como o beat entra (fluida 0,33 s, empurrar 0,53 s, glitch 0,33 s, pixel 0,4 s, janela 1,3 s, corte); duracaoTransicao (0,15–3 s) muda a duração de qualquer uma, menos corte, e no render nunca passa de 75% do beat. Mídias como "media:<id>"; vídeo aceita inicio (segundo da fonte), som e volume. pausas abre espaço para o áudio original da obra; telafinal fecha o vídeo longo com a página de elementos finais. plan=null volta para a timeline de clips.', {
+  tool(server, 'motion_plan_set', 'Grava plano integral em segundos com baseRevision. scene livre aceita props {fundo, camadas, codigo?}. Consulte motion_components. plan=null retorna à timeline.', {
     path: projectPath,
     plan: z.object({ beats: z.array(z.object({ id: z.string(), scene: z.string(), at: z.number(), duration: z.number(), props: z.record(z.string(), z.any()).default({}), sfx: z.array(z.object({ name: z.string(), at: z.number().default(0), volume: z.number().default(0.5) })).default([]), flash: z.boolean().optional(), legenda: z.boolean().optional(), extras: z.array(z.record(z.string(), z.any())).optional().describe('Caixinhas de CTA ({tipo:"caixinha", preset: inscricao|inscricaoClara|instagram|like|sininho|comenta|produto|curso|opiniao|spoiler|fonte|livre, texto, canto, at, duracao}) e recortes PNG ({tipo:"recorte", midia, lado, tamanho, at, duracao}), falaFlutuante e ondaSonora ({tipo:"ondaSonora", posicao, estilo, cor})'), transicao: z.enum(['fluida', 'corte', 'empurrar', 'glitch', 'pixel', 'janela']).optional().describe('Como o beat entra: fluida (padrão, 0,33 s), corte, empurrar (wipe de 0,53 s: empurra a cena anterior no mesmo plano; use com direcao), glitch (0,33 s, falha nas cores do personagem, em erro ou virada), pixel (0,4 s, degraus de pixel: a imagem vira mosaico que engrossa até quase um bloco só e a cena nova volta nítida em degraus) ou janela (track match de 1,3 s: a palavra do título anterior acende e vira janela para esta cena). A duração muda com duracaoTransicao'), direcao: z.enum(['esquerda', 'direita', 'cima', 'baixo']).optional().describe('empurrar: para onde o conteúdo anda'), janela: z.string().optional().describe('janela: texto da janela (padrão: última palavra do título anterior)'), duracaoTransicao: z.number().min(0.15).max(3).optional().describe('Duração da passagem em segundos (0,15–3) para fluida, empurrar, glitch, pixel ou janela; padrões: fluida 0,33, empurrar 0,53, glitch 0,33, pixel 0,4, janela 1,3. Ignorada no corte; nunca passa de 75% da duração deste beat'), faixas: z.enum(['cinema', 'ornamento']).optional().describe('Letterbox de cinema ou faixas ornamentais no beat inteiro'), obra: z.enum(['filme', 'desenho', 'serie', 'jogo', 'hq', 'outro']).optional().describe('Tipo da obra do beat: filme/desenho/série = mídia espelhada e TV forte por padrão'), espelhar: z.boolean().optional().describe('Força espelhar (true) ou não (false) as mídias da obra no beat'), moldura: z.union([z.boolean(), z.object({ obra: z.string().optional(), subtitulo: z.string().optional(), estilo: z.enum(['hq', 'cinema', 'cantos']).optional(), marca: z.union([z.boolean(), z.string()]).optional(), at: z.number().optional() })]).optional().describe('Moldura de cena inteira da obra: marca d\'água do canal e caixinha com o nome da obra (obrigatória quando a cena da obra aparece inteira)') })).min(1), narration: z.boolean().default(true), captions: z.boolean().default(true), music: z.object({ volume: z.number().default(0.5), duck: z.number().default(0.25), mediaId: z.string().optional().describe('Trilha escolhida (padrão: a última importada)'), pausa: z.number().optional().describe('Volume da trilha sob o áudio original nas pausas (padrão 0,12)'), fade: z.number().optional().describe('Saída da trilha no fim, em s (padrão 3)'), inicio: z.number().optional().describe('Pula os primeiros segundos da trilha (para o final da música cair no fim do vídeo)'), trechos: z.array(z.object({ at: z.number(), inicio: z.number().default(0), duracao: z.number().optional() })).optional().describe('Trechos da trilha: at no vídeo, inicio na trilha; troque de trecho onde a trilha está abaixada (pausas)') }).nullable().default({ volume: 0.5, duck: 0.25 }), pausas: z.array(z.object({ em: z.number(), duracao: z.number() })).optional().describe('Pausas na narração para trechos com o áudio original da obra: em = segundo da narração montada (entre duas palavras), duracao = segundos sem voz. Os beats ficam no tempo do vídeo (palavra em t vai para t + pausas anteriores); use evidencia com som:true e inicio no trecho.'), voz: z.object({ volume: z.number().min(0).max(2).default(1), mediaId: z.string().optional().describe('Mídia de áudio nivelado usada apenas no render; tempos e palavras continuam da narração montada.') }).optional().describe('Ganho da narração na mixagem (1 = original; 1,2 ≈ +1,6 dB)'), loudness: z.number().min(-20).max(-10).nullable().optional().describe('Alvo do render em LUFS (padrão −14); null preserva a mixagem sem normalização ou limitador final.'), textura: z.enum(['filme', 'papel', 'nenhuma']).optional().describe('Textura analógica do vídeo inteiro: filme (padrão: poeira, risco, oscilação de projetor), papel (soma fibra de papel) ou nenhuma') }).nullable(),
     baseRevision: z.number().int().optional(),
@@ -362,6 +371,23 @@ export function createMcpServer() {
 
   tool(server, 'project_run', 'Avançado: aplica uma ação validada do núcleo (ex.: timeline.edit, project.update). Use as ferramentas específicas quando existirem.', { path: projectPath, action: z.record(z.string(), z.unknown()) }, async ({ path, action }) => { const { project } = await openProject(path); const updated = await api('/projects/action', { path, baseRevision: project.revision, action }); return { revision: updated.project.revision }; });
 
+  register(server, 'contentlab_tools', 'Busca ferramentas por nome ou uso. activate registra um nome exato nesta sessão sem executá-lo. Atualize tools/list após ativar.', {
+    query: z.string().max(80).default(''), offset: z.number().int().min(0).default(0),
+    limit: z.number().int().min(1).max(10).default(6), activate: z.string().max(80).optional(),
+  }, async ({ query, offset, limit, activate }) => {
+    if (activate) {
+      const entry = catalog.get(activate);
+      if (!entry) throw new Error('Ferramenta desconhecida');
+      if (!entry.active) {
+        register(server, activate, entry.description, entry.shape, entry.handler);
+        entry.active = true;
+      }
+      return { active: activate };
+    }
+    const matches = [...catalog].filter(([name, entry]) => (name + ' ' + entry.description).toLowerCase().includes(query.toLowerCase()));
+    return { items: matches.slice(offset, offset + limit).map(([name, entry]) => ({ name, active: entry.active, use: entry.description.slice(0, 110) })),
+      nextOffset: offset + limit < matches.length ? offset + limit : null };
+  });
   return server;
 }
 

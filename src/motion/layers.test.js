@@ -15,7 +15,7 @@ test('plano misto reabre no contrato v1 sem trocar a cena antiga', () => {
   expect(motionPlanSchema.parse(JSON.parse(JSON.stringify(plan)))).toEqual(plan);
 });
 
-test('não aceita código, caminho, intervalos invertidos ou camadas sem limite', () => {
+test('não aceita HTML, caminho, intervalos invertidos ou camadas sem limite', () => {
   const check = camadas => motionBeatSchema.safeParse({ ...beat, props: { ...props, camadas } }).success;
   const shape = props.camadas[0];
   const image = { tipo: 'midia', midia: 'media:img_123', x: 50, y: 50, largura: 50, altura: 50 };
@@ -30,9 +30,11 @@ test('consulta limitada e paginada sem exemplos globais', () => {
   const first = queryLayers({ limit: 2 });
   expect(first.nextOffset).toBe(2);
   expect(first.items[0]).not.toHaveProperty('schema');
-  const last = queryLayers({ offset: first.nextOffset });
+  const middle = queryLayers({ offset: first.nextOffset });
+  expect(middle.items.map(item => item.tipo)).toEqual(['midia', 'textura', 'legenda']);
+  const last = queryLayers({ offset: middle.nextOffset, detalhes: true });
   expect(last.nextOffset).toBeNull();
-  expect(last.items.map(item => item.tipo)).toEqual(['midia', 'textura']);
+  expect(last.items.map(item => item.tipo)).toEqual(['efeito', 'animacao', 'codigo']);
 });
 
 test('curva e saída são determinísticas em qualquer posição de leitura', () => {

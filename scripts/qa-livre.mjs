@@ -19,7 +19,7 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 try {
   await client.connect(new StdioClientTransport({
     command: process.execPath, args: ['src/adapters/mcp-server.js'],
-    env: { ...process.env, CONTENTLAB_PORT: String(server.address().port), CONTENTLAB_DATA_DIR: path.join(root, 'data') },
+    env: { ...process.env, CONTENTLAB_MCP_PROFILE: 'compact', CONTENTLAB_PORT: String(server.address().port), CONTENTLAB_DATA_DIR: path.join(root, 'data') },
   }));
   const created = await application.createProject({ title: 'Teste livre', type: 'long', aspectRatio: '16:9' });
   const call = async (name, args, failure = false) => {
@@ -28,6 +28,11 @@ try {
     assert.equal(Boolean(result.isError), failure, name + ' ' + JSON.stringify(value).slice(0, 300));
     return value;
   };
+  const names = async () => (await client.listTools()).tools.map(tool => tool.name);
+  assert.ok((await names()).length < 20);
+  assert.ok(!(await names()).includes('motion_kit'));
+  await client.callTool({ name: 'contentlab_tools', arguments: { activate: 'motion_kit' } });
+  assert.ok((await names()).includes('motion_kit'));
   const records = await client.callTool({ name: 'project_list', arguments: { busca: created.project.productionId, limit: 1 } });
   const listing = JSON.parse(records.content[0].text);
   assert.equal(listing.projects[0].path, created.path);
@@ -50,10 +55,27 @@ try {
   await call('motion_layer_edit', { ...edit, baseRevision: saved.revision, layer: {
     tipo: 'midia', midia: 'media:ausente', x: 50, y: 50, largura: 25, altura: 25,
   } }, true);
+  const codigo = `export default function Scene(){
+    const f: number = useCurrentFrame();
+    const x = interpolate(f, [0, 24], [0, 80]);
+    return <AbsoluteFill><Camada index={0}/><Camada index={1}/>
+      <div style={{position:"absolute",left:x,top:0,width:"100%",height:"10%",backgroundColor:"#00FF00"}}/>
+      <Sequence from={3}><Camada index={2}/></Sequence>
+    </AbsoluteFill>
+  }`;
+  const coded = await call('motion_plan_get', {});
+  coded.plan.beats[1].props.codigo = codigo;
+  coded.plan.beats[1].props.camadas.push({ tipo:'legenda', efeito:'sombra', x:50, y:80, largura:90, altura:18,
+    cor:'#FFFFFF', tamanho:6, falas:[{ inicio:0, fim:0.8, texto:'Exemplo' }] });
+  const bad = structuredClone(coded.plan);
+  bad.beats[1].props.codigo = 'export default function Scene(){return <div>{fetch("https://example.invalid")}</div>}';
+  await call('motion_plan_set', { plan:bad, baseRevision:saved.revision }, true);
+  const written = await call('motion_plan_set', { plan:coded.plan, baseRevision:saved.revision });
   const { project } = await application.inspectProject(created.path);
+  assert.equal(project.motion.beats[1].props.codigo, codigo);
   assert.equal(project.productionId, created.project.productionId);
   assert.ok(project.productionId);
-  assert.equal(project.revision, saved.revision);
+  assert.equal(project.revision, written.revision);
   assert.deepEqual(project.motion.beats[0], page.beats[0]);
   assert.deepEqual(project.motion.beats[1].props.camadas[1], layer);
   const outputDirectory = path.join(root, 'pacotes');
@@ -63,6 +85,24 @@ try {
   assert.deepEqual(restored.project.motion, project.motion);
   assert.equal(restored.project.productionId, project.productionId);
   console.log('OK MCP stdio, revisão, mídia ausente, ID e restauração do plano misto');
+  const source = path.join(root, 'fonte.mp4');
+  execFileSync('ffmpeg', ['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=12:d=3',
+    '-f','lavfi','-i','anullsrc=r=16000:cl=mono:d=3','-c:v','libx264','-g','12','-c:a','aac', source]);
+  const imported = await application.importMedia({ path: created.path, baseRevision: project.revision, source, rights: 'owned' });
+  const mediaId = imported.project.media[0].id;
+  const request = { mediaId, duration:3, audio:true, frames:3, limit:1 };
+  const first = await call('video_analyze', request);
+  assert.equal(first.frameCount, 3);
+  assert.equal(first.nextOffset, 1);
+  assert.equal(first.transcribed, false);
+  for (const file of [first.manifest, first.audio, first.sheet, first.frames[0].file]) assert.ok((await readFile(file)).length > 20);
+  const second = await call('video_analyze', { ...request, offset:1 });
+  assert.ok(second.cached && second.frames[0].seconds > first.frames[0].seconds);
+  const keys = await call('video_analyze', { ...request, mode:'keyframes', limit:3 });
+  assert.deepEqual(keys.frames.map(f => f.seconds), [0,1,2]);
+  await call('video_analyze', { ...request, mediaId:'../arquivo' }, true);
+  await call('video_analyze', { ...request, duration:125 }, true);
+  console.log('OK vídeo local, FFprobe, frames, keyframes, WAV, folha de contato, cache e limites');
   const marker = path.join(root, 'marca.png');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x64', '-frames:v', '1', '-threads', '1', marker]);
   const renderer = new MotionRenderer(root);
@@ -77,6 +117,10 @@ try {
     sample.motion.beats[1].props.camadas.push({
       tipo: 'midia', midia: 'media:marca_qa', x: 50, y: 25, largura: 24, altura: 20,
     });
+    sample.motion.beats[1].props.codigo = codigo
+      .replace('index={0}', 'index={1}').replace('index={1}/><Camada index={1}', 'index={1}/><Camada index={2}')
+      .replace('<Sequence from={3}><Camada index={2}', '<Sequence from={3}><Camada index={3}')
+      .replace('<AbsoluteFill>', '<AbsoluteFill><Camada index={0}/><Camada index={4}/>');
     const directory = path.join(root, aspectRatio.replace(':', '-'));
     const { files } = await renderer.stills(sample, { directory, seconds: [0.5, 1.6], scale: 0.25 });
     assert.equal(files.length, 2);
@@ -94,6 +138,9 @@ try {
     const pixel = execFileSync('ffmpeg', ['-v', 'error', '-ss', '1.6', '-i', output, '-vf',
       'crop=8:8:iw/2-4:ih/4-4,scale=1:1', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
     assert.ok(pixel[0] > 170 && pixel[1] < 80 && pixel[2] < 80, 'A mídia da camada precisa aparecer no MP4');
+    const green = execFileSync('ffmpeg', ['-v', 'error', '-ss', '1.6', '-i', output, '-vf',
+      'crop=8:8:iw/2:ih/20,scale=1:1', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    assert.ok(green[1] > 170 && green[0] < 80 && green[2] < 80, 'O JSX deve chegar ao MP4');
     console.log('OK PNG e MP4', aspectRatio, width, height, duration, codec_name);
   }
 } finally {

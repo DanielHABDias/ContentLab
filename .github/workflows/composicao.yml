@@ -6,6 +6,8 @@ on:
       - 'src/core/contracts.js'
       - 'src/server/**'
       - 'src/render/**'
+      - 'src/media/**'
+      - 'src/adapters/mcp-media-tools.js'
       - 'scripts/qa-livre.mjs'
       - 'scripts/bootstrap.mjs'
       - 'src/adapters/mcp-server*'

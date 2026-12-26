@@ -3,9 +3,22 @@ import { z } from 'zod';
 /** Expose the same media operations used by the app, without a second pipeline. */
 export function registerMediaTools(server, { tool, api, projectPath }) {
   const mediaId = z.string().min(1);
-  tool(server, 'media_list', 'Lista mídias, metadados, cortes e estado da transcrição do projeto.', { path: projectPath }, async ({ path }) => {
+  tool(server, 'video_analyze', 'Vídeo importado autorizado. FFmpeg local gera JPEG, folha de contato e WAV opcional. Whisper local opcional em PT. Repita com nextOffset como offset.', {
+    path: projectPath, mediaId, start: z.number().min(0).max(86400).default(0),
+    duration: z.number().positive().max(120).default(30), frames: z.number().int().min(1).max(24).default(8),
+    mode: z.enum(['sample','keyframes']).default('sample'), audio: z.boolean().default(false),
+    transcribe: z.boolean().default(false), offset: z.number().int().min(0).max(500).default(0),
+    limit: z.number().int().min(1).max(12).default(6),
+  }, async args => api('/media/analyze', args));
+  tool(server, 'media_list', 'Lista mídias, metadados, cortes e estado da transcrição do projeto.', {
+    path: projectPath, offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(50).optional(),
+  }, async ({ path, offset = 0, limit }) => {
     const { project } = await api('/projects/open', { path });
-    return { revision: project.revision, media: project.media };
+    if (!offset && !limit) return { revision: project.revision, media: project.media };
+    const end = offset + (limit ?? 10);
+    return { revision: project.revision, total: project.media.length,
+      media: project.media.slice(offset, end).map(({ id, name, rights, kind }) => ({ id, name, rights, kind })),
+      nextOffset: end < project.media.length ? end : null };
   });
   tool(server, 'media_transcribe', 'Transcreve uma mídia importada com Whisper local na fila do app. requireWords exige tempos por palavra. Retorna jobId ou unchanged; acompanhe job_wait.', {
     path: projectPath, mediaId, force: z.boolean().default(false), requireWords: z.boolean().default(true),

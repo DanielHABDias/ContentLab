@@ -1,3 +1,4 @@
+import { analyzeVideo } from '../media/video-analysis.js';
 import { PublishedCleanup } from './published-cleanup.js';
 import { segmentCacheRoot, withProjectCacheLease } from '../render/project-cache-lease.js';
 import { FaceSwapService } from '../face-swap/service.js';
@@ -468,6 +469,7 @@ export class LocalApplicationService {
   createMediaCut(input) { return this.mediaOps.createCut(input); }
   removeMediaCut(input) { return this.mediaOps.removeCut(input); }
   mediaFile(input) { return this.mediaOps.file(input); }
+  analyzeVideo(input) { return analyzeVideo(this, input); }
   transcribeMedia(input) { return this.mediaOps.transcribe(input); }
   mediaTranscript(input) { return this.mediaOps.transcript(input); }
   saveMediaTranscript(input) { return this.mediaOps.saveTranscript(input); }

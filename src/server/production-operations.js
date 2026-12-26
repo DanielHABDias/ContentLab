@@ -1,3 +1,4 @@
+import { compilePlan } from '../motion/scene-code.js';
 import { editLayer } from '../motion/layers.js';
 import { thumbnailVariantSchema, thumbnailProps } from '../core/thumbnail.js';
 import { scenicTypeLayout } from '../core/scenic-type.js';
@@ -911,6 +912,7 @@ export class ProductionOperations {
     if (plan === null) { const result = await this.app.runProjectAction({ path: directory, baseRevision: project.revision, action: { type: 'motion.set', motion: null } }); return { plan: null, revision: result.project.revision }; }
     const parsed = motionPlanSchema.safeParse({ ...plan, schema: 'contentlab-motion-v1', source: plan.source || source });
     if (!parsed.success) throw Object.assign(new Error(`Plano inválido: ${parsed.error.issues.slice(0, 5).map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`), { code: 'MOTION_INVALID' });
+    await compilePlan(parsed.data);
     const refs = mediaRefsPlan(parsed.data);
     const missing = refs.filter(id => !project.media.some(item => item.id === id));
     if (missing.length) throw Object.assign(new Error(`Mídia citada não está no projeto: ${missing.join(', ')}`), { code: 'MOTION_INVALID' });
