@@ -6,6 +6,16 @@ O Content Lab nunca publica nada sozinho: ele entrega o vídeo e o pacote, e voc
 
 ## Descoberta e edição pontual
 
+O plugin 1.3 inicia com `CONTENTLAB_MCP_PROFILE=compact`. Os 16 comandos principais e `contentlab_tools` ficam visíveis. Para localizar ferramentas adicionais use `{"query":"transcri","limit":4}`. Para registrar uma delas, envie `{"activate":"media_transcript"}` e atualize `tools/list`. A ativação é por sessão e não executa a ferramenta. Clientes sem suporte à atualização dinâmica podem iniciar o servidor diretamente sem o perfil compacto. Nesse caso todos os nomes anteriores continuam registrados.
+
+No perfil compacto, `motion_plan_set` valida o plano integral com o mesmo contrato e devolve um resumo. Para ler o resultado, peça o beat desejado. Consulte [JSX e TSX](MOTION.md#autoria-em-jsx-e-tsx).
+
+### Análise local
+
+`video_analyze` combina informações de ffprobe, frames JPEG, folha de contato e, sob pedido, WAV mono de 16 kHz e transcrição com Whisper local. [Guia de uso](../plugin/skills/operar/references/analise.md). A API local recebe o mesmo corpo em POST `/api/v1/media/analyze`. A entrada é um vídeo importado no acervo local, com direitos confirmados, hash válido e contêiner MP4, MOV, M4V, MKV ou WebM. Limites de 2 GiB, 4096×2160 pixels, 120 s e 24 frames por chamada. Cada página contém até 12 quadros e 12 segmentos. Tempo em segundos da fonte. A pasta `video-analysis` nos dados do app guarda o manifesto e os artefatos por versão, hash e opções. O índice da folha segue a ordem do manifesto. Uma janela pode não conter keyframes. O modo `sample` amostra intervalos, sem inferir cortes.
+
+
+
 - `contentlab_start` inicia o app sem preparar modelos de narração por padrão. Use `prepareNarration: true` apenas no início de uma sessão que precise deles, com autorização. Se já estiver aberto, use o assistente de Dependências.
 - `npm run doctor -- --only=ffmpeg,ffprobe` informa somente as dependências pedidas. O código 0 indica que a seleção está pronta, 1 indica pendências e 2 indica ID inválido. Para diagnóstico completo, omita o filtro.
 - `project_list` aceita `busca` por título, ID ou productionId, `offset` e `limit` até 50. Use a revisão retornada e confira o caminho antes de mudar um projeto.

@@ -59,7 +59,14 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
   const tool = (server, name, description, shape, handler) => {
     const active = !compact || essential.has(name);
     catalog.set(name, { description, shape, handler, active });
-    if (active) register(server, name, description, shape, handler);
+    if (compact && name === 'motion_plan_set') {
+      const slim = { ...shape, plan: z.record(z.string(), z.unknown()).nullable() };
+      register(server, name, description, slim, async args => {
+        const result = await handler(z.object(shape).parse(args));
+        const { plan, ...summary } = result;
+        return summary;
+      });
+    } else if (active) register(server, name, description, shape, handler);
   };
   const server = new McpServer({ name: 'content-lab', version: '2.1.0' }, { instructions: [
     'Content Lab produz vídeos localmente (ideia → título e thumbnail → roteiro → mídia → narração → edição → render). Nunca publica nada. Procedimento completo: skill contentlab:operar, quando instalada.',

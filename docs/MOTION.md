@@ -2,6 +2,14 @@
 
 Esta é a forma principal de montar vídeos no Content Lab. O vídeo inteiro é **uma composição Remotion** do kit de motion do próprio Content Lab (`src/motion/kit/`), descrita por um **roteiro em beats**. Ele não é montado com clips colados numa timeline.
 
+## Autoria em JSX e TSX
+
+`scene: "livre"` recebe `props.codigo` pelo mesmo motion_plan_set com revisão, prévia e render de projetos normais. [Exemplo de função](../plugin/skills/operar/references/composicao.md#autoria-com-remotion). O código-fonte permanece editável no plano e no pacote exportado. Os presets anteriores continuam disponíveis para compatibilidade.
+
+O parser TypeScript converte JSX/TSX em dados no servidor antes da gravação e novamente antes do render. O Chromium recebe apenas a árvore permitida. Cada fonte admite até 2.000 caracteres, 180 nós/expressões e profundidade 12, com 64.000 caracteres por plano. Pode importar pelo nome AbsoluteFill, Sequence, useCurrentFrame e interpolate de `remotion`. Não são carregados módulos indicados pelo projeto. Só constantes numéricas, operações +, - e *, interpolação limitada a dois pontos e expressões de estilo permitidas. Posições e dimensões aceitam números e percentuais inteiros, cores usam #RRGGBB. Sequence recebe from e durationInFrames inteiros. Os índices de Camada são únicos e começam em zero. Sem acesso a rede, sistema de arquivos, handlers ou URLs pelo código da cena.
+
+`motion_components` informa os schemas por tipo. As legendas podem ser escritas por trecho com início e fim relativos à camada, sem sobreposição. Os efeitos de camada coexistem com as transições entre beats. Confira o enquadramento com motion_preview antes do render.
+
 ## Camadas livres
 
 No Claude Code, use `contentlab:operar` quando escolher Content Lab. Consulte `motion_components` com `busca` por tipo ou uso, `offset`, `limit` (1–3) e `detalhes` para os schemas. O exemplo está na Documentação e em `motion_kit` com `{"cenas":["livre"]}`.

@@ -2,9 +2,9 @@
 
 O vídeo é um plano de beats em ordem e contíguos (`contentlab-motion-v1`). Mídia entra como `media:<id>`.
 
-1. Importar cenas da obra com nomes descritivos, trilha (`role: "music"`) e o personagem, se houver, **antes** do plano.
-2. Ler os tempos reais em `narration_transcript`.
-3. Consulte `motion_components` com `{"busca":"card","detalhes":true}`. Exemplo completo em `motion_kit` com `{"cenas":["livre"]}`. Ordene camadas de trás para frente. Use `motion_plan_get` antes de editar e preserve os demais beats, áudio e opções ao enviar o plano completo com `motion_plan_set` e `baseRevision`. `motion_plan_auto` é opcional e grava no projeto.
+1. Importe só a mídia autorizada exigida pela composição. Texto, forma e código podem ser usados sem personagem, trilha ou mídia.
+2. Com voz montada, ler os tempos reais em `narration_transcript`.
+3. Consulte `motion_components` com `{"busca":"card","detalhes":true}`. Exemplo completo em `motion_kit` com `{"cenas":["livre"]}`. Ordene camadas de trás para frente. Use `motion_plan_get` antes de editar e preserve os demais beats, áudio e opções ao enviar o plano completo com `motion_plan_set` e `baseRevision`. Use `motion_plan_auto` só para reproduzir o fluxo legado a pedido, pois grava no projeto.
 4. Abra os PNG de `motion_preview` com `seconds` nos pontos de entrada, leitura e saída.
 
 Exemplo de beat para um plano novo
@@ -28,3 +28,17 @@ Sem narração: beats direto em `motion_plan_set` com `narration: false`.
 ## Pela linha de comando
 
 `project.inspect`, preparar `contentlab-operation-v1` com `operationId` único e `baseRevision` atual, rodar com `dryRun: true`, revisar o diff e só então aplicar. ID repetido é idempotente. Reinspecionar no fim.
+
+## Autoria com Remotion
+
+Para uma cena original envie o código em `props.codigo`, com fundo hexadecimal e `camadas: []` quando dispensar a biblioteca. Consulte `motion_components` com busca `codigo` e detalhes. O subconjunto JSX/TSX admite uma função export default sem argumentos, constantes numéricas, useCurrentFrame, interpolate de dois pontos, AbsoluteFill, Sequence, div, span e Camada por índice. O servidor interpreta apenas a estrutura permitida. Sem scripts externos, HTML bruto ou execução arbitrária. Alterações de índices e código devem ir juntas em motion_plan_set.
+
+```tsx
+export default function Scene() {
+  const f: number = useCurrentFrame();
+  const x = interpolate(f, [0, 25], [10, 140]);
+  return <AbsoluteFill><div style={{position:"absolute", left:x, top:120, fontSize:80, color:"#FFDD77"}}>Origem</div></AbsoluteFill>
+}
+```
+
+Use `<Camada index={0}/>` para inserir o primeiro bloco da biblioteca. Para legendas próprias, escolha `legenda` com falas em segundos relativos à camada. Evite sobrepor legendas automáticas. Busque `transicao`, `animacao` e `efeito` separadamente conforme a necessidade.

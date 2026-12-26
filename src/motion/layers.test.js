@@ -32,9 +32,12 @@ test('consulta limitada e paginada sem exemplos globais', () => {
   expect(first.items[0]).not.toHaveProperty('schema');
   const middle = queryLayers({ offset: first.nextOffset });
   expect(middle.items.map(item => item.tipo)).toEqual(['midia', 'textura', 'legenda']);
-  const last = queryLayers({ offset: middle.nextOffset, detalhes: true });
+  const effects = queryLayers({ offset: middle.nextOffset });
+  expect(effects.items.map(item => item.tipo)).toEqual(['transicao', 'efeito', 'animacao']);
+  const last = queryLayers({ offset: effects.nextOffset, detalhes: true });
   expect(last.nextOffset).toBeNull();
-  expect(last.items.map(item => item.tipo)).toEqual(['efeito', 'animacao', 'codigo']);
+  expect(last.items.map(item => item.tipo)).toEqual(['codigo']);
+  expect(last.items[0].exemplo).toContain('useCurrentFrame');
 });
 
 test('curva e saída são determinísticas em qualquer posição de leitura', () => {

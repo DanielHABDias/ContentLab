@@ -92,6 +92,7 @@ try {
   const mediaId = imported.project.media[0].id;
   const request = { mediaId, duration:3, audio:true, frames:3, limit:1 };
   const first = await call('video_analyze', request);
+  assert.equal(first.hasAudio, true);
   assert.equal(first.frameCount, 3);
   assert.equal(first.nextOffset, 1);
   assert.equal(first.transcribed, false);
@@ -102,6 +103,26 @@ try {
   assert.deepEqual(keys.frames.map(f => f.seconds), [0,1,2]);
   await call('video_analyze', { ...request, mediaId:'../arquivo' }, true);
   await call('video_analyze', { ...request, duration:125 }, true);
+  // Test double checks only the Whisper adapter, offset conversion and artifact path.
+  // No model weights or speech recognition are claimed in CI.
+  const originalFeature = application.requireFeature;
+  const originalFactory = application.mediaOps.transcriberFactory;
+  try {
+    application.requireFeature = async name => assert.equal(name, 'transcription');
+    application.mediaOps.transcriberFactory = async () => ({
+      transcribe: async file => {
+        assert.equal((await readFile(file)).subarray(0, 4).toString(), 'RIFF');
+        return { json: { transcription: [{ offsets: { from: 100, to: 600 }, text: 'fixture' }] } };
+      },
+    });
+    const adapter = await call('video_analyze', { ...request, start:1, duration:1, transcribe:true });
+    assert.deepEqual(adapter.segments, [{ start:1.1, end:1.6, text:'fixture' }]);
+    assert.deepEqual(JSON.parse(await readFile(adapter.transcript, 'utf8')), adapter.segments);
+    console.log('OK adaptador Whisper com fixture, sem reconhecimento real');
+  } finally {
+    application.requireFeature = originalFeature;
+    application.mediaOps.transcriberFactory = originalFactory;
+  }
   console.log('OK vídeo local, FFprobe, frames, keyframes, WAV, folha de contato, cache e limites');
   const marker = path.join(root, 'marca.png');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x64', '-frames:v', '1', '-threads', '1', marker]);

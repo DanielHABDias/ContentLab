@@ -13,8 +13,17 @@ export async function compileScene(source, count = 0) {
   if (typeof source !== 'string' || !source.trim() || source.length > 2000) fail('fonte de 1 a 2000 caracteres');
   const { default: ts } = await import('typescript');
   const file = ts.createSourceFile('scene.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const fn = file.statements[0];
-  if (file.parseDiagnostics.length || file.statements.length !== 1 || !ts.isFunctionDeclaration(fn) ||
+  const statementsList = [...file.statements];
+  if (statementsList.length === 2 && ts.isImportDeclaration(statementsList[0])) {
+    const declaration = statementsList.shift();
+    const bindings = declaration.importClause?.namedBindings;
+    const permitted = new Set(['AbsoluteFill', 'Sequence', 'useCurrentFrame', 'interpolate']);
+    if (!ts.isStringLiteral(declaration.moduleSpecifier) || declaration.moduleSpecifier.text !== 'remotion' ||
+        declaration.importClause?.name || declaration.attributes || !bindings || !ts.isNamedImports(bindings) ||
+        !bindings.elements.every(item => !item.propertyName && permitted.has(item.name.text))) fail('import não permitido');
+  }
+  const fn = statementsList[0];
+  if (file.parseDiagnostics.length || statementsList.length !== 1 || !ts.isFunctionDeclaration(fn) ||
     !fn.body || fn.parameters.length || fn.asteriskToken || fn.typeParameters || fn.modifiers?.length !== 2 ||
     fn.modifiers[0].kind !== ts.SyntaxKind.ExportKeyword || fn.modifiers[1].kind !== ts.SyntaxKind.DefaultKeyword)
     fail('use export default function Scene() { ... }');
@@ -53,7 +62,7 @@ export async function compileScene(source, count = 0) {
       if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) fail('propriedade inválida');
       const key = prop.name.text;
       const value = prop.initializer;
-      if (numeric.has(key)) result[key] = expr(value);
+      if (numeric.has(key) && !ts.isStringLiteral(value)) result[key] = expr(value);
       else if (ts.isStringLiteral(value) && (
         (['color', 'backgroundColor'].includes(key) && /^#[0-9a-f]{6}$/i.test(value.text)) ||
         (Object.hasOwn(enums, key) && enums[key].includes(value.text)) ||

@@ -8,7 +8,14 @@ import { sha256File } from './media-service.js';
 import { segmentsFromWhisper } from './transcript-store.js';
 import { readProjectDirectory } from '../server/project-registry.js';
 
-const run = promisify(execFile);
+const execute = promisify(execFile);
+async function run(command, args, options) {
+  try { return await execute(command, args, options); }
+  catch (error) {
+    const message = String(error.stderr || error.message).trim().slice(-320);
+    throw new Error(command + ': ' + message);
+  }
+}
 const options = z.strictObject({
   path: z.string().min(1), mediaId: z.string().regex(/^media_[a-f0-9]{16}$/),
   start: z.number().min(0).max(86400).default(0), duration: z.number().positive().max(120).default(30),
@@ -21,7 +28,9 @@ const busy = new WeakSet();
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 export async function analyzeVideo(app, input) {
-  const { path: directory, mediaId, offset, limit, ...request } = options.parse(input);
+  const parsed = options.safeParse(input);
+  if (!parsed.success) throw new Error('Parâmetros inválidos para análise de vídeo.');
+  const { path: directory, mediaId, offset, limit, ...request } = parsed.data;
   await app.ready();
   if (busy.has(app)) throw new Error('Já há uma análise de vídeo em andamento.');
   busy.add(app);
@@ -46,9 +55,15 @@ export async function analyzeVideo(app, input) {
       if (await realpath(cache) !== cache) throw new Error('Diretório de análise inválido.');
       const dest = path.join(cache, key);
       const manifest = path.join(dest, 'manifest.json');
+      const verified = async target => {
+        if (await realpath(target) !== target) throw new Error('Link em cache de análise.');
+        const metadata = await stat(target);
+        if (!metadata.isFile() || metadata.nlink !== 1 || metadata.size > 5 * 1024 ** 2)
+          throw new Error('Artefato de análise inválido.');
+      };
       let result;
       try {
-        if (await realpath(manifest) !== manifest) throw new Error('Manifesto inválido.');
+        await verified(manifest);
         result = JSON.parse(await readFile(manifest, 'utf8'));
         if (result.key !== key) throw new Error('Manifesto desatualizado.');
       } catch (error) {
@@ -66,6 +81,13 @@ export async function analyzeVideo(app, input) {
         } finally { await rm(work, { recursive: true, force: true }); }
       }
       const { frames, segments, ...summary } = result;
+      if (!Array.isArray(frames) || frames.length > 24 || !Array.isArray(segments) || segments.length > 500)
+        throw new Error('Manifesto inválido.');
+      const artifacts = frames.map((_, i) => 'frame-' + String(i + 1).padStart(3, '0') + '.jpg');
+      if (frames.length) artifacts.push('sheet.jpg');
+      if (summary.audio) artifacts.push('audio.wav');
+      if (summary.transcribed) artifacts.push('transcript.json');
+      await Promise.all(artifacts.map(name => verified(path.join(dest, name))));
       const total = Math.max(frames.length, segments.length);
       return { mediaId, revision: project.revision, cached, manifest, ...summary,
         audio: summary.audio ? path.join(dest, 'audio.wav') : null,

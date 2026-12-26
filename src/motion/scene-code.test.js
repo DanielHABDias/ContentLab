@@ -3,7 +3,7 @@ import { compileScene, compilePlan } from './scene-code.js';
 import { layersSchema, queryLayers } from './layers.js';
 
 test('TSX próprio gera árvore de dados sem fonte no render', async () => {
-  const codigo = 'export default function Scene(){const f:number=useCurrentFrame(); return <AbsoluteFill style={{left: f*2}}>Exemplo</AbsoluteFill>}';
+  const codigo = 'import { AbsoluteFill, useCurrentFrame } from "remotion"; export default function Scene(){const f:number=useCurrentFrame(); return <AbsoluteFill style={{left: f*2,width:"100%"}}>Exemplo</AbsoluteFill>}';
   const plan = { beats: [{ scene: 'livre', props: { fundo: '#000000', camadas: [], codigo } }] };
   expect(layersSchema.safeParse(plan.beats[0].props).success).toBe(true);
   const out = await compilePlan(plan);

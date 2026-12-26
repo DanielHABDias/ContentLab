@@ -7,6 +7,8 @@ description: "Quando o usuário solicitar Content Lab, use esta entrada para pre
 
 O app é local e neutro: marca, personagem e regra editorial vêm do canal. Usar as ferramentas do MCP; nunca editar `project.json` ou a timeline à mão. O Content Lab não publica.
 
+O plugin carrega um conjunto compacto. Se faltar uma ferramenta, procure com `contentlab_tools` usando `query`, ative com `activate` pelo nome exato e atualize a lista. Ativar não executa a ação.
+
 ## Começar ou retomar
 
 1. `contentlab_status`. Se necessário, confira `contentlab_dir`, Node 22+ e `npm run doctor` na raiz (para vídeo, `npm run doctor -- --only=ffmpeg,ffprobe`). Consulte o README para instalação autorizada. Prepare apenas dependências da tarefa (Whisper para transcrição). Se fechado, `contentlab_start`. Só habilite `prepareNarration` quando necessário e autorizado.
@@ -41,7 +43,8 @@ A fila é global e roda um trabalho por vez: `queue_list`, `queue_cancel`, `queu
 
 ## Economia
 
-- Consulte `motion_components` por uso e abra [composição](references/composicao.md) para montar camadas livres. `motion_kit` oferece presets opcionais. Pedir depois só as `cenas`, o `grupo` ou as `partes` que vai usar. Nunca `completo` para editar vídeo.
+- Para analisar um vídeo autorizado, [extraia amostras locais](references/analise.md).
+- Consulte `motion_components` por uso e abra [composição](references/composicao.md) para montar camadas livres. Use `motion_kit` para compatibilidade com presets antigos. Pedir depois só as `cenas`, o `grupo` ou as `partes` que vai usar. Nunca `completo` para editar vídeo.
 - `narration_transcript` por trecho (`offset`, `limit`).
 - `script_edit` para mudar uma fala; não reenviar o roteiro.
 - Responder com ID, revisão, mudança e erro acionável.
