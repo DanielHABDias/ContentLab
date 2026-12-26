@@ -32,7 +32,7 @@ test('consulta limitada e paginada sem exemplos globais', () => {
   expect(first.items[0]).not.toHaveProperty('schema');
   const last = queryLayers({ offset: first.nextOffset });
   expect(last.nextOffset).toBeNull();
-  expect(last.items.map(item => item.tipo)).toEqual(['midia']);
+  expect(last.items.map(item => item.tipo)).toEqual(['midia', 'textura']);
 });
 
 test('curva e saída são determinísticas em qualquer posição de leitura', () => {
@@ -53,4 +53,13 @@ test('move, insere e remove sem mutar a entrada ou apagar a última camada', () 
   const single = editLayer(plan, { action: 'remove', index: 1, beatId: beat.id });
   expect(() => editLayer(single, { action: 'remove', index: 0, beatId: beat.id })).toThrow();
   expect(props.camadas[0].tipo).toBe('forma');
+});
+
+test('texturas reutilizam o inventário do kit e rejeitam recursos externos', () => {
+  const item = { tipo: 'textura', x: 50, y: 50, altura: 100, largura: 100, opacidade: 0.3 };
+  const check = estilo => motionBeatSchema.safeParse({ ...beat, props: {
+    ...props, camadas: [{ ...item, estilo }],
+  } }).success;
+  expect(MOTION_KIT.fundos.every(check)).toBe(true);
+  expect(check('https://example.invalid/fundo.png')).toBe(false);
 });

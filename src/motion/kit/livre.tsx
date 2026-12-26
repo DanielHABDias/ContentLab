@@ -3,7 +3,7 @@ import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from 'remotio
 import type { infer as Infer } from 'zod';
 import { layerPose } from './layer-pose';
 import type { layersSchema } from '../layers.js';
-import { Media, useAsset } from './stage';
+import { BackgroundLayer, Media, useAsset } from './stage';
 
 type Props = Infer<typeof layersSchema>;
 type Layer = Props['camadas'][number];
@@ -21,16 +21,19 @@ export const Camada = ({ item, len }: { item: Layer; len: number }) => {
     position: 'absolute', left: pose.x + '%', top: pose.y + '%',
     width: item.largura + '%', height: item.altura + '%', overflow: 'hidden',
     transform: `translate(-50%, ${dy - 50}%) rotate(${pose.giro}deg) scale(${scale * pose.escala})`,
-    opacity: pose.visibility * (item.entrada ? ease : 1),
+    opacity: (item.opacidade ?? 1) * pose.visibility * (item.entrada ? ease : 1),
   };
+  if (item.tipo === 'textura') {
+    return <div style={style}><BackgroundLayer kind={item.estilo} tint={item.tom} /></div>;
+  }
   if (item.tipo === 'forma') {
     return <div style={{ ...style, backgroundColor: item.cor, borderRadius: (item.raio ?? 0) + '%' }} />;
   }
   if (item.tipo === 'midia') {
     return <div style={style}><Media asset={asset} len={len} fit={item.ajuste} motion="fixo" /></div>;
   }
-  return <div style={{ ...style, display: 'grid', placeItems: 'center', textAlign: 'center',
-    whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: item.cor, fontWeight: 700,
+  return <div style={{ ...style, display: 'grid', alignItems: 'center', textAlign: item.alinhamento ?? 'center',
+    whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: item.cor, fontWeight: item.peso ?? 700,
     fontSize: Math.min(width, height) * item.tamanho / 100, lineHeight: 1.05 }}>{item.texto}</div>;
 };
 

@@ -1,3 +1,4 @@
+import { MOTION_KIT } from './kit-catalog.js';
 import { z } from 'zod';
 
 const percent = z.number().min(0).max(100);
@@ -5,6 +6,7 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 const box = {
   x: percent, y: percent,
   largura: percent.positive(), altura: percent.positive(),
+  opacidade: z.number().min(0).max(1).optional(),
   de: z.number().min(0).lt(1).optional(),
   ate: z.number().positive().max(1).optional(),
   entrada: z.enum(['subir', 'aparecer', 'ampliar']).optional(),
@@ -18,9 +20,10 @@ const box = {
   giro: z.number().min(-360).max(360).optional(),
 };
 const blocks = [
-  ['texto', 'Título, legenda ou rótulo', { texto: z.string().trim().min(1).max(240), cor: color, tamanho: z.number().min(1).max(30) }],
+  ['texto', 'Título, legenda ou rótulo', { texto: z.string().trim().min(1).max(240), cor: color, tamanho: z.number().min(1).max(30), alinhamento: z.enum(['left', 'center', 'right']).optional(), peso: z.enum(['normal', 'bold']).optional() }],
   ['forma', 'Fundo, card ou faixa', { cor: color, raio: percent.optional() }],
   ['midia', 'Imagem ou vídeo do projeto', { midia: z.string().regex(/^media:[a-z][a-z0-9_-]{2,63}$/), ajuste: z.enum(['cover', 'contain']).optional() }],
+  ['textura', 'Fundo animado ou textura do kit', { estilo: z.enum(MOTION_KIT.fundos), tom: color.optional() }],
 ].map(([tipo, uso, fields]) => ({
   tipo, uso, schema: z.strictObject({ tipo: z.literal(tipo), ...box, ...fields }),
 }));

@@ -8,6 +8,8 @@ No Claude Code, use `contentlab:operar` quando escolher Content Lab. Consulte `m
 
 Cada beat `livre` recebe `props.fundo` hexadecimal e de 1 a 24 camadas. A última fica na frente. Centro e dimensões em porcentagem do quadro, tamanho da letra em porcentagem do lado menor, giro em graus. Use `de` e `ate` como frações do beat. A entrada pode subir, aparecer ou ampliar. Para imagem ou vídeo, use `midia` com ID importado, por exemplo `media:img_123`. Vídeo da camada é mudo. A mixagem permanece no plano.
 
+Para um fundo ou detalhe, adicione uma camada `textura` com `estilo` da lista de `motion_kit` em `partes: ["fundos"]`. O campo `tom` afeta os estilos que aceitam cor. Qualquer camada pode usar `opacidade` de 0 a 1. Em texto, escolha `alinhamento` (left, center, right) e `peso` (normal, bold).
+
 Use `destino` para animar centro, escala e giro até o fim do intervalo, com curva suave ou linear. O campo `saida` aceita `sumir` ou `encolher`. Exemplo para substituir a segunda camada do beat livre, com a revisão e o caminho do projeto atualizados antes da chamada a `motion_layer_edit`:
 
 ```json

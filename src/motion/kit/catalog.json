@@ -90,7 +90,7 @@
       "uso": "Crie uma composição original por camadas sobrepostas, em ordem livre.",
       "props": {
         "fundo": "#RRGGBB",
-        "camadas": "1–24 blocos de texto, forma ou midia. Consulte motion_components."
+        "camadas": "1–24 blocos de texto, forma, midia ou textura. Consulte motion_components."
       },
       "exemplo": {
         "fundo": "#102437",
@@ -821,7 +821,7 @@
         "direita": {
           "titulo": "VENOM"
         },
-        "canal": "DIAZVERSO"
+        "canal": "CANAL"
       },
       "previa": {
         "segundos": 5
@@ -3969,7 +3969,7 @@
           "card": "capa",
           "titulo": "O HERÓI QUE *NINGUÉM* QUIS",
           "midia": "media:<id-a>",
-          "selo": "DIAZVERSO",
+          "selo": "CANAL",
           "numero": 1,
           "total": 6,
           "tom": "amarelo",
@@ -4032,7 +4032,7 @@
         "exemplo": {
           "card": "citacao",
           "texto": "Não é sobre nunca cair. É sobre o que você faz *depois*.",
-          "autor": "DIAZVERSO",
+          "autor": "CANAL",
           "numero": 4,
           "total": 6,
           "tom": "vermelho",

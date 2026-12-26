@@ -41,7 +41,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
       - run: npm ci
       - run: npm run doctor -- --only=ffmpeg,ffprobe
       - name: Registro, gravação, armazenamento e cache

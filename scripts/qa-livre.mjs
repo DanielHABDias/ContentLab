@@ -70,6 +70,10 @@ try {
     const sample = structuredClone(restored.project);
     sample.aspectRatio = aspectRatio;
     sample.media.push({ id: 'marca_qa', kind: 'image', uri: marker });
+    sample.motion.beats[1].props.camadas.unshift({
+      tipo: 'textura', estilo: 'meio-tom', tom: '#102437', opacidade: 0.25,
+      x: 50, y: 50, largura: 100, altura: 100,
+    });
     sample.motion.beats[1].props.camadas.push({
       tipo: 'midia', midia: 'media:marca_qa', x: 50, y: 25, largura: 24, altura: 20,
     });
