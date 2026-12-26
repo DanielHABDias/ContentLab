@@ -13,6 +13,8 @@ Exemplo de beat para um plano novo
 {"id":"b1","at":0,"duration":4,"scene":"livre","flash":false,"props":{"fundo":"#102437","camadas":[{"tipo":"forma","x":50,"y":50,"largura":84,"altura":24,"cor":"#98F7C6","raio":6,"entrada":"ampliar"},{"tipo":"texto","x":50,"y":50,"largura":80,"altura":22,"texto":"Ponto de partida","tamanho":8,"cor":"#102437","de":0.12,"entrada":"subir"}]}}
 ```
 
+Para ajustes pontuais, leia `motion_plan_get` com `beatId` ou `offset` e `limit` (até 24). Use `motion_layer_edit` com path, baseRevision, beatId e index a partir de zero. Ação `insert` ou `replace` requer `layer` completo. `move` usa `to` como índice final. `remove` mantém ao menos uma camada. Nunca reenvie uma página como plano inteiro.
+
 Sem narração: beats direto em `motion_plan_set` com `narration: false`.
 
 - **Cena no roteiro** é planejamento: não insere mídia, áudio original nem pausa. Montar com `pausas` e conferir.

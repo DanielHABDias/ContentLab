@@ -9,9 +9,9 @@ O app é local e neutro: marca, personagem e regra editorial vêm do canal. Usar
 
 ## Começar ou retomar
 
-1. `contentlab_status`. Se necessário, confira `contentlab_dir`, Node 22+ e `npm run doctor` na raiz. Consulte o README para instalação autorizada. Prepare apenas dependências da tarefa (Whisper para transcrição). Se fechado, `contentlab_start`.
+1. `contentlab_status`. Se necessário, confira `contentlab_dir`, Node 22+ e `npm run doctor` na raiz (para vídeo, `npm run doctor -- --only=ffmpeg,ffprobe`). Consulte o README para instalação autorizada. Prepare apenas dependências da tarefa (Whisper para transcrição). Se fechado, `contentlab_start`. Só habilite `prepareNarration` quando necessário e autorizado.
 2. **Projeto novo:** uma pergunta só: automático até o render (`mode: "autonomous"`) ou etapa por etapa (`mode: "review"`). Depois `project_create`.
-3. **Retomada:** `project_list` e `project_get`. Anotar caminho, etapa, revisão, pedidos e aprovações.
+3. **Retomada:** `project_list` com `busca` pelo ID de produção ou título e `limit: 10`, depois `project_get`. Anotar caminho, etapa, revisão, pedidos e aprovações.
 4. `contentlab_open` com o `path`, para a pessoa acompanhar.
 
 Quem narra **não** se decide aqui; fica para a etapa Narração.
@@ -23,7 +23,7 @@ Quem narra **não** se decide aqui; fica para a etapa Narração.
 | Ideia, título, roteiro | `creative_write`; depois `script_get` e `script_edit` | `project_get` não aponta `missing` |
 | Mídia | `media_import_files`, `media_import_url`, `character_import`, `job_wait` | direitos confirmados e arquivos abertos |
 | Narração | `voice_options`, `project_flow_set`, `narration_generate` ou gravação no app, `narration_assemble` | WAV final montado **e** `narration_transcribe` concluído |
-| Edição | `narration_transcript`, `motion_components`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | prévias conferidas |
+| Edição | `narration_transcript`, `motion_components`, `motion_plan_get`, `motion_layer_edit`, `motion_plan_set`, `motion_preview` | prévias conferidas |
 | Render | `render_start` | ver abaixo |
 | Entrega | `deliverable_build`, `project_export` | MP4 assistido |
 

@@ -4,6 +4,13 @@ O MCP do Content Lab permite que um chat (Claude ou outro cliente MCP) **opere o
 
 O Content Lab nunca publica nada sozinho: ele entrega o vídeo e o pacote, e você decide.
 
+## Descoberta e edição pontual
+
+- `contentlab_start` inicia o app sem preparar modelos de narração por padrão. Use `prepareNarration: true` apenas no início de uma sessão que precise deles, com autorização. Se já estiver aberto, use o assistente de Dependências.
+- `npm run doctor -- --only=ffmpeg,ffprobe` informa somente as dependências pedidas. O código 0 indica que a seleção está pronta, 1 indica pendências e 2 indica ID inválido. Para diagnóstico completo, omita o filtro.
+- `project_list` aceita `busca` por título, ID ou productionId, `offset` e `limit` até 50. Use a revisão retornada e confira o caminho antes de mudar um projeto.
+- Para localizar um beat, consulte `motion_plan_get` com `limit` até 24 ou `beatId`. Sem filtros o retorno continua integral. Para uma camada use `motion_layer_edit` e confira a revisão devolvida. [Contrato e exemplo](MOTION.md).
+
 ## Conectar
 
 Claude Code:

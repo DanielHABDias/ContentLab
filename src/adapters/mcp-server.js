@@ -69,9 +69,9 @@ export function createMcpServer() {
     return { running: true, url: `http://127.0.0.1:${port}/`, version: about.app.version, essentialsReady: setup.essentialsReady, narration: { cloned: ready('voxcpm2'), profiles }, transcription: ready('whisper-cli') && ready('whisper-large-v3'), urlImport: ready('yt-dlp'), missingOptional: setup.items.filter(item => !item.ready && !item.required).map(item => ({ id: item.id, label: item.label })) };
   });
 
-  tool(server, 'contentlab_start', 'Abre o Content Lab em segundo plano (interface + API) se ainda não estiver aberto. Não abre o navegador a menos que openBrowser=true.', { openBrowser: z.boolean().default(false) }, async ({ openBrowser }) => {
+  tool(server, 'contentlab_start', 'Abre o Content Lab em segundo plano (interface + API) se ainda não estiver aberto. Navegador e preparo automático de narração são opcionais.', { openBrowser: z.boolean().default(false), prepareNarration: z.boolean().default(false).describe('Somente se a tarefa exige narração e o preparo foi autorizado') }, async ({ openBrowser, prepareNarration }) => {
     if (await running()) return { running: true, alreadyRunning: true, url: `http://127.0.0.1:${port}/` };
-    const child = spawn(process.execPath, [path.join(root, 'scripts', 'start.mjs'), ...(openBrowser ? [] : ['--no-browser'])], { cwd: root, stdio: 'ignore', env: { ...process.env, CONTENTLAB_PORT: String(port) } });
+    const child = spawn(process.execPath, [path.join(root, 'scripts', 'start.mjs'), ...(openBrowser ? [] : ['--no-browser'])], { cwd: root, stdio: 'ignore', env: { ...process.env, CONTENTLAB_PORT: String(port), ...(prepareNarration ? {} : { CONTENTLAB_SKIP_NARRATION_SETUP: '1' }) } });
     await new Promise(resolve => child.on('exit', resolve));
     for (let attempt = 0; attempt < 40 && !(await running()); attempt += 1) await sleep(250);
     if (!(await running())) throw new AppError('O Content Lab não abriu; veja .contentlab/logs/server.log', 'START_FAILED');
@@ -95,7 +95,19 @@ export function createMcpServer() {
 
   tool(server, 'contentlab_stop', 'Desliga o Content Lab. Sem force, recusa e lista o trabalho em andamento.', { force: z.boolean().default(false) }, async ({ force }) => api('/server/shutdown', { force }));
 
-  tool(server, 'project_list', 'Lista os projetos dos Recentes (productionId VD_0003/SH_0004, título, tipo, etapa, estado de publicação none/scheduled/published, caminho).', {}, async () => ({ projects: (await api('/projects')).projects.map(item => ({ id: item.id, productionId: item.productionId ?? null, title: item.title, type: item.type, aspectRatio: item.aspectRatio, stage: item.stage, status: item.status, publicationState: item.publicationState ?? 'none', publishedAt: item.publishedAt ?? null, path: item.path })) }));
+  tool(server, 'project_list', 'Recentes. Filtre por productionId, título ou ID e pagine com limit e offset. Sem argumentos mantém a listagem completa.', {
+    busca: z.string().trim().min(1).max(120).optional(), offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(50).optional(),
+  }, async ({ busca, offset = 0, limit }) => {
+    const matches = (await api('/projects')).projects.filter(item => !busca ||
+      [item.id, item.productionId, item.title].some(value => value?.toLowerCase().includes(busca.toLowerCase())));
+    const end = offset + (limit ?? (busca || offset ? 10 : matches.length));
+    const projects = matches.slice(offset, end).map(item => ({
+      id: item.id, productionId: item.productionId ?? null, title: item.title, revision: item.revision,
+      type: item.type, aspectRatio: item.aspectRatio, stage: item.stage, status: item.status,
+      publicationState: item.publicationState ?? 'none', publishedAt: item.publishedAt ?? null, path: item.path,
+    }));
+    return { projects, ...(busca || offset || limit ? { total: matches.length, nextOffset: end < matches.length ? end : null } : {}) };
+  });
 
   const flowFields = {
     mode: z.enum(['review', 'autonomous']).describe('"autonomous": vai da ideia ao render sozinho e entrega; "review": para ao fim de cada etapa e espera o OK da pessoa'),

@@ -28,6 +28,11 @@ try {
     assert.equal(Boolean(result.isError), failure, name + ' ' + JSON.stringify(value).slice(0, 300));
     return value;
   };
+  const records = await client.callTool({ name: 'project_list', arguments: { busca: created.project.productionId, limit: 1 } });
+  const listing = JSON.parse(records.content[0].text);
+  assert.equal(listing.projects[0].path, created.path);
+  assert.equal(listing.projects[0].revision, created.project.revision);
+  assert.equal(listing.nextOffset, null);
   const legacy = { id: 'anterior', scene: 'titulo', props: { palavras: ['INÍCIO'] }, at: 0, duration: 1, flash: false };
   const free = { id: 'novo', scene: 'livre', props: MOTION_KIT.cenas.livre.exemplo, at: 1, duration: 1, flash: false, transicao: 'corte' };
   const plan = { beats: [legacy], music: null, narration: false, captions: false, textura: 'nenhuma' };
@@ -58,9 +63,16 @@ try {
   assert.deepEqual(restored.project.motion, project.motion);
   assert.equal(restored.project.productionId, project.productionId);
   console.log('OK MCP stdio, revisão, mídia ausente, ID e restauração do plano misto');
+  const marker = path.join(root, 'marca.png');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x64', '-frames:v', '1', '-threads', '1', marker]);
   const renderer = new MotionRenderer(root);
   for (const aspectRatio of ['16:9', '9:16']) {
-    const sample = { ...restored.project, aspectRatio };
+    const sample = structuredClone(restored.project);
+    sample.aspectRatio = aspectRatio;
+    sample.media.push({ id: 'marca_qa', kind: 'image', uri: marker });
+    sample.motion.beats[1].props.camadas.push({
+      tipo: 'midia', midia: 'media:marca_qa', x: 50, y: 25, largura: 24, altura: 20,
+    });
     const directory = path.join(root, aspectRatio.replace(':', '-'));
     const { files } = await renderer.stills(sample, { directory, seconds: [0.5, 1.6], scale: 0.25 });
     assert.equal(files.length, 2);
@@ -75,6 +87,9 @@ try {
     assert.equal(codec_name, 'h264');
     assert.ok(Math.abs(Number(duration) - 2) < 0.1);
     assert.equal(width > height, aspectRatio === '16:9');
+    const pixel = execFileSync('ffmpeg', ['-v', 'error', '-ss', '1.6', '-i', output, '-vf',
+      'crop=8:8:iw/2-4:ih/4-4,scale=1:1', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    assert.ok(pixel[0] > 170 && pixel[1] < 80 && pixel[2] < 80, 'A mídia da camada precisa aparecer no MP4');
     console.log('OK PNG e MP4', aspectRatio, width, height, duration, codec_name);
   }
 } finally {

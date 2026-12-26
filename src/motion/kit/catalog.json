@@ -112,6 +112,7 @@
             "largura": 80,
             "altura": 22,
             "texto": "Ponto de partida",
+            "destino": { "x": 50, "y": 50, "escala": 1.04 },
             "tamanho": 8,
             "cor": "#102437",
             "de": 0.12,

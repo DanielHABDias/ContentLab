@@ -8,6 +8,23 @@ No Claude Code, use `contentlab:operar` quando escolher Content Lab. Consulte `m
 
 Cada beat `livre` recebe `props.fundo` hexadecimal e de 1 a 24 camadas. A última fica na frente. Centro e dimensões em porcentagem do quadro, tamanho da letra em porcentagem do lado menor, giro em graus. Use `de` e `ate` como frações do beat. A entrada pode subir, aparecer ou ampliar. Para imagem ou vídeo, use `midia` com ID importado, por exemplo `media:img_123`. Vídeo da camada é mudo. A mixagem permanece no plano.
 
+Use `destino` para animar centro, escala e giro até o fim do intervalo, com curva suave ou linear. O campo `saida` aceita `sumir` ou `encolher`. Exemplo para substituir a segunda camada do beat livre, com a revisão e o caminho do projeto atualizados antes da chamada a `motion_layer_edit`:
+
+```json
+{
+  "path": "/projetos/exemplo", "baseRevision": 3, "beatId": "b1",
+  "action": "replace", "index": 1,
+  "layer": {
+    "tipo": "texto", "texto": "Movimento", "cor": "#102437",
+    "x": 45, "y": 50, "largura": 75, "altura": 22, "tamanho": 7,
+    "destino": { "x": 55, "y": 50, "escala": 1.1, "curva": "suave" },
+    "saida": "sumir"
+  }
+}
+```
+
+Para a API local use POST em `/api/v1/production/motion-layer-edit` com o mesmo corpo. Índices começam em zero. Pode inserir (`insert`), mover (`move` com `to`) ou remover (`remove`) sem desmontar o plano. Uma revisão antiga exige nova leitura. Teste integrado em ambiente descartável com `node scripts/qa-livre.mjs`.
+
 Misture beats livres e presets no mesmo plano v1. Leia o plano e a revisão antes de substituir o conjunto via `motion_plan_set`. Confira `motion_preview` com `seconds` nos cortes. Use uma versão com suporte a livre para reabrir esses planos. Clientes antigos continuam atendendo projetos sem o novo tipo.
 
 Posts estáticos 1:1 (carrossel, divulgação de vídeo, quiz e enquete) usam a composição `KitPost` do mesmo kit: veja [POSTS.md](POSTS.md).

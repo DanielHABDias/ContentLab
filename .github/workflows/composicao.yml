@@ -7,6 +7,7 @@ on:
       - 'src/server/**'
       - 'src/render/**'
       - 'scripts/qa-livre.mjs'
+      - 'scripts/bootstrap.mjs'
       - 'src/adapters/mcp-server*'
       - 'plugin/**'
       - '.github/workflows/composicao.yml'
@@ -42,9 +43,10 @@ jobs:
           node-version: 22
       - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
       - run: npm ci
+      - run: npm run doctor -- --only=ffmpeg,ffprobe
       - name: Registro, gravação, armazenamento e cache
         id: storage
-        run: npm test -- src/server/published-cleanup.test.js src/server/narration-operations.test.js src/server/storage.test.js src/server/local-application-service.test.js src/render/project-cache-lease.test.js --testTimeout=30000
+        run: npm test -- src/server/published-cleanup.test.js src/server/narration-operations.test.js src/server/storage.test.js src/server/local-application-service.test.js src/render/render-queue.test.js src/render/motion-incremental.test.js --testTimeout=30000
       - name: MCP real, revisão, pacote, PNG e MP4
         if: success() || steps.storage.outcome == 'failure'
         run: node scripts/qa-livre.mjs
