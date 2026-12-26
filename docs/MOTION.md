@@ -2,25 +2,17 @@
 
 Esta é a forma principal de montar vídeos no Content Lab. O vídeo inteiro é **uma composição Remotion** do kit de motion do próprio Content Lab (`src/motion/kit/`), descrita por um **roteiro em beats**. Ele não é montado com clips colados numa timeline.
 
-O kit cuida do visual:
+## Camadas livres
 
-- câmera sempre em movimento;
-- palavras gigantes com aberração cromática;
-- personagem do projeto em poses de stop motion (se o projeto tiver um);
-- cenas das obras em painéis HQ com zoom lento;
-- números contando;
-- listas em fichas;
-- comparação com VS;
-- grão, clarões e tremor nos impactos;
-- legenda palavra a palavra;
-- trilha que abaixa sob a voz;
-- SFX em cada troca.
+No Claude Code, use `contentlab:operar` quando escolher Content Lab. Consulte `motion_components` com `busca` por tipo ou uso, `offset`, `limit` (1–3) e `detalhes` para os schemas. O exemplo está na Documentação e em `motion_kit` com `{"cenas":["livre"]}`.
 
-O ritmo padrão é uma troca de informação a cada 1,5–3 s.
+Cada beat `livre` recebe `props.fundo` hexadecimal e de 1 a 24 camadas. A última fica na frente. Centro e dimensões em porcentagem do quadro, tamanho da letra em porcentagem do lado menor, giro em graus. Use `de` e `ate` como frações do beat. A entrada pode subir, aparecer ou ampliar. Para imagem ou vídeo, use `midia` com ID importado, por exemplo `media:img_123`. Vídeo da camada é mudo. A mixagem permanece no plano.
+
+Misture beats livres e presets no mesmo plano v1. Leia o plano e a revisão antes de substituir o conjunto via `motion_plan_set`. Confira `motion_preview` com `seconds` nos cortes. Use uma versão com suporte a livre para reabrir esses planos. Clientes antigos continuam atendendo projetos sem o novo tipo.
 
 Posts estáticos 1:1 (carrossel, divulgação de vídeo, quiz e enquete) usam a composição `KitPost` do mesmo kit: veja [POSTS.md](POSTS.md).
 
-## Pelo MCP
+## Exemplo opcional com plano automático pelo MCP
 
 1. `project_create`, depois `creative_write` (ideia, roteiro, embalagem), aprovando cada etapa.
 2. `media_import_files`:

@@ -9,14 +9,14 @@ O Content Lab nunca publica nada sozinho: ele entrega o vídeo e o pacote, e voc
 Claude Code:
 
 ```bash
-claude mcp add content-lab -- node /home/daniel/Documentos/Projects/ContentLab/src/adapters/mcp-server.js
+claude mcp add content-lab -- node /caminho/ContentLab/src/adapters/mcp-server.js
 ```
 
 Ou instale o plugin, que já registra o servidor e traz as skills `operar` e `cenas`:
 
 ```bash
 claude plugin marketplace add DanielHABDias/ContentLab
-claude plugin install contentlab@contentlab --config contentlab_dir=/home/daniel/Documentos/Projects/ContentLab
+claude plugin install contentlab@contentlab --config contentlab_dir=/caminho/ContentLab
 ```
 
 Use um dos dois caminhos, não ambos: o servidor apareceria duplicado.
@@ -69,7 +69,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 | `stage_wait_decision`, `stage_approve`, `stage_request_changes` | Aprovação humana ou do agente. Ver as regras abaixo |
 | `media_import_files`, `media_import_url`, `media_generate_slides` | Mídias próprias ou licenciadas, ou um slide por cena do roteiro quando não há filmagem |
 | `voice_options`, `narration_generate`, `narration_assemble` | Perfis de voz clonada (gravados em Minha voz) e a geração e montagem tratada da narração. Lenta em CPU: ~30 s por segundo de fala |
-| `motion_kit`, `motion_plan_auto`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | **Modo composição** (principal): o vídeo inteiro como motion design do kit de motion, em beats; plano automático, ajuste pelo agente e prévia em PNG. Ver [MOTION.md](MOTION.md) |
+| `motion_components`, `motion_kit`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | [Camadas livres](MOTION.md), presets e prévia por segundos. `motion_plan_auto` opcional grava um plano. |
 | `motion_kit` (filtros) | Sem parâmetros: índice com nome e uso de cada cena. `cenas: ["evidencia"]`: props, exemplo, som e variantes. `grupo`: compara cenas de uma função. `partes`: regras, sons, fundos, poses, extras, transicoes, thumbnail, posts. `completo: true`: catálogo inteiro, só para manutenção |
 | `character_import` | Importa o personagem do projeto: pasta com PNGs de poses e `catalogo.json` (pose, gesto, tons), com direitos confirmados. Vira mídia com papel `character`. Sem personagem, o plano não tem aparte nem a cena `personagem`. `dryRun` confere sem gravar |
 | `narration_transcribe` | Transcreve a narração montada (Whisper local) para legenda palavra a palavra |
@@ -110,7 +110,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 12. Quando você voltar ao chat: `job_status` uma vez → conferir o render se concluído → retomar a revisão e a entrega
 13. `deliverable_build` e `project_export` (ZIP)
 
-**Jeito principal (modo composição, [MOTION.md](MOTION.md)):** depois do passo 8, rode `narration_transcribe` + `job_wait`, `motion_plan_auto`, `motion_preview` (abra os PNG), ajuste com `motion_plan_set` e siga para o passo 10; o passo 9 não é usado.
+**Jeito principal (modo composição, [MOTION.md](MOTION.md)):** depois do passo 8, rode `narration_transcribe` + `job_wait`, `motion_components`, `motion_plan_set`, `motion_preview` (abra os PNG) e siga para o passo 10; o passo 9 não é usado.
 
 Modo antigo, de clips na timeline ([ESTILO_HQ.md](ESTILO_HQ.md)): no passo 6 importe imagens do assunto com direitos (`media_import_files`), uma faixa licenciada com papel música e chame `audio_library` para os SFX; depois do passo 8 rode `narration_transcribe` + `job_wait`; no passo 9 use `scene_list` e `timeline_auto_assemble` com `scenes: "auto"` (ou a sua lista), `music: true` e `sfx: true`; renderize Shorts em `full-hd` para sair em 1080×1920.
 
