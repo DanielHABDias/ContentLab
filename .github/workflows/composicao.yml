@@ -1,0 +1,26 @@
+name: Composição livre
+on:
+  pull_request:
+    paths:
+      - 'src/motion/**'
+      - 'src/core/contracts.js'
+      - 'src/adapters/mcp-server*'
+      - 'plugin/**'
+      - '.github/workflows/composicao.yml'
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 plugin/scripts/validar.py
+      - run: npm ci
+      - run: npm test -- src/motion src/adapters/mcp-server.test.js src/core/contracts.test.js
+      - run: npm run build
