@@ -8,6 +8,13 @@ const box = {
   de: z.number().min(0).lt(1).optional(),
   ate: z.number().positive().max(1).optional(),
   entrada: z.enum(['subir', 'aparecer', 'ampliar']).optional(),
+  destino: z.strictObject({
+    x: percent, y: percent,
+    escala: z.number().min(0.1).max(4).optional(),
+    giro: z.number().min(-360).max(360).optional(),
+    curva: z.enum(['linear', 'suave']).optional(),
+  }).optional(),
+  saida: z.enum(['sumir', 'encolher']).optional(),
   giro: z.number().min(-360).max(360).optional(),
 };
 const blocks = [
@@ -36,4 +43,23 @@ export function queryLayers({ busca = '', offset = 0, limit = 3, detalhes = fals
     props: 'fundo #RRGGBB e camadas (1–24, atrás para frente). Centro x/y, largura e altura em %. Tamanho em % do lado menor. 0 ≤ de < ate ≤ 1 do beat.',
     nextOffset: offset + items.length < matches.length ? offset + items.length : null,
   };
+}
+
+/** Substitui só um bloco no plano já lido, sem reconstruir música, extras ou outros beats. */
+export function editLayer(plan, { beatId, index, action, layer, to }) {
+  const beat = plan?.beats.find(item => item.id === beatId);
+  const invalid = message => { throw Object.assign(new Error(message), { code: 'MOTION_INVALID' }); };
+  if (beat?.scene !== 'livre') invalid('Escolha um beat livre existente.');
+  const camadas = [...beat.props.camadas];
+  const valid = i => Number.isInteger(i) && i >= 0 && i < camadas.length;
+  if (!valid(index) && !(action === 'insert' && index === camadas.length)) invalid('Índice de camada inválido.');
+  if (action === 'insert') camadas.splice(index, 0, layer);
+  else if (action === 'replace') camadas[index] = layer;
+  else if (action === 'remove') camadas.splice(index, 1);
+  else if (action === 'move' && valid(to)) camadas.splice(to, 0, camadas.splice(index, 1)[0]);
+  else invalid('Ação ou destino inválido.');
+  const props = { ...beat.props, camadas };
+  const result = layersSchema.safeParse(props);
+  if (!result.success) invalid(result.error.issues[0].message);
+  return { ...plan, source: 'agent', beats: plan.beats.map(item => item === beat ? { ...beat, props } : item) };
 }

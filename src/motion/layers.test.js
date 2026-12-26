@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { motionBeatSchema, motionPlanSchema } from '../core/contracts.js';
 import { MOTION_KIT } from './kit-catalog.js';
-import { queryLayers } from './layers.js';
+import { layerPose } from './kit/layer-pose.js';
+import { editLayer, queryLayers } from './layers.js';
 
 const props = MOTION_KIT.cenas.livre.exemplo;
 const beat = { id: 'b1', scene: 'livre', at: 0, duration: 4, props };
@@ -32,4 +33,24 @@ test('consulta limitada e paginada sem exemplos globais', () => {
   const last = queryLayers({ offset: first.nextOffset });
   expect(last.nextOffset).toBeNull();
   expect(last.items.map(item => item.tipo)).toEqual(['midia']);
+});
+
+test('curva e saída são determinísticas em qualquer posição de leitura', () => {
+  const item = { x: 0, y: 10, destino: { x: 80, y: 50, giro: 30, escala: 2 }, saida: 'sumir' };
+  const pose = f => layerPose(item, f, 31, 30);
+  expect(pose(30)).toMatchObject({ x: 80, y: 50, giro: 30, escala: 2, visibility: 0 });
+  expect(pose(0)).toMatchObject({ x: 0, y: 10, giro: 0, escala: 1, visibility: 1 });
+  expect(pose(15)).toMatchObject({ x: 40, y: 30, giro: 15 });
+});
+
+test('move, insere e remove sem mutar a entrada ou apagar a última camada', () => {
+  const plan = { beats: [beat] };
+  const edit = (action, index, extra = {}) => editLayer(plan, { action, index, beatId: beat.id, ...extra }).beats[0].props.camadas;
+  expect(edit('move', 0, { to: 1 })[0].tipo).toBe('texto');
+  expect(edit('insert', 2, { layer: props.camadas[0] })).toHaveLength(3);
+  expect(edit('remove', 1)).toHaveLength(1);
+  expect(() => edit('move', 0, { to: 7 })).toThrow();
+  const single = editLayer(plan, { action: 'remove', index: 1, beatId: beat.id });
+  expect(() => editLayer(single, { action: 'remove', index: 0, beatId: beat.id })).toThrow();
+  expect(props.camadas[0].tipo).toBe('forma');
 });

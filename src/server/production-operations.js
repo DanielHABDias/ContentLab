@@ -1,3 +1,4 @@
+import { editLayer } from '../motion/layers.js';
 import { thumbnailVariantSchema, thumbnailProps } from '../core/thumbnail.js';
 import { scenicTypeLayout } from '../core/scenic-type.js';
 import { scriptMarkdown } from '../core/script.js';
@@ -749,6 +750,16 @@ export class ProductionOperations {
    * assunto na ordem de importação (citados pelo nome entram quando são citados). Sem narração montada,
    * estima 15 caracteres por segundo e gera um vídeo sem narração. Grava no projeto (apply=false só devolve).
    */
+  async motionLayerEdit({ path, baseRevision, ...edit }) {
+    const { plan, revision } = await this.motionPlan({ path });
+    if (revision !== baseRevision) {
+      throw Object.assign(new Error('Releia o beat e a revisão antes de editar.'), { code: 'REVISION_CONFLICT' });
+    }
+    const next = editLayer(plan, edit);
+    const saved = await this.motionPlanSet({ path, baseRevision, plan: next });
+    return { revision: saved.revision, beatId: edit.beatId, layers: next.beats.find(b => b.id === edit.beatId).props.camadas.length };
+  }
+
   async motionPlanAuto({ path: directory, apply = true, music = true, transicoes = 'empurrar', duracaoTransicao }) {
     const project = await readProjectDirectory(directory);
     const scenes = scenesFromScript(project.creative?.script);

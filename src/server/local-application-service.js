@@ -544,6 +544,7 @@ export class LocalApplicationService {
   brandDocs() { return (this.brand ||= new BrandDocs()).docs(); }
   brandFile(input) { return (this.brand ||= new BrandDocs()).file(input); }
   productionMotionPlan(input) { return this.productionOps.motionPlan(input); }
+  productionLayerEdit(input) { return this.productionOps.motionLayerEdit(input); }
   productionMotionAuto(input) { return this.productionOps.motionPlanAuto(input); }
   productionMotionSet(input) { return this.productionOps.motionPlanSet(input); }
   productionMotionPreview(input) { return this.productionOps.motionPreview(input); }

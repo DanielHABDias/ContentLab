@@ -1,6 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { infer as Infer } from 'zod';
+import { layerPose } from './layer-pose';
 import type { layersSchema } from '../layers.js';
 import { Media, useAsset } from './stage';
 
@@ -11,15 +12,16 @@ export const Camada = ({ item, len }: { item: Layer; len: number }) => {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const asset = useAsset(item.tipo === 'midia' ? item.midia : undefined);
+  const pose = layerPose(item, frame, len, fps);
   const progress = Math.min(1, (frame + 1) / Math.max(1, Math.min(len, fps * 0.35)));
   const ease = 1 - (1 - progress) ** 3;
   const dy = item.entrada === 'subir' ? 30 * (1 - ease) : 0;
   const scale = item.entrada === 'ampliar' ? 0.7 + 0.3 * ease : 1;
   const style: React.CSSProperties = {
-    position: 'absolute', left: item.x + '%', top: item.y + '%',
+    position: 'absolute', left: pose.x + '%', top: pose.y + '%',
     width: item.largura + '%', height: item.altura + '%', overflow: 'hidden',
-    transform: `translate(-50%, ${dy - 50}%) rotate(${item.giro ?? 0}deg) scale(${scale})`,
-    opacity: item.entrada ? ease : 1,
+    transform: `translate(-50%, ${dy - 50}%) rotate(${pose.giro}deg) scale(${scale * pose.escala})`,
+    opacity: pose.visibility * (item.entrada ? ease : 1),
   };
   if (item.tipo === 'forma') {
     return <div style={{ ...style, backgroundColor: item.cor, borderRadius: (item.raio ?? 0) + '%' }} />;

@@ -243,7 +243,23 @@ export function createMcpServer() {
 
   tool(server, 'motion_plan_auto', 'Gera o roteiro em beats do vídeo inteiro: frases do roteiro nos tempos reais da narração (rode narration_transcribe antes), cenas da obra citadas pelo nome quando são ditas, personagem do projeto reagindo (se houver; importe com character_import), números contando, palavras gigantes no gancho, CTA no fim e SFX em eventos relevantes. Grava no projeto e devolve o plano e avisos. Depois revise com motion_preview e ajuste com motion_plan_set.', { path: projectPath, music: z.boolean().default(true).describe('Usa a trilha importada (papel music) com ducking'), transicoes: z.enum(['empurrar', 'fluida']).default('empurrar').describe('empurrar (padrão): wipe de empurrar entre beats de tipos diferentes, janela do título do gancho para a primeira cena da obra e glitch em erro/discordância; fluida: só a fusão fluida'), duracaoTransicao: z.number().min(0.15).max(3).optional().describe('Duração (s, 0,15–3) gravada em cada beat que o plano automático faz entrar com transição; sem o campo, cada transição usa o padrão dela') }, async args => api('/production/motion-auto', args));
 
-  tool(server, 'motion_plan_get', 'Plano de motion atual do projeto (beats) e a revisão.', { path: projectPath }, async args => api('/production/motion-plan', args));
+  tool(server, 'motion_plan_get', 'Plano e revisão. Use beatId para ler apenas um beat ou limit para paginar os beats.', {
+    path: projectPath, beatId: z.string().max(40).optional(),
+    offset: z.number().int().min(0).max(600).optional(), limit: z.number().int().min(1).max(24).optional(),
+  }, async ({ path, beatId, offset = 0, limit }) => {
+    const current = await api('/production/motion-plan', { path });
+    const beats = current.plan?.beats ?? [];
+    if (beatId !== undefined) return { revision: current.revision, beat: beats.find(b => b.id === beatId) ?? null };
+    if (!limit && !offset) return current;
+    const end = offset + (limit ?? 8);
+    return { revision: current.revision, total: beats.length, beats: beats.slice(offset, end), nextOffset: end < beats.length ? end : null };
+  });
+
+  tool(server, 'motion_layer_edit', 'Edita uma camada de um beat livre. Índices começam em zero. insert e replace exigem layer completo, move exige to.', {
+    path: projectPath, baseRevision: z.number().int().positive(), beatId: z.string().min(1).max(40),
+    action: z.enum(['insert', 'replace', 'remove', 'move']), index: z.number().int().min(0).max(23),
+    to: z.number().int().min(0).max(23).optional(), layer: z.record(z.string(), z.unknown()).optional(),
+  }, async args => api('/production/motion-layer-edit', args));
 
   tool(server, 'motion_plan_set', 'Grava o roteiro em beats escrito ou ajustado pelo agente (contrato contentlab-motion-v1, validado). Beats contíguos em segundos: { id, scene, at, duration, props, sfx: [{ name, at, volume }], flash, legenda, transicao, direcao, janela, duracaoTransicao }. transicao diz como o beat entra (fluida 0,33 s, empurrar 0,53 s, glitch 0,33 s, pixel 0,4 s, janela 1,3 s, corte); duracaoTransicao (0,15–3 s) muda a duração de qualquer uma, menos corte, e no render nunca passa de 75% do beat. Mídias como "media:<id>"; vídeo aceita inicio (segundo da fonte), som e volume. pausas abre espaço para o áudio original da obra; telafinal fecha o vídeo longo com a página de elementos finais. plan=null volta para a timeline de clips.', {
     path: projectPath,

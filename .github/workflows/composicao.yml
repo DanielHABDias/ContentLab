@@ -4,6 +4,9 @@ on:
     paths:
       - 'src/motion/**'
       - 'src/core/contracts.js'
+      - 'src/server/**'
+      - 'src/render/**'
+      - 'scripts/qa-livre.mjs'
       - 'src/adapters/mcp-server*'
       - 'plugin/**'
       - '.github/workflows/composicao.yml'
@@ -24,3 +27,24 @@ jobs:
       - run: npm ci
       - run: npm test -- src/motion src/adapters/mcp-server.test.js src/core/contracts.test.js
       - run: npm run build
+  integracao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CONTENTLAB_DATA_DIR: ${{ github.workspace }}/.qa/data
+      CONTENTLAB_PROJECTS_DIR: ${{ github.workspace }}/.qa/projects
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - run: npm ci
+      - name: Registro, gravação, armazenamento e cache
+        id: storage
+        run: npm test -- src/server/published-cleanup.test.js src/server/narration-operations.test.js src/server/storage.test.js src/server/local-application-service.test.js src/render/project-cache-lease.test.js --testTimeout=30000
+      - name: MCP real, revisão, pacote, PNG e MP4
+        if: success() || steps.storage.outcome == 'failure'
+        run: node scripts/qa-livre.mjs
