@@ -1,4 +1,3 @@
-import { compilePlan } from '../motion/scene-code.js';
 import { editLayer } from '../motion/layers.js';
 import { thumbnailVariantSchema, thumbnailProps } from '../core/thumbnail.js';
 import { scenicTypeLayout } from '../core/scenic-type.js';
@@ -912,7 +911,6 @@ export class ProductionOperations {
     if (plan === null) { const result = await this.app.runProjectAction({ path: directory, baseRevision: project.revision, action: { type: 'motion.set', motion: null } }); return { plan: null, revision: result.project.revision }; }
     const parsed = motionPlanSchema.safeParse({ ...plan, schema: 'contentlab-motion-v1', source: plan.source || source });
     if (!parsed.success) throw Object.assign(new Error(`Plano inválido: ${parsed.error.issues.slice(0, 5).map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`), { code: 'MOTION_INVALID' });
-    await compilePlan(parsed.data);
     const refs = mediaRefsPlan(parsed.data);
     const missing = refs.filter(id => !project.media.some(item => item.id === id));
     if (missing.length) throw Object.assign(new Error(`Mídia citada não está no projeto: ${missing.join(', ')}`), { code: 'MOTION_INVALID' });
@@ -926,7 +924,13 @@ export class ProductionOperations {
   /** Toda cena HQ mostra uma imagem do assunto (mídia do projeto ou personagem), não só texto. */
   #visualCheck(project) {
     if (project.motion?.beats?.length) {
-      const beats = project.motion.beats; const SUBJECT = new Set(['evidencia', 'pagina', 'personagem', 'ficha', 'comparacao', 'cta', 'numero', 'lista', 'formula']);
+      const beats = project.motion.beats;
+      if (beats.some(beat => beat.scene === 'livre')) {
+        const count = beats.filter(beat => beat.scene === 'livre').length;
+        return { id: 'visual', label: 'Revisão da composição', advisory: true, ok: false,
+          detail: `${count} beat(s) livres. Confira legibilidade, ritmo e transições nas prévias.` };
+      }
+      const SUBJECT = new Set(['evidencia', 'pagina', 'personagem', 'ficha', 'comparacao', 'cta', 'numero', 'lista', 'formula']);
       const withSubject = beats.filter(beat => SUBJECT.has(beat.scene) || /"media:/.test(JSON.stringify(beat.props || {})) || beat.props?.humor);
       const distinct = new Set(beats.flatMap(beat => mediaRefs(beat.props || {}))).size;
       const longest = Math.max(...beats.map(beat => beat.duration)); const average = beats.reduce((sum, beat) => sum + beat.duration, 0) / beats.length;
@@ -941,6 +945,8 @@ export class ProductionOperations {
 
   /** Trilha final precisa de licença registrada; a trilha sintetizada serve só de rascunho. */
   #musicCheck(project) {
+    if (project.motion?.music === null && project.motion.beats.some(b => b.scene === 'livre'))
+      return { id: 'music', label: 'Trilha', ok: true, detail: 'Trilha desativada no plano.' };
     const ids = new Set(project.timeline.tracks.flatMap(track => track.clips).map(clip => clip.sourceId));
     const music = project.motion?.beats?.length ? (project.motion.music ? [musicFor(project)].filter(Boolean) : []) : project.media.filter(item => item.role === 'music' && ids.has(item.id));
     if (!music.length) return { id: 'music', label: 'Trilha licenciada', ok: false, detail: 'sem trilha: importe uma faixa licenciada (ex.: YouTube Audio Library) com papel música' };
@@ -959,15 +965,20 @@ export class ProductionOperations {
     const stage = id => project.stages.find(item => item.id === id)?.state === 'approved';
     const pending = project.media.filter(item => item.rights === 'pending');
     const motion = project.motion?.beats?.length ? project.motion : null;
+    const manual = motion?.beats.flatMap(b => b.scene === 'livre' ? b.props.camadas.filter(c => c.tipo === 'legenda') : []).length ?? 0;
+    const silent = motion && !motion.narration && motion.music === null &&
+      motion.beats.every(b => b.scene === 'livre' && !b.sfx?.length);
     const captions = motion ? (motion.captions !== false && byWord ? 1 : 0) : project.timeline.tracks.filter(track => track.kind === 'caption').reduce((sum, track) => sum + track.clips.length, 0);
     return [
       { id: 'script', label: 'Roteiro', ok: stage('script'), detail: stage('script') ? 'aprovado' : 'etapa ainda não aprovada' },
       this.#packagingCheck(project, files, stage('packaging')),
       { id: 'rights', label: 'Direitos das mídias', ok: pending.length === 0, detail: pending.length ? `${pending.length} mídia(s) com direitos pendentes` : `${project.media.length} mídia(s) próprias ou licenciadas` },
-      { id: 'render', label: 'Vídeo final', ok: Boolean(latest && inspection?.audio), detail: latest ? (inspection ? `${inspection.width}×${inspection.height}, ${Number(inspection.duration || 0).toFixed(1)} s, conferido com ffprobe` : 'render concluído') : 'sem render concluído' },
+      { id: 'render', label: 'Vídeo final', ok: Boolean(latest && inspection && (inspection.audio || (silent && inspection.width && inspection.height))), detail: latest ? (inspection ? `${inspection.width}×${inspection.height}, ${Number(inspection.duration || 0).toFixed(1)} s, conferido com ffprobe` : 'render concluído') : 'sem render concluído' },
       this.#visualCheck(project),
       this.#musicCheck(project),
-      ...(project.type === 'short' ? [{ id: 'duration', label: 'Duração do Short', advisory: true, ok: Number(inspection?.duration || 0) >= 60, detail: `${Number(inspection?.duration || 0).toFixed(1)} s; o canal prefere 60 s ou mais quando o conteúdo sustenta` }] : []),
+      ...(project.type === 'short' ? [{ id: 'duration', label: 'Duração do Short', advisory: true, ok: Number(inspection?.duration || 0) > 0, detail: `${Number(inspection?.duration || 0).toFixed(1)} s` }] : []),
+      manual && !captions ? { id: 'captions', label: 'Legendas manuais', ok: false, advisory: true,
+        detail: `${manual} camada(s) de legenda. Confira cobertura e sincronização na revisão.` } :
       { id: 'captions', label: 'Legendas', ok: captions > 0, detail: motion ? (captions ? 'palavra a palavra na composição (tempos do Whisper)' : motion.narration === false ? 'vídeo sem narração: texto na tela faz o papel da legenda' : 'transcreva a narração (narration_transcribe) para a legenda por palavra') : captions ? `${captions} legenda(s) na timeline, sincronizadas ${byWord ? 'palavra a palavra (Whisper)' : 'por frase'}` : 'sem legendas', ...(motion?.narration === false ? { ok: true } : {}) },
       ...(project.type === 'long' ? [{ id: 'chapters', label: 'Capítulos', advisory: Number(inspection?.duration || 0) < 180, ok: chapters.length >= 3, detail: chapters.length >= 3 ? `${chapters.length} capítulos dos tempos da narração` : 'menos de 3 trechos: sem capítulos' }] : []),
       { id: 'review', label: 'Aprovação final', ok: stage('review'), detail: stage('review') ? 'aprovada' : 'aguardando sua aprovação' },

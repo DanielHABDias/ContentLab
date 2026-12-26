@@ -1,3 +1,4 @@
+import { compilePlan } from '../motion/scene-code.js';
 import { parseOperation, parseProject } from './contracts.js';
 import { approveStage, planAutonomousStage, reopenStage, requestChanges } from './workflow.js';
 import { localToday } from './publication.js';
@@ -9,6 +10,7 @@ export class AgentService {
 
   async create(input) {
     const parsed = parseProject(input);
+    await compilePlan(parsed.motion);
     if (this.productionIds && !parsed.productionId) parsed.productionId = await this.productionIds.assign({ projectId: parsed.id, type: parsed.type });
     return compactProject(await this.store.create(parsed));
   }
@@ -27,6 +29,7 @@ export class AgentService {
     if (duplicate) return { status: 'unchanged', operationId: operation.operationId, revision: duplicate.revision };
     if (current.revision !== operation.baseRevision) throw revisionConflict(operation.baseRevision, current.revision, current);
     const next = applyActions(current, operation.actions, operation.operationId);
+    if (operation.actions.some(item => item.type === 'motion.set')) await compilePlan(next.motion);
     const diff = summarizeDiff(current, next);
     if (operation.dryRun) return { status: 'preview', operationId: operation.operationId, baseRevision: current.revision, diff };
     const saved = await this.store.update(operation.projectId, current.revision, () => next, { type: 'operation.applied', operationId: operation.operationId, actions: operation.actions.map(action => action.type) });

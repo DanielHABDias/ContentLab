@@ -1,9 +1,11 @@
 name: Composição livre
 on:
-  pull_request:
-    paths:
+  push:
+    branches: [main]
+    paths: &composition_paths
       - 'src/motion/**'
       - 'src/core/contracts.js'
+      - 'src/core/agent-service.js'
       - 'src/server/**'
       - 'src/render/**'
       - 'src/media/**'
@@ -13,6 +15,8 @@ on:
       - 'src/adapters/mcp-server*'
       - 'plugin/**'
       - '.github/workflows/composicao.yml'
+  pull_request:
+    paths: *composition_paths
 permissions:
   contents: read
 jobs:
@@ -28,7 +32,7 @@ jobs:
           node-version: 22
       - run: python3 plugin/scripts/validar.py
       - run: npm ci
-      - run: npm test -- src/motion src/adapters/mcp-server.test.js src/core/contracts.test.js
+      - run: npm test -- src/motion src/adapters/mcp-server.test.js src/core/contracts.test.js src/core/agent-service.test.js
       - run: npm run build
   integracao:
     runs-on: ubuntu-latest

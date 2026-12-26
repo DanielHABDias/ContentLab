@@ -24,9 +24,10 @@ try {
   const created = await application.createProject({ title: 'Teste livre', type: 'long', aspectRatio: '16:9' });
   const call = async (name, args, failure = false) => {
     const result = await client.callTool({ name, arguments: { path: created.path, ...args } });
-    const value = JSON.parse(result.content[0].text);
-    assert.equal(Boolean(result.isError), failure, name + ' ' + JSON.stringify(value).slice(0, 300));
-    return value;
+    const message = result.content[0].text;
+    assert.equal(Boolean(result.isError), failure, name + ' ' + message.slice(0, 300));
+    if (failure) return message;
+    return JSON.parse(message);
   };
   const names = async () => (await client.listTools()).tools.map(tool => tool.name);
   assert.ok((await names()).length < 20);
@@ -51,7 +52,7 @@ try {
   const edit = { action: 'replace', index: 1, layer, beatId: 'novo', baseRevision: revision };
   const saved = await call('motion_layer_edit', edit);
   assert.equal(saved.revision, revision + 1);
-  await call('motion_layer_edit', edit, true);
+  assert.match(await call('motion_layer_edit', edit, true), /REVISION_CONFLICT/);
   await call('motion_layer_edit', { ...edit, baseRevision: saved.revision, layer: {
     tipo: 'midia', midia: 'media:ausente', x: 50, y: 50, largura: 25, altura: 25,
   } }, true);
@@ -69,7 +70,7 @@ try {
     cor:'#FFFFFF', tamanho:6, falas:[{ inicio:0, fim:0.8, texto:'Exemplo' }] });
   const bad = structuredClone(coded.plan);
   bad.beats[1].props.codigo = 'export default function Scene(){return <div>{fetch("https://example.invalid")}</div>}';
-  await call('motion_plan_set', { plan:bad, baseRevision:saved.revision }, true);
+  assert.match(await call('motion_plan_set', { plan:bad, baseRevision:saved.revision }, true), /TSX:/);
   const written = await call('motion_plan_set', { plan:coded.plan, baseRevision:saved.revision });
   const { project } = await application.inspectProject(created.path);
   assert.equal(project.motion.beats[1].props.codigo, codigo);
@@ -78,6 +79,11 @@ try {
   assert.equal(project.revision, written.revision);
   assert.deepEqual(project.motion.beats[0], page.beats[0]);
   assert.deepEqual(project.motion.beats[1].props.camadas[1], layer);
+  const delivery = await application.productionDeliverable({ path: created.path });
+  assert.equal(delivery.checks.find(check => check.id === 'visual').advisory, true);
+  assert.equal(delivery.checks.find(check => check.id === 'music').ok, true);
+  assert.equal(delivery.checks.find(check => check.id === 'captions').label, 'Legendas manuais');
+  assert.equal(delivery.complete, false);
   const outputDirectory = path.join(root, 'pacotes');
   await mkdir(outputDirectory);
   const bundle = await application.exportProject({ path: created.path, outputDirectory });
@@ -101,8 +107,9 @@ try {
   assert.ok(second.cached && second.frames[0].seconds > first.frames[0].seconds);
   const keys = await call('video_analyze', { ...request, mode:'keyframes', limit:3 });
   assert.deepEqual(keys.frames.map(f => f.seconds), [0,1,2]);
-  await call('video_analyze', { ...request, mediaId:'../arquivo' }, true);
-  await call('video_analyze', { ...request, duration:125 }, true);
+  assert.match(await call('video_analyze', { ...request, mediaId:'../arquivo' }, true), /Parâmetros inválidos/);
+  const invalidDuration = await call('video_analyze', { ...request, duration:125 }, true);
+  assert.match(invalidDuration, /-32602.*video_analyze.*<=120.*duration/i);
   // Test double checks only the Whisper adapter, offset conversion and artifact path.
   // No model weights or speech recognition are claimed in CI.
   const originalFeature = application.requireFeature;
