@@ -8,7 +8,7 @@ skills:
   - contentlab:cenas
 ---
 
-Receba a ideia da cena, uma referência e onde ela será usada. Falta algo que muda o resultado? Devolva a pergunta antes de codar.
+Atue só na implementação técnica dos componentes do Content Lab. A direção editorial vem do projeto. Receba a ideia da cena, uma referência e onde ela será usada. Falta algo que muda o resultado? Devolva a pergunta antes de codar.
 
 Localize por nome antes de abrir arquivo. Leia a cena mais parecida e os helpers dela, não o kit todo. Reaproveite variante e helper existentes.
 

@@ -1,5 +1,7 @@
 # Content Lab
 
+[Composição livre por camadas](docs/MOTION.md) · [Plugin opcional para Claude Code](docs/MCP.md) · [Protocolo comparativo](docs/COMPARATIVO.md)
+
 **Content Lab — criado por Daniel Dias**
 
 Ferramenta audiovisual local para organizar um vídeo da ideia ao pacote final. A interface e agentes trabalham sobre o mesmo projeto versionado: roteiro, títulos A/B, thumbnails, mídia, narração, timeline, revisão e render.

@@ -1,0 +1,62 @@
+name: Composição livre
+on:
+  push:
+    branches: [main]
+    paths: &composition_paths
+      - 'src/motion/**'
+      - 'src/core/contracts.js'
+      - 'src/core/agent-service.js'
+      - 'src/server/**'
+      - 'src/render/**'
+      - 'src/media/**'
+      - 'src/adapters/mcp-media-tools.js'
+      - 'scripts/qa-livre.mjs'
+      - 'scripts/bootstrap.mjs'
+      - 'src/adapters/mcp-server*'
+      - 'plugin/**'
+      - '.github/workflows/composicao.yml'
+  pull_request:
+    paths: *composition_paths
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 plugin/scripts/validar.py
+      - run: npm ci
+      - run: npm test -- src/motion src/adapters/mcp-server.test.js src/core/contracts.test.js src/core/agent-service.test.js
+      - run: npm run build
+  integracao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CONTENTLAB_DATA_DIR: ${{ github.workspace }}/.qa/data
+      CONTENTLAB_PROJECTS_DIR: ${{ github.workspace }}/.qa/projects
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+      - run: npm ci
+      - run: npm run doctor -- --only=ffmpeg,ffprobe
+      - name: Registro, gravação, armazenamento e cache
+        id: storage
+        run: npm test -- src/server/published-cleanup.test.js src/server/narration-operations.test.js src/server/storage.test.js src/server/local-application-service.test.js src/render/render-queue.test.js src/render/motion-incremental.test.js --testTimeout=30000
+      - name: MCP real, revisão, pacote, PNG e MP4
+        if: success() || steps.storage.outcome == 'failure'
+        run: node scripts/qa-livre.mjs

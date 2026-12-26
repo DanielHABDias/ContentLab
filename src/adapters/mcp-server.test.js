@@ -95,6 +95,11 @@ test('motion_kit devolve o índice por padrão e só a cena pedida', async () =>
   const client = new Client({ name: 'kit', version: '1' }); await client.connect(clientSide);
   const call = async args => JSON.parse((await client.callTool({ name: 'motion_kit', arguments: args })).content[0].text);
   try {
+    const response = await client.callTool({ name: 'motion_components', arguments: { busca: 'card', detalhes: true } });
+    const page = JSON.parse(response.content[0].text);
+    expect(page.items.map(item => item.tipo)).toEqual(['forma']);
+    expect(page.items[0].schema.additionalProperties).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
     const indice = await call({});
     expect(indice.grupos.evidencia.evidencia).toMatch(/Cena da obra/);
     expect(indice.cenas).toBeUndefined();

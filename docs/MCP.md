@@ -4,19 +4,36 @@ O MCP do Content Lab permite que um chat (Claude ou outro cliente MCP) **opere o
 
 O Content Lab nunca publica nada sozinho: ele entrega o vídeo e o pacote, e você decide.
 
+## Descoberta e edição pontual
+
+O plugin 1.3 inicia com `CONTENTLAB_MCP_PROFILE=compact`. Os 16 comandos principais e `contentlab_tools` ficam visíveis. Para localizar ferramentas adicionais use `{"query":"transcri","limit":4}`. Para registrar uma delas, envie `{"activate":"media_transcript"}` e atualize `tools/list`. A ativação é por sessão e não executa a ferramenta. Clientes sem suporte à atualização dinâmica podem iniciar o servidor diretamente sem o perfil compacto. Nesse caso todos os nomes anteriores continuam registrados.
+
+No perfil compacto, `motion_plan_set` valida o plano integral com o mesmo contrato e devolve um resumo. Para ler o resultado, peça o beat desejado. Consulte [JSX e TSX](MOTION.md#autoria-em-jsx-e-tsx).
+
+### Análise local
+
+`video_analyze` combina informações de ffprobe, frames JPEG, folha de contato e, sob pedido, WAV mono de 16 kHz e transcrição com Whisper local. [Guia de uso](../plugin/skills/operar/references/analise.md). A API local recebe o mesmo corpo em POST `/api/v1/media/analyze`. A entrada é um vídeo importado no acervo local, com direitos confirmados, hash válido e contêiner MP4, MOV, M4V, MKV ou WebM. Limites de 2 GiB, 4096×2160 pixels, 120 s e 24 frames por chamada. Cada página contém até 12 quadros e 12 segmentos. Tempo em segundos da fonte. A pasta `video-analysis` nos dados do app guarda o manifesto e os artefatos por versão, hash e opções. O índice da folha segue a ordem do manifesto. Uma janela pode não conter keyframes. O modo `sample` amostra intervalos, sem inferir cortes.
+
+
+
+- `contentlab_start` inicia o app sem preparar modelos de narração por padrão. Use `prepareNarration: true` apenas no início de uma sessão que precise deles, com autorização. Se já estiver aberto, use o assistente de Dependências.
+- `npm run doctor -- --only=ffmpeg,ffprobe` informa somente as dependências pedidas. O código 0 indica que a seleção está pronta, 1 indica pendências e 2 indica ID inválido. Para diagnóstico completo, omita o filtro.
+- `project_list` aceita `busca` por título, ID ou productionId, `offset` e `limit` até 50. Use a revisão retornada e confira o caminho antes de mudar um projeto.
+- Para localizar um beat, consulte `motion_plan_get` com `limit` até 24 ou `beatId`. Sem filtros o retorno continua integral. Para uma camada use `motion_layer_edit` e confira a revisão devolvida. [Contrato e exemplo](MOTION.md).
+
 ## Conectar
 
 Claude Code:
 
 ```bash
-claude mcp add content-lab -- node /home/daniel/Documentos/Projects/ContentLab/src/adapters/mcp-server.js
+claude mcp add content-lab -- node /caminho/ContentLab/src/adapters/mcp-server.js
 ```
 
 Ou instale o plugin, que já registra o servidor e traz as skills `operar` e `cenas`:
 
 ```bash
 claude plugin marketplace add DanielHABDias/ContentLab
-claude plugin install contentlab@contentlab --config contentlab_dir=/home/daniel/Documentos/Projects/ContentLab
+claude plugin install contentlab@contentlab --config contentlab_dir=/caminho/ContentLab
 ```
 
 Use um dos dois caminhos, não ambos: o servidor apareceria duplicado.
@@ -69,7 +86,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 | `stage_wait_decision`, `stage_approve`, `stage_request_changes` | Aprovação humana ou do agente. Ver as regras abaixo |
 | `media_import_files`, `media_import_url`, `media_generate_slides` | Mídias próprias ou licenciadas, ou um slide por cena do roteiro quando não há filmagem |
 | `voice_options`, `narration_generate`, `narration_assemble` | Perfis de voz clonada (gravados em Minha voz) e a geração e montagem tratada da narração. Lenta em CPU: ~30 s por segundo de fala |
-| `motion_kit`, `motion_plan_auto`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | **Modo composição** (principal): o vídeo inteiro como motion design do kit de motion, em beats; plano automático, ajuste pelo agente e prévia em PNG. Ver [MOTION.md](MOTION.md) |
+| `motion_components`, `motion_kit`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | [Camadas livres](MOTION.md), presets e prévia por segundos. `motion_plan_auto` opcional grava um plano. |
 | `motion_kit` (filtros) | Sem parâmetros: índice com nome e uso de cada cena. `cenas: ["evidencia"]`: props, exemplo, som e variantes. `grupo`: compara cenas de uma função. `partes`: regras, sons, fundos, poses, extras, transicoes, thumbnail, posts. `completo: true`: catálogo inteiro, só para manutenção |
 | `character_import` | Importa o personagem do projeto: pasta com PNGs de poses e `catalogo.json` (pose, gesto, tons), com direitos confirmados. Vira mídia com papel `character`. Sem personagem, o plano não tem aparte nem a cena `personagem`. `dryRun` confere sem gravar |
 | `narration_transcribe` | Transcreve a narração montada (Whisper local) para legenda palavra a palavra |
@@ -110,7 +127,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 12. Quando você voltar ao chat: `job_status` uma vez → conferir o render se concluído → retomar a revisão e a entrega
 13. `deliverable_build` e `project_export` (ZIP)
 
-**Jeito principal (modo composição, [MOTION.md](MOTION.md)):** depois do passo 8, rode `narration_transcribe` + `job_wait`, `motion_plan_auto`, `motion_preview` (abra os PNG), ajuste com `motion_plan_set` e siga para o passo 10; o passo 9 não é usado.
+**Jeito principal (modo composição, [MOTION.md](MOTION.md)):** depois do passo 8, rode `narration_transcribe` + `job_wait`, `motion_components`, `motion_plan_set`, `motion_preview` (abra os PNG) e siga para o passo 10; o passo 9 não é usado.
 
 Modo antigo, de clips na timeline ([ESTILO_HQ.md](ESTILO_HQ.md)): no passo 6 importe imagens do assunto com direitos (`media_import_files`), uma faixa licenciada com papel música e chame `audio_library` para os SFX; depois do passo 8 rode `narration_transcribe` + `job_wait`; no passo 9 use `scene_list` e `timeline_auto_assemble` com `scenes: "auto"` (ou a sua lista), `music: true` e `sfx: true`; renderize Shorts em `full-hd` para sair em 1080×1920.
 

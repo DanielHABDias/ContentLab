@@ -3,6 +3,7 @@
  * O catálogo inteiro passa de 28 mil tokens e quase nunca é necessário de uma vez.
  */
 export const GRUPOS_CENAS = {
+  composicao: ['livre'],
   gancho: ['titulo'],
   evidencia: ['evidencia', 'paginaDeitada', 'lupaEvidencia', 'anotacaoCena', 'capaQuadrinho', 'mesaPolaroid', 'mesaQuadrinhos', 'inserto'],
   personagem: ['personagem', 'aparte', 'personagemClose', 'pensamentoVivo', 'personagemPrimeiroPlano', 'personagemReacao', 'personagemAlternado', 'personagemDestaque', 'elencoCinema', 'apresentacaoPersonagem', 'confronto', 'vozNarrador', 'cta'],

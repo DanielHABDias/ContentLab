@@ -1,3 +1,4 @@
+import { Livre } from './livre';
 import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, interpolate, random, useCurrentFrame, useVideoConfig, Easing } from 'remotion';
 import { Img } from './stage';
@@ -444,4 +445,4 @@ export const Cta: React.FC<Base & { titulo?: string; pergunta: string; botao?: s
 };
 
 /** Catálogo das cenas (nome usado no roteiro em beats → componente). */
-export const SCENES: Record<string, React.FC<any>> = { ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, apresentacaoPersonagem: ApresentacaoPersonagem, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, ...SCENES_CAPAS, ...SCENES_CINEMA, ...SCENES_CONFRONTO, ...SCENES_ONDA, ...SCENES_RANKING, ...SCENES_CAPITULO, ...SCENES_LUZ_SOMBRA, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };
+export const SCENES: Record<string, React.FC<any>> = { livre: Livre, ...NARRATIVE_SCENES, ...SCENES_PROFUNDIDADE, ...SCENES_MOTION_DESIGN, apresentacaoPersonagem: ApresentacaoPersonagem, ...SCENES_PERSONAGENS_PNG, ...SCENES_ELENCO_CINEMA, ...SCENES_TRANSICOES, ...SCENES_CAPAS, ...SCENES_CINEMA, ...SCENES_CONFRONTO, ...SCENES_ONDA, ...SCENES_RANKING, ...SCENES_CAPITULO, ...SCENES_LUZ_SOMBRA, titulo: Titulo, frase: Frase, personagem: PersonagemCena, aparte: Aparte, evidencia: Evidencia, pagina: Pagina, numero: Numero, ficha: Ficha, formula: Formula, lista: Lista, comparacao: Comparacao, cta: Cta };

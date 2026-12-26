@@ -2,25 +2,44 @@
 
 Esta é a forma principal de montar vídeos no Content Lab. O vídeo inteiro é **uma composição Remotion** do kit de motion do próprio Content Lab (`src/motion/kit/`), descrita por um **roteiro em beats**. Ele não é montado com clips colados numa timeline.
 
-O kit cuida do visual:
+## Autoria em JSX e TSX
 
-- câmera sempre em movimento;
-- palavras gigantes com aberração cromática;
-- personagem do projeto em poses de stop motion (se o projeto tiver um);
-- cenas das obras em painéis HQ com zoom lento;
-- números contando;
-- listas em fichas;
-- comparação com VS;
-- grão, clarões e tremor nos impactos;
-- legenda palavra a palavra;
-- trilha que abaixa sob a voz;
-- SFX em cada troca.
+`scene: "livre"` recebe `props.codigo` pelo mesmo motion_plan_set com revisão, prévia e render de projetos normais. [Exemplo de função](../plugin/skills/operar/references/composicao.md#autoria-com-remotion). O código-fonte permanece editável no plano e no pacote exportado. Os presets anteriores continuam disponíveis para compatibilidade.
 
-O ritmo padrão é uma troca de informação a cada 1,5–3 s.
+O parser TypeScript converte JSX/TSX em dados no servidor antes da gravação e novamente antes do render. O Chromium recebe apenas a árvore permitida. Cada fonte admite até 2.000 caracteres, 180 nós/expressões e profundidade 12, com 64.000 caracteres por plano. Pode importar pelo nome AbsoluteFill, Sequence, useCurrentFrame e interpolate de `remotion`. Não são carregados módulos indicados pelo projeto. Só constantes numéricas, operações +, - e *, interpolação limitada a dois pontos e expressões de estilo permitidas. Posições e dimensões aceitam números e percentuais inteiros, cores usam #RRGGBB. Sequence recebe from e durationInFrames inteiros. Os índices de Camada são únicos e começam em zero. Sem acesso a rede, sistema de arquivos, handlers ou URLs pelo código da cena.
+
+`motion_components` informa os schemas por tipo. As legendas podem ser escritas por trecho com início e fim relativos à camada, sem sobreposição. Os efeitos de camada coexistem com as transições entre beats. Confira o enquadramento com motion_preview antes do render.
+
+## Camadas livres
+
+No Claude Code, use `contentlab:operar` quando escolher Content Lab. Consulte `motion_components` com `busca` por tipo ou uso, `offset`, `limit` (1–3) e `detalhes` para os schemas. O exemplo está na Documentação e em `motion_kit` com `{"cenas":["livre"]}`.
+
+Cada beat `livre` recebe `props.fundo` hexadecimal e de 1 a 24 camadas. A última fica na frente. Centro e dimensões em porcentagem do quadro, tamanho da letra em porcentagem do lado menor, giro em graus. Use `de` e `ate` como frações do beat. A entrada pode subir, aparecer ou ampliar. Para imagem ou vídeo, use `midia` com ID importado, por exemplo `media:img_123`. Vídeo da camada é mudo. A mixagem permanece no plano.
+
+Para um fundo ou detalhe, adicione uma camada `textura` com `estilo` da lista de `motion_kit` em `partes: ["fundos"]`. O campo `tom` afeta os estilos que aceitam cor. Qualquer camada pode usar `opacidade` de 0 a 1. Em texto, escolha `alinhamento` (left, center, right) e `peso` (normal, bold).
+
+Use `destino` para animar centro, escala e giro até o fim do intervalo, com curva suave ou linear. O campo `saida` aceita `sumir` ou `encolher`. Exemplo para substituir a segunda camada do beat livre, com a revisão e o caminho do projeto atualizados antes da chamada a `motion_layer_edit`:
+
+```json
+{
+  "path": "/projetos/exemplo", "baseRevision": 3, "beatId": "b1",
+  "action": "replace", "index": 1,
+  "layer": {
+    "tipo": "texto", "texto": "Movimento", "cor": "#102437",
+    "x": 45, "y": 50, "largura": 75, "altura": 22, "tamanho": 7,
+    "destino": { "x": 55, "y": 50, "escala": 1.1, "curva": "suave" },
+    "saida": "sumir"
+  }
+}
+```
+
+Para a API local use POST em `/api/v1/production/motion-layer-edit` com o mesmo corpo. Índices começam em zero. Pode inserir (`insert`), mover (`move` com `to`) ou remover (`remove`) sem desmontar o plano. Uma revisão antiga exige nova leitura. Teste integrado em ambiente descartável com `node scripts/qa-livre.mjs`.
+
+Misture beats livres e presets no mesmo plano v1. Leia o plano e a revisão antes de substituir o conjunto via `motion_plan_set`. Confira `motion_preview` com `seconds` nos cortes. Use uma versão com suporte a livre para reabrir esses planos. Clientes antigos continuam atendendo projetos sem o novo tipo.
 
 Posts estáticos 1:1 (carrossel, divulgação de vídeo, quiz e enquete) usam a composição `KitPost` do mesmo kit: veja [POSTS.md](POSTS.md).
 
-## Pelo MCP
+## Exemplo opcional com plano automático pelo MCP
 
 1. `project_create`, depois `creative_write` (ideia, roteiro, embalagem), aprovando cada etapa.
 2. `media_import_files`:

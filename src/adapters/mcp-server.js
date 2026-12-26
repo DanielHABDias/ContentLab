@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { queryLayers } from '../motion/layers.js';
 import { thumbnailVariantSchema } from '../core/thumbnail.js';
 import { postInputSchema } from '../core/post.js';
 import { editScript, scriptChapters, scriptChaptersSchema, scriptEditSchema } from '../core/script.js';
@@ -35,7 +36,7 @@ async function api(route, body, { method = body === undefined ? 'GET' : 'POST' }
 async function running() { try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; } }
 const text = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value });
 const failure = error => ({ isError: true, content: [{ type: 'text', text: JSON.stringify({ error: error.message, code: error.code || null, details: error.details || null }) }] });
-const tool = (server, name, description, inputSchema, handler) => server.registerTool(name, { description, inputSchema }, async (args, extra) => { try { return text(await handler(args, extra)); } catch (error) { return failure(error); } });
+const register = (server, name, description, inputSchema, handler) => server.registerTool(name, { description, inputSchema }, async (args, extra) => { try { return text(await handler(args, extra)); } catch (error) { return failure(error); } });
 
 const projectPath = z.string().describe('Caminho da pasta do projeto (campo `path` de project_create/project_list).');
 const stageId = z.enum(FLOW_STAGES);
@@ -50,13 +51,29 @@ async function findJob(path, jobId) {
   return job && { id: job.id, kind: job.kind, state: job.state, progress: job.progress, phase: job.progress?.phase, error: job.error, result: job.result };
 }
 
-export function createMcpServer() {
+export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE === 'compact' } = {}) {
+  const essential = new Set(['contentlab_status', 'contentlab_start', 'project_list', 'project_get', 'project_create',
+    'media_list', 'media_import_files', 'video_analyze', 'motion_components', 'motion_plan_get',
+    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'render_start', 'job_status', 'job_wait']);
+  const catalog = new Map();
+  const tool = (server, name, description, shape, handler) => {
+    const active = !compact || essential.has(name);
+    catalog.set(name, { description, shape, handler, active });
+    if (compact && name === 'motion_plan_set') {
+      const slim = { ...shape, plan: z.record(z.string(), z.unknown()).nullable() };
+      register(server, name, description, slim, async args => {
+        const result = await handler(z.object(shape).parse(args));
+        const { plan, ...summary } = result;
+        return summary;
+      });
+    } else if (active) register(server, name, description, shape, handler);
+  };
   const server = new McpServer({ name: 'content-lab', version: '2.1.0' }, { instructions: [
     'Content Lab produz vídeos localmente (ideia → título e thumbnail → roteiro → mídia → narração → edição → render). Nunca publica nada. Procedimento completo: skill contentlab:operar, quando instalada.',
     'Antes de project_create, uma pergunta: tudo automático (mode autonomous) ou etapa por etapa (mode review). Depois de criar ou retomar, contentlab_open com o path, para a pessoa acompanhar.',
     'Preencha em cada etapa o que project_get indica como `missing`. Em review, stage_wait_decision; stage_approve com userApproved=true só se a pessoa aprovar no chat. Em autonomous, stage_approve direto.',
     'Quem narra é decidido na ETAPA NARRAÇÃO: narrationBy começa null. Chame voice_options; sem perfil de voz gravado só resta narrationBy="creator". Montar a narração não transcreve: rode narration_transcribe + job_wait (Whisper large-v3) no áudio final e leia narration_transcript antes de editar. Sem isso, Narração e Edição não são aprovadas.',
-    'Edição: motion_kit sem parâmetros dá o índice das cenas; peça só as cenas, o grupo ou as partes que vai usar. motion_plan_auto → motion_preview (abra os PNG) → motion_plan_set. Não invente falas canônicas.',
+    'Use contentlab_tools para buscar ou ativar comandos adicionais. Edição: motion_components → motion_plan_set → motion_preview. Presets legados são opcionais.',
     'Trabalhos longos devolvem jobId: use job_wait. Render é diferente: render_start só envia à fila. Avise e encerre o turno, inclusive em autonomous; não use job_wait para acompanhar render nem prometa avisar; espere a pessoa voltar ao chat. Aí, um job_status; se concluído, confira o MP4 e siga para deliverable_build e project_export.',
   ].join('\n') });
 
@@ -68,9 +85,9 @@ export function createMcpServer() {
     return { running: true, url: `http://127.0.0.1:${port}/`, version: about.app.version, essentialsReady: setup.essentialsReady, narration: { cloned: ready('voxcpm2'), profiles }, transcription: ready('whisper-cli') && ready('whisper-large-v3'), urlImport: ready('yt-dlp'), missingOptional: setup.items.filter(item => !item.ready && !item.required).map(item => ({ id: item.id, label: item.label })) };
   });
 
-  tool(server, 'contentlab_start', 'Abre o Content Lab em segundo plano (interface + API) se ainda não estiver aberto. Não abre o navegador a menos que openBrowser=true.', { openBrowser: z.boolean().default(false) }, async ({ openBrowser }) => {
+  tool(server, 'contentlab_start', 'Abre o Content Lab em segundo plano (interface + API) se ainda não estiver aberto. Navegador e preparo automático de narração são opcionais.', { openBrowser: z.boolean().default(false), prepareNarration: z.boolean().default(false).describe('Somente se a tarefa exige narração e o preparo foi autorizado') }, async ({ openBrowser, prepareNarration }) => {
     if (await running()) return { running: true, alreadyRunning: true, url: `http://127.0.0.1:${port}/` };
-    const child = spawn(process.execPath, [path.join(root, 'scripts', 'start.mjs'), ...(openBrowser ? [] : ['--no-browser'])], { cwd: root, stdio: 'ignore', env: { ...process.env, CONTENTLAB_PORT: String(port) } });
+    const child = spawn(process.execPath, [path.join(root, 'scripts', 'start.mjs'), ...(openBrowser ? [] : ['--no-browser'])], { cwd: root, stdio: 'ignore', env: { ...process.env, CONTENTLAB_PORT: String(port), ...(prepareNarration ? {} : { CONTENTLAB_SKIP_NARRATION_SETUP: '1' }) } });
     await new Promise(resolve => child.on('exit', resolve));
     for (let attempt = 0; attempt < 40 && !(await running()); attempt += 1) await sleep(250);
     if (!(await running())) throw new AppError('O Content Lab não abriu; veja .contentlab/logs/server.log', 'START_FAILED');
@@ -94,7 +111,19 @@ export function createMcpServer() {
 
   tool(server, 'contentlab_stop', 'Desliga o Content Lab. Sem force, recusa e lista o trabalho em andamento.', { force: z.boolean().default(false) }, async ({ force }) => api('/server/shutdown', { force }));
 
-  tool(server, 'project_list', 'Lista os projetos dos Recentes (productionId VD_0003/SH_0004, título, tipo, etapa, estado de publicação none/scheduled/published, caminho).', {}, async () => ({ projects: (await api('/projects')).projects.map(item => ({ id: item.id, productionId: item.productionId ?? null, title: item.title, type: item.type, aspectRatio: item.aspectRatio, stage: item.stage, status: item.status, publicationState: item.publicationState ?? 'none', publishedAt: item.publishedAt ?? null, path: item.path })) }));
+  tool(server, 'project_list', 'Recentes. Filtre por productionId, título ou ID e pagine com limit e offset. Sem argumentos mantém a listagem completa.', {
+    busca: z.string().trim().min(1).max(120).optional(), offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(50).optional(),
+  }, async ({ busca, offset = 0, limit }) => {
+    const matches = (await api('/projects')).projects.filter(item => !busca ||
+      [item.id, item.productionId, item.title].some(value => value?.toLowerCase().includes(busca.toLowerCase())));
+    const end = offset + (limit ?? (busca || offset ? 10 : matches.length));
+    const projects = matches.slice(offset, end).map(item => ({
+      id: item.id, productionId: item.productionId ?? null, title: item.title, revision: item.revision,
+      type: item.type, aspectRatio: item.aspectRatio, stage: item.stage, status: item.status,
+      publicationState: item.publicationState ?? 'none', publishedAt: item.publishedAt ?? null, path: item.path,
+    }));
+    return { projects, ...(busca || offset || limit ? { total: matches.length, nextOffset: end < matches.length ? end : null } : {}) };
+  });
 
   const flowFields = {
     mode: z.enum(['review', 'autonomous']).describe('"autonomous": vai da ideia ao render sozinho e entrega; "review": para ao fim de cada etapa e espera o OK da pessoa'),
@@ -225,6 +254,13 @@ export function createMcpServer() {
     return { jobId: job.id, scenes: takeIds.length, treatment, hint: 'Use job_wait. A montagem não transcreve: depois rode narration_transcribe + job_wait e leia narration_transcript para editar.' };
   });
 
+  tool(server, 'motion_components', 'Camadas e JSX/TSX de scene livre. Busque por tipo, uso, codigo, efeito, animacao ou transicao. detalhes inclui schemas.', {
+    busca: z.string().max(64).optional(),
+    offset: z.number().int().min(0).max(10000).optional(),
+    limit: z.number().int().min(1).max(3).optional(),
+    detalhes: z.boolean().optional(),
+  }, async args => queryLayers(args));
+
   tool(server, 'motion_kit', 'Kit de motion do Content Lab. Sem parâmetros devolve o índice: nome e uso curto de cada cena, por grupo. Depois peça só o que vai usar: cenas (props, exemplo, som e variantes), grupo ou partes (regras, sons, fundos, poses, extras, transicoes, thumbnail, posts). Evite completo: passa de 28 mil tokens.', {
     cenas: z.array(z.string()).max(8).optional().describe('Nomes das cenas do beat, ex.: ["evidencia", "titulo"]'),
     grupo: z.enum(GRUPOS).optional().describe('Compara as cenas de um grupo antes de escolher'),
@@ -235,9 +271,25 @@ export function createMcpServer() {
 
   tool(server, 'motion_plan_auto', 'Gera o roteiro em beats do vídeo inteiro: frases do roteiro nos tempos reais da narração (rode narration_transcribe antes), cenas da obra citadas pelo nome quando são ditas, personagem do projeto reagindo (se houver; importe com character_import), números contando, palavras gigantes no gancho, CTA no fim e SFX em eventos relevantes. Grava no projeto e devolve o plano e avisos. Depois revise com motion_preview e ajuste com motion_plan_set.', { path: projectPath, music: z.boolean().default(true).describe('Usa a trilha importada (papel music) com ducking'), transicoes: z.enum(['empurrar', 'fluida']).default('empurrar').describe('empurrar (padrão): wipe de empurrar entre beats de tipos diferentes, janela do título do gancho para a primeira cena da obra e glitch em erro/discordância; fluida: só a fusão fluida'), duracaoTransicao: z.number().min(0.15).max(3).optional().describe('Duração (s, 0,15–3) gravada em cada beat que o plano automático faz entrar com transição; sem o campo, cada transição usa o padrão dela') }, async args => api('/production/motion-auto', args));
 
-  tool(server, 'motion_plan_get', 'Plano de motion atual do projeto (beats) e a revisão.', { path: projectPath }, async args => api('/production/motion-plan', args));
+  tool(server, 'motion_plan_get', 'Plano e revisão. Use beatId para ler apenas um beat ou limit para paginar os beats.', {
+    path: projectPath, beatId: z.string().max(40).optional(),
+    offset: z.number().int().min(0).max(600).optional(), limit: z.number().int().min(1).max(24).optional(),
+  }, async ({ path, beatId, offset = 0, limit }) => {
+    const current = await api('/production/motion-plan', { path });
+    const beats = current.plan?.beats ?? [];
+    if (beatId !== undefined) return { revision: current.revision, beat: beats.find(b => b.id === beatId) ?? null };
+    if (!limit && !offset) return current;
+    const end = offset + (limit ?? 8);
+    return { revision: current.revision, total: beats.length, beats: beats.slice(offset, end), nextOffset: end < beats.length ? end : null };
+  });
 
-  tool(server, 'motion_plan_set', 'Grava o roteiro em beats escrito ou ajustado pelo agente (contrato contentlab-motion-v1, validado). Beats contíguos em segundos: { id, scene, at, duration, props, sfx: [{ name, at, volume }], flash, legenda, transicao, direcao, janela, duracaoTransicao }. transicao diz como o beat entra (fluida 0,33 s, empurrar 0,53 s, glitch 0,33 s, pixel 0,4 s, janela 1,3 s, corte); duracaoTransicao (0,15–3 s) muda a duração de qualquer uma, menos corte, e no render nunca passa de 75% do beat. Mídias como "media:<id>"; vídeo aceita inicio (segundo da fonte), som e volume. pausas abre espaço para o áudio original da obra; telafinal fecha o vídeo longo com a página de elementos finais. plan=null volta para a timeline de clips.', {
+  tool(server, 'motion_layer_edit', 'Edita uma camada de um beat livre. Índices começam em zero. insert e replace exigem layer completo, move exige to.', {
+    path: projectPath, baseRevision: z.number().int().positive(), beatId: z.string().min(1).max(40),
+    action: z.enum(['insert', 'replace', 'remove', 'move']), index: z.number().int().min(0).max(23),
+    to: z.number().int().min(0).max(23).optional(), layer: z.record(z.string(), z.unknown()).optional(),
+  }, async args => api('/production/motion-layer-edit', args));
+
+  tool(server, 'motion_plan_set', 'Grava plano integral em segundos com baseRevision. scene livre aceita props {fundo, camadas, codigo?}. Consulte motion_components. plan=null retorna à timeline.', {
     path: projectPath,
     plan: z.object({ beats: z.array(z.object({ id: z.string(), scene: z.string(), at: z.number(), duration: z.number(), props: z.record(z.string(), z.any()).default({}), sfx: z.array(z.object({ name: z.string(), at: z.number().default(0), volume: z.number().default(0.5) })).default([]), flash: z.boolean().optional(), legenda: z.boolean().optional(), extras: z.array(z.record(z.string(), z.any())).optional().describe('Caixinhas de CTA ({tipo:"caixinha", preset: inscricao|inscricaoClara|instagram|like|sininho|comenta|produto|curso|opiniao|spoiler|fonte|livre, texto, canto, at, duracao}) e recortes PNG ({tipo:"recorte", midia, lado, tamanho, at, duracao}), falaFlutuante e ondaSonora ({tipo:"ondaSonora", posicao, estilo, cor})'), transicao: z.enum(['fluida', 'corte', 'empurrar', 'glitch', 'pixel', 'janela']).optional().describe('Como o beat entra: fluida (padrão, 0,33 s), corte, empurrar (wipe de 0,53 s: empurra a cena anterior no mesmo plano; use com direcao), glitch (0,33 s, falha nas cores do personagem, em erro ou virada), pixel (0,4 s, degraus de pixel: a imagem vira mosaico que engrossa até quase um bloco só e a cena nova volta nítida em degraus) ou janela (track match de 1,3 s: a palavra do título anterior acende e vira janela para esta cena). A duração muda com duracaoTransicao'), direcao: z.enum(['esquerda', 'direita', 'cima', 'baixo']).optional().describe('empurrar: para onde o conteúdo anda'), janela: z.string().optional().describe('janela: texto da janela (padrão: última palavra do título anterior)'), duracaoTransicao: z.number().min(0.15).max(3).optional().describe('Duração da passagem em segundos (0,15–3) para fluida, empurrar, glitch, pixel ou janela; padrões: fluida 0,33, empurrar 0,53, glitch 0,33, pixel 0,4, janela 1,3. Ignorada no corte; nunca passa de 75% da duração deste beat'), faixas: z.enum(['cinema', 'ornamento']).optional().describe('Letterbox de cinema ou faixas ornamentais no beat inteiro'), obra: z.enum(['filme', 'desenho', 'serie', 'jogo', 'hq', 'outro']).optional().describe('Tipo da obra do beat: filme/desenho/série = mídia espelhada e TV forte por padrão'), espelhar: z.boolean().optional().describe('Força espelhar (true) ou não (false) as mídias da obra no beat'), moldura: z.union([z.boolean(), z.object({ obra: z.string().optional(), subtitulo: z.string().optional(), estilo: z.enum(['hq', 'cinema', 'cantos']).optional(), marca: z.union([z.boolean(), z.string()]).optional(), at: z.number().optional() })]).optional().describe('Moldura de cena inteira da obra: marca d\'água do canal e caixinha com o nome da obra (obrigatória quando a cena da obra aparece inteira)') })).min(1), narration: z.boolean().default(true), captions: z.boolean().default(true), music: z.object({ volume: z.number().default(0.5), duck: z.number().default(0.25), mediaId: z.string().optional().describe('Trilha escolhida (padrão: a última importada)'), pausa: z.number().optional().describe('Volume da trilha sob o áudio original nas pausas (padrão 0,12)'), fade: z.number().optional().describe('Saída da trilha no fim, em s (padrão 3)'), inicio: z.number().optional().describe('Pula os primeiros segundos da trilha (para o final da música cair no fim do vídeo)'), trechos: z.array(z.object({ at: z.number(), inicio: z.number().default(0), duracao: z.number().optional() })).optional().describe('Trechos da trilha: at no vídeo, inicio na trilha; troque de trecho onde a trilha está abaixada (pausas)') }).nullable().default({ volume: 0.5, duck: 0.25 }), pausas: z.array(z.object({ em: z.number(), duracao: z.number() })).optional().describe('Pausas na narração para trechos com o áudio original da obra: em = segundo da narração montada (entre duas palavras), duracao = segundos sem voz. Os beats ficam no tempo do vídeo (palavra em t vai para t + pausas anteriores); use evidencia com som:true e inicio no trecho.'), voz: z.object({ volume: z.number().min(0).max(2).default(1), mediaId: z.string().optional().describe('Mídia de áudio nivelado usada apenas no render; tempos e palavras continuam da narração montada.') }).optional().describe('Ganho da narração na mixagem (1 = original; 1,2 ≈ +1,6 dB)'), loudness: z.number().min(-20).max(-10).nullable().optional().describe('Alvo do render em LUFS (padrão −14); null preserva a mixagem sem normalização ou limitador final.'), textura: z.enum(['filme', 'papel', 'nenhuma']).optional().describe('Textura analógica do vídeo inteiro: filme (padrão: poeira, risco, oscilação de projetor), papel (soma fibra de papel) ou nenhuma') }).nullable(),
     baseRevision: z.number().int().optional(),
@@ -286,7 +338,7 @@ export function createMcpServer() {
     postId, sources: z.array(z.string()).max(100).optional().describe('Caminhos absolutos de imagens do computador.'), fromProject: z.object({ path: projectPath, mediaIds: z.array(z.string()).min(1).max(50) }).strict().optional().describe('Copia imagens de um projeto de vídeo (ids de media_list) para o post.'),
     rights: z.enum(['pending', 'owned', 'licensed', 'authorized']).optional(), obra: z.enum(['filme', 'desenho', 'serie', 'jogo', 'hq', 'outro']).optional().describe('Tipo da obra: filme/desenho/série saem espelhados como nas cenas.'),
   }, async ({ postId: id, ...rest }) => { const result = await api('/posts/media-import', { id, ...rest }); return { postId: id, imported: result.imported, updated: result.updated, duplicates: result.duplicates, failed: result.failed, results: result.results, library: result.media.map(item => ({ id: item.id, name: item.name, rights: item.rights, size: item.metadata && `${item.metadata.width}x${item.metadata.height}` })) }; });
-  tool(server, 'post_generate', 'Gera POSTS (não vídeos) 1:1, 1080×1080, para YouTube Comunidade, Instagram e Facebook, com o kit (identidade Diazverso: fundo do kit, neon de uma cor, personagem do projeto, numeração e seta "arrasta"). Post é uma entidade própria (aba Posts do app), independente de projeto de vídeo: sem postId cria um post novo (nome) e devolve postId e a pasta; com postId regenera/atualiza o existente; `path` (opcional) vincula um projeto de vídeo só para puxar a thumbnail da divulgação e o personagem do projeto. Imagens: post_media_import para a biblioteca do post (ou, com projeto vinculado, ids de media_list). tipo carrossel (2 a 10 cards: capa, conteudo, lista, citacao, fecho), divulgacao (a thumbnail A do projeto vinculado, ou uma imagem do post em video.midia, recomposta em post + cards extras opcionais), quiz (pergunta + 2 a 4 opções, uma correta, UMA imagem por resposta, sem imagem principal) ou enquete "o que você prefere" (2 a 4 opções, texto e/ou imagem). Quiz e enquete geram dois pacotes: pacote-youtube (pergunta + imagem 1:1 de cada opção + texto-youtube.txt para montar o quiz/enquete nativo) e pacote-instagram-facebook (pergunta, opções com imagem, chamada "comenta a resposta", gabarito opcional). Grava em <pasta do post>/output/ com legenda.txt (legenda + hashtags) e versões de celular de 320 px: abra-as e confira. Quiz sem midia na opção escolhe a imagem da biblioteca do post por heurística de palavras (nome/obra): prefira escolher você e passar midia em cada opção. Só gera arquivos; nunca publica: o criador publica manualmente. Estilo e cards: motion_kit.posts.', {
+  tool(server, 'post_generate', 'Gera POSTS (não vídeos) 1:1, 1080×1080, para YouTube Comunidade, Instagram e Facebook, com o kit (fundo do kit, neon de uma cor, personagem do projeto, numeração e seta "arrasta"). Post é uma entidade própria (aba Posts do app), independente de projeto de vídeo: sem postId cria um post novo (nome) e devolve postId e a pasta; com postId regenera/atualiza o existente; `path` (opcional) vincula um projeto de vídeo só para puxar a thumbnail da divulgação e o personagem do projeto. Imagens: post_media_import para a biblioteca do post (ou, com projeto vinculado, ids de media_list). tipo carrossel (2 a 10 cards: capa, conteudo, lista, citacao, fecho), divulgacao (a thumbnail A do projeto vinculado, ou uma imagem do post em video.midia, recomposta em post + cards extras opcionais), quiz (pergunta + 2 a 4 opções, uma correta, UMA imagem por resposta, sem imagem principal) ou enquete "o que você prefere" (2 a 4 opções, texto e/ou imagem). Quiz e enquete geram dois pacotes: pacote-youtube (pergunta + imagem 1:1 de cada opção + texto-youtube.txt para montar o quiz/enquete nativo) e pacote-instagram-facebook (pergunta, opções com imagem, chamada "comenta a resposta", gabarito opcional). Grava em <pasta do post>/output/ com legenda.txt (legenda + hashtags) e versões de celular de 320 px: abra-as e confira. Quiz sem midia na opção escolhe a imagem da biblioteca do post por heurística de palavras (nome/obra): prefira escolher você e passar midia em cada opção. Só gera arquivos; nunca publica: o criador publica manualmente. Estilo e cards: motion_kit.posts.', {
     postId: postId.optional(), path: projectPath.optional().describe('Opcional: projeto de vídeo a vincular (thumbnail da divulgação e personagem).'), ...postInputSchema.shape, tipo: postInputSchema.shape.tipo.optional().describe('Obrigatório ao criar um post novo; ao regenerar, o salvo é mantido.'),
     nome: z.string().max(60).optional().describe('Nome do post novo (aparece na lista da aba Posts).'),
   }, async args => { const { post: _post, ...result } = await api('/posts/generate', args); return result; });
@@ -326,6 +378,23 @@ export function createMcpServer() {
 
   tool(server, 'project_run', 'Avançado: aplica uma ação validada do núcleo (ex.: timeline.edit, project.update). Use as ferramentas específicas quando existirem.', { path: projectPath, action: z.record(z.string(), z.unknown()) }, async ({ path, action }) => { const { project } = await openProject(path); const updated = await api('/projects/action', { path, baseRevision: project.revision, action }); return { revision: updated.project.revision }; });
 
+  register(server, 'contentlab_tools', 'Busca ferramentas por nome ou uso. activate registra um nome exato nesta sessão sem executá-lo. Atualize tools/list após ativar.', {
+    query: z.string().max(80).default(''), offset: z.number().int().min(0).default(0),
+    limit: z.number().int().min(1).max(10).default(6), activate: z.string().max(80).optional(),
+  }, async ({ query, offset, limit, activate }) => {
+    if (activate) {
+      const entry = catalog.get(activate);
+      if (!entry) throw new Error('Ferramenta desconhecida');
+      if (!entry.active) {
+        register(server, activate, entry.description, entry.shape, entry.handler);
+        entry.active = true;
+      }
+      return { active: activate };
+    }
+    const matches = [...catalog].filter(([name, entry]) => (name + ' ' + entry.description).toLowerCase().includes(query.toLowerCase()));
+    return { items: matches.slice(offset, offset + limit).map(([name, entry]) => ({ name, active: entry.active, use: entry.description.slice(0, 110) })),
+      nextOffset: offset + limit < matches.length ? offset + limit : null };
+  });
   return server;
 }
 

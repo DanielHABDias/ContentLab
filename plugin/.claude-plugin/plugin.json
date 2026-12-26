@@ -1,7 +1,7 @@
 {
   "name": "contentlab",
-  "version": "1.1.0",
-  "description": "Opera projetos de vídeo no Content Lab pelo MCP e cria cenas do kit de motion.",
+  "version": "1.3.0",
+  "description": "Opera projetos locais e compõe vídeos por camadas no Content Lab via MCP.",
   "author": {
     "name": "Daniel Dias"
   },
@@ -19,7 +19,10 @@
       "command": "node",
       "args": [
         "${user_config.contentlab_dir}/src/adapters/mcp-server.js"
-      ]
+      ],
+      "env": {
+        "CONTENTLAB_MCP_PROFILE": "compact"
+      }
     }
   }
 }

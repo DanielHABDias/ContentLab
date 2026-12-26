@@ -1,3 +1,4 @@
+import { compilePlan } from '../motion/scene-code.js';
 import { withProjectCacheLease } from './project-cache-lease.js';
 import { copyFile, link, mkdir, mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises';
 import { pauseTotal } from '../motion/kit/pausas.js';
@@ -151,7 +152,7 @@ export class MotionRenderer {
   }
 
   async render(project, { output, signal, onProgress = () => {}, scale = 1, stills = null, sceneClips = null, cacheOwner = null }) {
-    const plan = project.motion; const inputs = project.motionInputs || {};
+    const plan = await compilePlan(project.motion); const inputs = project.motionInputs || {};
     const [width, height] = SIZES[project.aspectRatio] || SIZES['16:9'];
     const fps = project.timeline?.fps || 30;
     const diagnostics = !stills && !sceneClips ? createMotionDiagnostics() : null;

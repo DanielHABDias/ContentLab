@@ -34,8 +34,15 @@ if (mode === '--install') {
   process.exit(failed ? 1 : 0);
 }
 
-const results = status.items.map(item => ({ id: item.id, label: item.label, group: item.group, ready: item.ready, required: item.required, ...(item.detected ? { version: item.detected } : {}), ...(item.ready ? {} : { problem: item.problem, solution: solution(item) }) }));
-const report = { ready: status.essentialsReady, mode, platform: status.platform, toolsDirectory: status.toolsDirectory, freeBytes: status.freeBytes, results };
+// --only restringe o relatório sem alterar o catálogo nem instalar dependências.
+const only = args.find(arg => arg.startsWith('--only='))?.slice(7).split(',');
+const selected = only ? status.items.filter(item => only.includes(item.id)) : status.items;
+if (only?.some(id => !selected.some(item => item.id === id))) {
+  console.error('IDs disponíveis: ' + status.items.map(item => item.id).join(', '));
+  process.exit(2);
+}
+const results = selected.map(item => ({ id: item.id, label: item.label, group: item.group, ready: item.ready, required: item.required, ...(item.detected ? { version: item.detected } : {}), ...(item.ready ? {} : { problem: item.problem, solution: solution(item) }) }));
+const report = { ready: only ? selected.every(item => item.ready) : status.essentialsReady, mode, platform: status.platform, toolsDirectory: status.toolsDirectory, freeBytes: status.freeBytes, results };
 
 if (mode === '--text') {
   console.log(`Content Lab — diagnóstico (${status.platform.distro}, ${status.platform.os}-${status.platform.arch})`);
@@ -43,7 +50,7 @@ if (mode === '--text') {
     console.log(`\n${group === 'essential' ? 'Essenciais' : 'Recursos de IA (opcionais)'}`);
     for (const item of results.filter(entry => entry.group === group)) console.log(`  ${item.ready ? '✓' : item.required ? '✗' : '○'} ${item.label}${item.ready ? ` — ${item.version || 'pronto'}` : ` — ${item.problem}. ${item.solution}`}`);
   }
-  console.log(`\n${report.ready ? 'Pronto para uso.' : 'Faltam dependências essenciais.'} Ferramentas locais: ${status.toolsDirectory}`);
+  console.log(`\n${report.ready ? 'Pronto para uso.' : 'Faltam dependências no diagnóstico.'} Ferramentas locais: ${status.toolsDirectory}`);
 } else {
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 }

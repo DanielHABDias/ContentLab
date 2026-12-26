@@ -1,6 +1,6 @@
 # Content Lab
 
-App local que produz vídeos: ideia, roteiro, mídia, narração, edição, render e entrega. A interface, a linha de comando e o MCP usam o mesmo núcleo. O app é neutro: marca, personagem e regra editorial ficam nos projetos e no plugin do canal.
+App local que produz vídeos: ideia, roteiro, mídia, narração, edição, render e entrega. A interface, a linha de comando e o MCP usam o mesmo núcleo. O app é neutro: marca, personagem e regra editorial ficam nos projetos e nas referências fornecidas.
 
 **Produzir um vídeo:** skill `operar` do plugin em `plugin/`. **Criar cena do kit:** skill `cenas`. O resto deste arquivo é para mexer no código.
 
@@ -29,4 +29,4 @@ App local que produz vídeos: ideia, roteiro, mídia, narração, edição, rend
 - Não tocar em projetos, `licenses/`, `data/` nem nas chaves de release sem pedido.
 - `halftone` é o pontilhado que já se chamou "papel". `papel` e `papel-dobras` são outros fundos.
 - Cena, fundo ou som novo também entra em `src/motion/kit-query.js`.
-- Trabalhar na `main`, sem branch. Mudou o plugin: subir a versão em `plugin/.claude-plugin/plugin.json` e rodar `python3 plugin/scripts/validar.py`.
+- Usar branch dedicada para revisão. Mudou o plugin: subir a versão em `plugin/.claude-plugin/plugin.json` e rodar `python3 plugin/scripts/validar.py`.

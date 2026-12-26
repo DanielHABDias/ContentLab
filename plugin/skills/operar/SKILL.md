@@ -1,17 +1,19 @@
 ---
 name: operar
-description: "Use para criar, retomar, revisar, editar, renderizar, exportar ou restaurar um projeto de vídeo no Content Lab pelo MCP."
+description: "Quando o usuário solicitar Content Lab, use esta entrada para preparar o app, operar projetos, compor, revisar, renderizar e entregar pelo MCP."
 ---
 
 # Operar o Content Lab
 
-O app é local e neutro: marca, personagem e regra editorial vêm do canal. No Diazverso, seguir também o plugin `diazverso`. Usar as ferramentas do MCP; nunca editar `project.json` ou a timeline à mão. O Content Lab não publica.
+O app é local e neutro: marca, personagem e regra editorial vêm do canal. Usar as ferramentas do MCP; nunca editar `project.json` ou a timeline à mão. O Content Lab não publica.
+
+O plugin carrega um conjunto compacto. Se faltar uma ferramenta, procure com `contentlab_tools` usando `query`, ative com `activate` pelo nome exato e atualize a lista. Ativar não executa a ação.
 
 ## Começar ou retomar
 
-1. `contentlab_status`; se estiver fechado, `contentlab_start`.
+1. `contentlab_status`. Se necessário, confira `contentlab_dir`, Node 22+ e `npm run doctor` na raiz (para vídeo, `npm run doctor -- --only=ffmpeg,ffprobe`). Consulte o README para instalação autorizada. Prepare apenas dependências da tarefa (Whisper para transcrição). Se fechado, `contentlab_start`. Só habilite `prepareNarration` quando necessário e autorizado.
 2. **Projeto novo:** uma pergunta só: automático até o render (`mode: "autonomous"`) ou etapa por etapa (`mode: "review"`). Depois `project_create`.
-3. **Retomada:** `project_list` e `project_get`. Anotar caminho, etapa, revisão, pedidos e aprovações.
+3. **Retomada:** `project_list` com `busca` pelo ID de produção ou título e `limit: 10`, depois `project_get`. Anotar caminho, etapa, revisão, pedidos e aprovações.
 4. `contentlab_open` com o `path`, para a pessoa acompanhar.
 
 Quem narra **não** se decide aqui; fica para a etapa Narração.
@@ -23,7 +25,7 @@ Quem narra **não** se decide aqui; fica para a etapa Narração.
 | Ideia, título, roteiro | `creative_write`; depois `script_get` e `script_edit` | `project_get` não aponta `missing` |
 | Mídia | `media_import_files`, `media_import_url`, `character_import`, `job_wait` | direitos confirmados e arquivos abertos |
 | Narração | `voice_options`, `project_flow_set`, `narration_generate` ou gravação no app, `narration_assemble` | WAV final montado **e** `narration_transcribe` concluído |
-| Edição | `narration_transcript`, `motion_kit`, `motion_plan_auto`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | prévias conferidas |
+| Edição | `narration_transcript`, `motion_components`, `motion_plan_get`, `motion_layer_edit`, `motion_plan_set`, `motion_preview` | prévias conferidas |
 | Render | `render_start` | ver abaixo |
 | Entrega | `deliverable_build`, `project_export` | MP4 assistido |
 
@@ -41,13 +43,14 @@ A fila é global e roda um trabalho por vez: `queue_list`, `queue_cancel`, `queu
 
 ## Economia
 
-- `motion_kit` sem parâmetros é o índice das cenas. Pedir depois só as `cenas`, o `grupo` ou as `partes` que vai usar. Nunca `completo` para editar vídeo.
+- Para analisar um vídeo autorizado, [extraia amostras locais](references/analise.md).
+- Consulte `motion_components` por uso e abra [composição](references/composicao.md) para montar camadas livres. Use `motion_kit` para compatibilidade com presets antigos. Pedir depois só as `cenas`, o `grupo` ou as `partes` que vai usar. Nunca `completo` para editar vídeo.
 - `narration_transcript` por trecho (`offset`, `limit`).
 - `script_edit` para mudar uma fala; não reenviar o roteiro.
 - Responder com ID, revisão, mudança e erro acionável.
 
 ## Abrir só quando precisar
 
-- Montar beats, personagem, legenda e som: [composição](references/composicao.md)
+- Desenvolver o kit em código, apenas quando solicitado, via `contentlab:cenas`.
 - Capítulos, blocos e edição por ID: [roteiro](references/roteiro.md)
 - Exportar, inspecionar e restaurar `.contentlab` ou ZIP: [pacotes](references/pacotes.md)

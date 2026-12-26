@@ -1,3 +1,4 @@
+import { layersSchema } from '../motion/layers.js';
 import { thumbnailVariantSchema } from './thumbnail.js';
 import { scriptChaptersSchema } from './script.js';
 import { z } from 'zod';
@@ -154,7 +155,7 @@ export const timelineSchema = z.object({
  * Tempos em segundos; props das cenas são JSON e citam mídia como `media:<id>`.
  */
 const motionValue = z.lazy(() => z.union([z.string().max(2000), z.number().finite(), z.boolean(), z.null(), z.array(motionValue).max(40), z.record(z.string().max(64), motionValue)]));
-export const MOTION_SCENES = ['titulo', 'frase', 'personagem', 'evidencia', 'pagina', 'numero', 'ficha', 'formula', 'lista', 'comparacao', 'cta', 'aparte', 'paineis3d', 'telafinal', 'carrossel3d', 'tunelQuadros', 'cuboRevelacao', 'paginaDeitada', 'palavraProfunda', 'apresentacaoPersonagem', 'dossie', 'cronologiaRamos', 'revelacaoCamadas', 'contradicao', 'efeitoDomino', 'constelacao', 'lupaEvidencia', 'bifurcacao', 'limiar', 'balancaCusto', 'ecoVisual', 'pecaAusente', 'convergencia', 'vinculo', 'memoria', 'duplaVida', 'trilhaViva', 'personagemClose', 'pensamentoVivo', 'montagemEncaixe', 'enquadramentoAlternado', 'faixasSequenciais', 'anotacaoCena', 'personagemPrimeiroPlano', 'personagemReacao', 'personagemAlternado', 'legendaVirada', 'divisaoResolvida', 'personagemDestaque', 'elencoCinema', 'transicaoLiquida', 'transicaoOnda', 'capaQuadrinho', 'mesaPolaroid', 'mesaQuadrinhos', 'hudGame', 'inserto', 'confronto', 'vozNarrador', 'ranking', 'capitulo', 'lanterna', 'revelacao', 'silhueta', 'persianas'];
+export const MOTION_SCENES = ['livre', 'titulo', 'frase', 'personagem', 'evidencia', 'pagina', 'numero', 'ficha', 'formula', 'lista', 'comparacao', 'cta', 'aparte', 'paineis3d', 'telafinal', 'carrossel3d', 'tunelQuadros', 'cuboRevelacao', 'paginaDeitada', 'palavraProfunda', 'apresentacaoPersonagem', 'dossie', 'cronologiaRamos', 'revelacaoCamadas', 'contradicao', 'efeitoDomino', 'constelacao', 'lupaEvidencia', 'bifurcacao', 'limiar', 'balancaCusto', 'ecoVisual', 'pecaAusente', 'convergencia', 'vinculo', 'memoria', 'duplaVida', 'trilhaViva', 'personagemClose', 'pensamentoVivo', 'montagemEncaixe', 'enquadramentoAlternado', 'faixasSequenciais', 'anotacaoCena', 'personagemPrimeiroPlano', 'personagemReacao', 'personagemAlternado', 'legendaVirada', 'divisaoResolvida', 'personagemDestaque', 'elencoCinema', 'transicaoLiquida', 'transicaoOnda', 'capaQuadrinho', 'mesaPolaroid', 'mesaQuadrinhos', 'hudGame', 'inserto', 'confronto', 'vozNarrador', 'ranking', 'capitulo', 'lanterna', 'revelacao', 'silhueta', 'persianas'];
 /** Nomes de SFX do kit (lista `sfx` de src/motion/kit/catalog.json; o arquivo fica em assets/kit/sfx). */
 export const MOTION_SFX = kitCatalog.sfx;
 // Efeitos fora do catálogo público ainda são válidos em projetos já montados.
@@ -199,6 +200,14 @@ export const motionBeatSchema = z.object({
   moldura: z.union([z.boolean(), z.object({ obra: z.string().max(60).optional(), subtitulo: z.string().max(60).optional(), estilo: z.enum(['hq', 'cinema', 'cantos']).optional(), marca: z.union([z.boolean(), z.string().max(30)]).optional(), at: z.number().min(0).max(120).optional() })]).optional(),
   // Faixas de cinema (letterbox) ou ornamentais (trechos de filme) durante o beat inteiro.
   faixas: z.enum(['cinema', 'ornamento']).optional(),
+}).superRefine((beat, ctx) => {
+  if (beat.scene !== 'livre') return;
+  const parsed = layersSchema.safeParse(beat.props);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      ctx.addIssue({ code: 'custom', path: ['props', ...issue.path], message: issue.message });
+    }
+  }
 });
 export const motionPlanSchema = z.object({
   schema: z.literal('contentlab-motion-v1'),
