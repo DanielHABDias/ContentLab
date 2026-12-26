@@ -13,7 +13,7 @@ const box = {
 const blocks = [
   ['texto', 'Título, legenda ou rótulo', { texto: z.string().trim().min(1).max(240), cor: color, tamanho: z.number().min(1).max(30) }],
   ['forma', 'Fundo, card ou faixa', { cor: color, raio: percent.optional() }],
-  ['midia', 'Imagem ou vídeo do projeto', { midia: z.string().regex(/^media:[a-zA-Z0-9_-]{1,128}$/), ajuste: z.enum(['cover', 'contain']).optional() }],
+  ['midia', 'Imagem ou vídeo do projeto', { midia: z.string().regex(/^media:[a-z][a-z0-9_-]{2,63}$/), ajuste: z.enum(['cover', 'contain']).optional() }],
 ].map(([tipo, uso, fields]) => ({
   tipo, uso, schema: z.strictObject({ tipo: z.literal(tipo), ...box, ...fields }),
 }));

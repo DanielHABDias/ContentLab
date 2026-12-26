@@ -37,7 +37,7 @@ export const Livre = ({ fundo, camadas, len }: Props & { len: number }) => (
     {camadas.map((item, index) => {
       const from = Math.floor((item.de ?? 0) * len);
       const duration = Math.ceil((item.ate ?? 1) * len) - from;
-      return <Sequence key={index} from={from} durationInFrames={duration} layout="none">
+      return <Sequence key={index} from={from} durationInFrames={(item.ate ?? 1) === 1 ? undefined : duration} layout="none">
         <Camada item={item} len={duration} />
       </Sequence>;
     })}

@@ -1,5 +1,5 @@
-import { queryLayers } from '../motion/layers.js';
 #!/usr/bin/env node
+import { queryLayers } from '../motion/layers.js';
 import { thumbnailVariantSchema } from '../core/thumbnail.js';
 import { postInputSchema } from '../core/post.js';
 import { editScript, scriptChapters, scriptChaptersSchema, scriptEditSchema } from '../core/script.js';
