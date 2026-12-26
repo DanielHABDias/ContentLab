@@ -86,6 +86,44 @@
     "quadrinhos"
   ],
   "cenas": {
+    "livre": {
+      "uso": "Crie uma composição original por camadas sobrepostas, em ordem livre.",
+      "props": {
+        "fundo": "#RRGGBB",
+        "camadas": "1–24 blocos de texto, forma ou midia. Consulte motion_components."
+      },
+      "exemplo": {
+        "fundo": "#102437",
+        "camadas": [
+          {
+            "tipo": "forma",
+            "x": 50,
+            "y": 50,
+            "largura": 84,
+            "altura": 24,
+            "cor": "#98F7C6",
+            "raio": 6,
+            "entrada": "ampliar"
+          },
+          {
+            "tipo": "texto",
+            "x": 50,
+            "y": 50,
+            "largura": 80,
+            "altura": 22,
+            "texto": "Ponto de partida",
+            "tamanho": 8,
+            "cor": "#102437",
+            "de": 0.12,
+            "entrada": "subir"
+          }
+        ]
+      },
+      "som": "Opcional, sincronize com a entrada das camadas.",
+      "previa": {
+        "segundos": 4
+      }
+    },
     "titulo": {
       "uso": "Gancho e viradas: palavras gigantes (1 a 5 por beat), com luz de cinema (halftone, contraluz, vinheta) e clarão em cada troca. modo corte (padrão): uma palavra por vez, com entrada à escolha; modo empilhar: as palavras ficam empilhadas e a cor do fundo muda a cada uma numa cortina circular",
       "props": {
