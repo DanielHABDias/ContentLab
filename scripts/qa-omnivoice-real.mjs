@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Opt-in isolated real smoke; no private sample unless the owner explicitly supplies one.
-// VoiceStudio 0.6.3 must be ready on localhost with Q8_0 pinned, licences accepted,
-// privacy flags off. Leaves QA outputs in a new temp directory for listening.
+// Runtime OmniVoice nativo 040c8b3 e os dois pesos Q8_0 fixados devem estar
+// embutidos no pacote ou na raiz de ferramentas. Sem VoiceStudio. QA usa pasta temporária.
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';

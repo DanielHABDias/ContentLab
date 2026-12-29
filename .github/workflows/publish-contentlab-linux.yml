@@ -1,0 +1,130 @@
+name: Publish updated Content Lab Linux offline app
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-contentlab-linux.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: contentlab-linux-offline-app-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'DanielHABDias/ContentLab' && github.ref == 'refs/heads/main' && github.event.repository.fork == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate fixed app version and plugin
+        run: |
+          test "$(node -p "require('./package.json').version")" = '2.1.0-rc.5'
+          test "$(node -p "require('./plugin/.claude-plugin/plugin.json').version")" = '1.5.2'
+          python3 plugin/scripts/validar.py
+      - name: Reuse already published exact runtime and weights from Content Lab (no external model origin)
+        run: |
+          mkdir -p release-input/models
+          node --input-type=module <<'NODE'
+          import {downloadPublicRuntimeArchive, WEIGHTS} from './src/audio/omnivoice-runtime.js';
+          import {downloadVerified} from './src/setup/downloader.js';
+          const runtime=await downloadPublicRuntimeArchive({platform:'linux',arch:'x64',destination:'release-input/omnivoice-040c8b3-linux-x64.tar.gz'});
+          if(runtime.sha256 !== 'c06cf6075cf68091607ee74b146b96fc4ac2166e96768663620d31beaa3bb3d8') throw Error('Runtime diferente do validado.');
+          for(const w of WEIGHTS) await downloadVerified({...w,destination:'release-input/models/'+w.name,url:'https://github.com/DanielHABDias/ContentLab/releases/download/omnivoice-runtime-040c8b3/'+w.name});
+          NODE
+      - name: Prepare Linux system runtime for smoke
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y libvulkan1 ffmpeg
+      - run: npm ci
+      - name: Build app-only versioned offline archive
+        run: |
+          npm run package:linux -- --runtime-archive "$PWD/release-input/omnivoice-040c8b3-linux-x64.tar.gz" --runtime-sha256 c06cf6075cf68091607ee74b146b96fc4ac2166e96768663620d31beaa3bb3d8 --models-directory "$PWD/release-input/models" --channel beta --base-url 'https://github.com/DanielHABDias/ContentLab/releases/download/contentlab-app-2.1.0-rc.5/'
+          cd release
+          sha256sum -c contentlab-2.1.0-rc.5-linux-x64.tar.gz.sha256
+          test "$(stat -c %s contentlab-2.1.0-rc.5-linux-x64.tar.gz)" -lt 2147483648
+      - name: Install package in a fresh HOME and validate installed app, runtime, models and MCP
+        run: |
+          export HOME="$RUNNER_TEMP/contentlab-install-smoke"
+          export XDG_DATA_HOME="$HOME/.local/share"
+          export XDG_CACHE_HOME="$HOME/.cache"
+          export XDG_STATE_HOME="$HOME/.local/state"
+          export CONTENTLAB_PORT=4871
+          mkdir -p "$HOME" extracted
+          tar -xzf release/contentlab-2.1.0-rc.5-linux-x64.tar.gz -C extracted
+          extracted/contentlab-2.1.0-rc.5-linux-x64/install.sh
+          launcher="$HOME/.local/bin/contentlab"
+          test "$("$launcher" --version)" = '2.1.0-rc.5'
+          installed="$XDG_DATA_HOME/contentlab/app/current"
+          app="$installed/app"
+          test -f "$app/plugin/.claude-plugin/plugin.json"
+          test "$("$installed/runtime/node" -p "require('$app/plugin/.claude-plugin/plugin.json').version")" = '1.5.2'
+          test -f "$app/tools/omnivoice/models/licenses/THIRD_PARTY_NOTICES.txt"
+          test -f "$app/tools/omnivoice/runtime/LICENSE-GGML"
+          "$app/tools/omnivoice/runtime/omnivoice-tts" --help 2>&1 | grep 040c8b3
+          echo '2882d887921798aea13d45236556bdf8012842ab6f8cd2690943eead6289f298  '"$app/tools/omnivoice/models/omnivoice-base-Q8_0.gguf" | sha256sum -c -
+          echo '75204fa566a8e30984e7a1066da6557184c9fd099c8f1bc0cb5b9415edfec255  '"$app/tools/omnivoice/models/omnivoice-tokenizer-Q8_0.gguf" | sha256sum -c -
+          cd "$app"
+          "$installed/runtime/node" --input-type=module <<'NODE'
+          import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+          import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
+          const client=new Client({name:'offline-install-qa',version:'1'});
+          await client.connect(new StdioClientTransport({command:process.env.HOME+'/.local/bin/contentlab',args:['--mcp'],env:{...process.env},cwd:process.cwd()}));
+          try {
+            if (client.getServerVersion()?.version !== '2.1.0-rc.5') throw Error('MCP version mismatch');
+            const list=await client.listTools();
+            for(const name of ['pipeline_start','queue_shutdown','contentlab_start','job_wait']) if(!list.tools.some(t=>t.name===name))throw Error('Missing MCP '+name);
+            const start=await client.callTool({name:'contentlab_start',arguments:{openBrowser:false,prepareNarration:false}});
+            if(start.isError)throw Error(JSON.stringify(start));
+            const status=await client.callTool({name:'contentlab_status',arguments:{}});
+            if(status.isError)throw Error(JSON.stringify(status));
+            console.log('Installed MCP tools and HTTP server verified', status.structuredContent??status.content);
+          } finally {
+            await fetch('http://127.0.0.1:'+process.env.CONTENTLAB_PORT+'/api/v1/server/shutdown',{method:'POST',headers:{'content-type':'application/json','x-contentlab-client':'1'},body:JSON.stringify({force:false})}).catch(()=>{});
+            await client.close();
+          }
+          NODE
+      - name: Generate real offline CPU speech from the installed bundle
+        run: |
+          installed="$RUNNER_TEMP/contentlab-install-smoke/.local/share/contentlab/app/current"
+          cp scripts/qa-omnivoice-real.mjs "$installed/app/scripts/qa-omnivoice-real.mjs"
+          CONTENTLAB_OMNIVOICE_PRIVATE_TEST=1 CONTENTLAB_OMNIVOICE_COMPUTE=cpu CONTENTLAB_OMNIVOICE_LANGUAGE=Portuguese "$installed/runtime/node" "$installed/app/scripts/qa-omnivoice-real.mjs"
+          cd release && sha256sum -c contentlab-2.1.0-rc.5-linux-x64.tar.gz.sha256
+      - name: Publish only new app archive, checksum, and third-party notice (preserve models release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$GH_REPO" = DanielHABDias/ContentLab
+          tag=contentlab-app-2.1.0-rc.5
+          cd release
+          archive=contentlab-2.1.0-rc.5-linux-x64.tar.gz
+          cp ../licenses/omnivoice/THIRD_PARTY_NOTICES.txt .
+          sha256sum THIRD_PARTY_NOTICES.txt > THIRD_PARTY_NOTICES.txt.sha256
+          { echo 'Content Lab Linux x64 offline 2.1.0-rc.5'; echo; echo 'Includes MCP pipeline and queue shutdown controls, plugin 1.5.2, bundled Node and exact OmniVoice Q8 runtime/weights. Manual installation: verify SHA256, extract and run install.sh. App package only; earlier model and Windows releases remain unchanged.'; echo; cat THIRD_PARTY_NOTICES.txt; } > notes.txt
+          if gh release view "$tag" --json isDraft --jq '.isDraft' > draft-status 2>/dev/null; then
+            test "$(cat draft-status)" = true || { echo "Existing published app release will not be overwritten"; exit 1; }
+          else
+            gh release create "$tag" --draft --prerelease --latest=false --target "${{ github.sha }}" --title 'Content Lab 2.1.0-rc.5 · Linux offline' --notes-file notes.txt
+          fi
+          files=("$archive" "$archive.sha256" THIRD_PARTY_NOTICES.txt THIRD_PARTY_NOTICES.txt.sha256)
+          gh release upload "$tag" "${files[@]}" --clobber
+          gh api "repos/$GH_REPO/releases" > releases.json
+          id="$(jq -r --arg tag "$tag" '.[] | select(.tag_name==$tag and .draft==true) | .id' releases.json)"
+          test -n "$id"
+          gh api "repos/$GH_REPO/releases/$id/assets?per_page=100" > assets.json
+          for f in "${files[@]}"; do expected="$(sha256sum "$f"|cut -d ' ' -f1)"; actual="$(jq -r --arg name "$f" '.[]|select(.name==$name)|.digest' assets.json)"; test "$actual" = "sha256:$expected"; done
+          gh release edit "$tag" --draft=false --prerelease --latest=false
+          gh api "repos/$GH_REPO/releases/tags/$tag" > published.json
+          jq -e '.draft==false' published.json
+          for f in "${files[@]}"; do expected="$(sha256sum "$f"|cut -d ' ' -f1)"; actual="$(jq -r --arg name "$f" '.assets[]|select(.name==$name)|.digest' published.json)"; test "$actual" = "sha256:$expected"; done
+          mkdir retrieved
+          gh release download "$tag" --pattern '*.sha256' --dir retrieved
+          cmp "$archive.sha256" "retrieved/$archive.sha256"
+          cmp THIRD_PARTY_NOTICES.txt.sha256 retrieved/THIRD_PARTY_NOTICES.txt.sha256

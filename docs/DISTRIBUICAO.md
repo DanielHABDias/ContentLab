@@ -5,7 +5,7 @@
 Avaliei o Electron e o Tauri contra um pacote com Node embutido e o navegador do sistema, e fiquei com o Node embutido.
 
 - **Núcleo e contratos sem mudança:** o app continua sendo o mesmo servidor local, e a interface, a CLI e o MCP chamam o mesmo núcleo.
-- **Tamanho:** o pacote tem cerca de 126 MB compactado, já com o Node. O Electron somaria mais cerca de 100 MB. O Tauri exigiria Rust e uma ponte nova para o núcleo Node.
+- **Tamanho:** o pacote offline tem aproximadamente 1,07 GB compactado, já com o Node e os pesos Q8. O Electron somaria mais cerca de 100 MB. O Tauri exigiria Rust e uma ponte nova para o núcleo Node.
 - **Reavaliar** quando forem necessários: janela própria, ícone na bandeja, ou assinatura de código exigida pelo Windows ou pelo macOS.
 
 O primeiro sistema oficialmente suportado é o **Linux x64**, instalado por usuário, sem sudo. O seletor de arquivos nativo também funciona no Windows e no macOS (F21), mas esses sistemas ainda não têm instalador.
@@ -22,7 +22,7 @@ Na máquina que empacota, o script baixa a release privada do runtime OmniVoice 
 
 A pasta `release/` fica com três arquivos:
 
-- `contentlab-<v>-linux-x64.tar.gz`: o app, as dependências de produção, o Node e runtime MIT OmniVoice e pesos Q8 embutidos, o launcher, `install.sh` e `licenses/`;
+- `contentlab-<v>-linux-x64.tar.gz`: o app, as dependências de produção, o Node e runtime MIT OmniVoice e pesos Q8 embutidos, o launcher, plugin MCP, `install.sh` e `licenses/`;
 - `.sha256`;
 - `stable.json`: o manifesto assinado com Ed25519.
 
@@ -31,10 +31,10 @@ Sem `CONTENTLAB_SIGNING_KEY`, o manifesto sai sem assinatura. Sem `packaging/rel
 ## Instalar (quem usa; não precisa de npm)
 
 ```bash
-tar -xzf contentlab-2.0.0-linux-x64.tar.gz && ./contentlab-2.0.0-linux-x64/install.sh
+tar -xzf contentlab-2.1.0-rc.5-linux-x64.tar.gz && ./contentlab-2.1.0-rc.5-linux-x64/install.sh
 ```
 
-A instalação cria um item no menu de aplicativos e o comando `~/.local/bin/contentlab`. O FFmpeg e o zenity vêm do sistema, e o app explica como instalá-los em Dependências. O build inclui AudioWorklet, WASM e pesos DeepFilterNet3 da gravação (aproximadamente 22 MB sem compactar). No primeiro arranque o servidor também prepara as dependências de narração faltantes pelo catálogo; as seguintes reutilizam os arquivos. Troca de rosto mantém instalação opcional.
+A instalação cria um item no menu de aplicativos e o comando `~/.local/bin/contentlab`. O MCP instalado pode ser iniciado diretamente em stdio com `~/.local/bin/contentlab --mcp` (Node embutido e raízes de dados instaladas, sem Node externo). No cliente MCP, configure o caminho absoluto desse comando e o argumento `--mcp`. O plugin opcional vem em `app/plugin` no diretório da versão instalada. O FFmpeg e o zenity vêm do sistema, e o app explica como instalá-los em Dependências. O build inclui AudioWorklet, WASM e pesos DeepFilterNet3 da gravação (aproximadamente 22 MB sem compactar). No primeiro arranque o servidor também prepara as dependências de narração faltantes pelo catálogo; as seguintes reutilizam os arquivos. Troca de rosto mantém instalação opcional.
 
 | Parte | Onde fica | O que acontece ao atualizar |
 | --- | --- | --- |
