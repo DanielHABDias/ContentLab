@@ -1,6 +1,7 @@
-import { mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { writeSyncedTemp } from './durable-write.js';
 
 const SCHEMA = 'contentlab-production-counter-v1';
 const TITLE_NUMBER = /^\s*(?:(?:VD|SH)_)?(\d{1,4})\s*[—–-]/;
@@ -123,8 +124,7 @@ export class ProductionIds {
   async #write(ledger) {
     await mkdir(this.dataDirectory, { recursive: true });
     const temporary = path.join(this.dataDirectory, `.production-counter-${randomUUID()}.tmp`);
-    await writeFile(temporary, `${JSON.stringify(ledger, null, 2)}\n`, { mode: 0o600 });
-    const handle = await open(temporary, 'r'); await handle.sync(); await handle.close();
+    await writeSyncedTemp(temporary, `${JSON.stringify(ledger, null, 2)}\n`);
     await rename(temporary, this.file);
   }
 

@@ -17,6 +17,9 @@ on:
       - 'src/media/**'
       - 'src/audio/**'
       - 'src/core/voice-modes.js'
+      - 'src/core/project-store.js'
+      - 'src/core/production-ids.js'
+      - 'src/core/durable-write*'
       - 'src/core/capabilities.js'
       - 'src/setup/**'
       - 'src/ui/Voice*.jsx'
@@ -70,7 +73,7 @@ jobs:
       - run: npm run doctor -- --only=ffmpeg,ffprobe
       - name: Registro, gravação, armazenamento e cache
         id: storage
-        run: npm test -- src/server/published-cleanup.test.js src/server/narration-operations.test.js src/server/omnivoice-integration.test.js src/audio/narration-service.test.js src/setup/narration-setup.test.js src/server/storage.test.js src/server/local-application-service.test.js src/render/render-queue.test.js src/render/motion-incremental.test.js --testTimeout=30000
+        run: npm test -- src/server/published-cleanup.test.js src/server/narration-operations.test.js src/server/omnivoice-integration.test.js src/core/durable-write.test.js src/core/project-store.test.js src/core/production-ids.test.js src/audio/narration-service.test.js src/setup/narration-setup.test.js src/server/storage.test.js src/server/local-application-service.test.js src/render/render-queue.test.js src/render/motion-incremental.test.js --testTimeout=30000
       - name: Cena autoral real via MCP (SVG + Three + MP4)
         run: node scripts/qa-author-scene.mjs
       - name: MCP real, revisão, pacote, PNG e MP4
