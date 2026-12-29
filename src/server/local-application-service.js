@@ -16,6 +16,7 @@ import { AppsService } from '../system/apps.js';
 import { MediaOperations } from './media-operations.js';
 import { NarrationOperations } from './narration-operations.js';
 import { EditOperations } from './edit-operations.js';
+import { CustomSceneOperations } from './custom-scene-operations.js';
 import { PostOperations } from './post-operations.js';
 import { ProductionOperations } from './production-operations.js';
 import { BrandDocs } from './brand-docs.js';
@@ -56,6 +57,7 @@ export class LocalApplicationService {
     this.narrationOps = new NarrationOperations(this, { voice, voiceCleanup });
     this.faceSwap = new FaceSwapService(this, faceSwap);
     this.editOps = new EditOperations(this);
+    this.customScenes = new CustomSceneOperations(this);
     this.productionOps = new ProductionOperations(this);
     this.postOps = new PostOperations(this);
     this.settingsStore = new SettingsStore(this.dataDirectory, this.defaults);
@@ -484,6 +486,8 @@ export class LocalApplicationService {
   editAddMedia(input) { return this.editOps.addMediaClip(input); }
   editCaptions(input) { return this.editOps.captions(input); }
   editComponents(input) { return this.editOps.components(input); }
+  editRegisterScene(input) { return this.customScenes.register(input); }
+  editRenderScene(input) { return this.customScenes.render(input); }
   editAddComponent(input) { return this.editOps.addComponent(input); }
   editAspect(input) { return this.editOps.setAspectRatio(input); }
   editFrame(input) { return this.editOps.frame(input); }

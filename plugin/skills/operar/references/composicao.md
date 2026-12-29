@@ -31,7 +31,9 @@ Sem narração: beats direto em `motion_plan_set` com `narration: false`.
 
 ## Autoria com Remotion
 
-Para uma cena original envie o código em `props.codigo`, com fundo hexadecimal e `camadas: []` quando dispensar a biblioteca. Consulte `motion_components` com busca `codigo` e detalhes. O subconjunto JSX/TSX admite uma função export default sem argumentos, constantes numéricas, useCurrentFrame, interpolate de dois pontos, AbsoluteFill, Sequence, div, span e Camada por índice. O servidor interpreta apenas a estrutura permitida. Sem scripts externos, HTML bruto ou execução arbitrária. Alterações de índices e código devem ir juntas em motion_plan_set.
+Para **autoria geral**, use `scene_register` com o código JSX/TSX React/Remotion completo em `source` ou `sourceFile` dentro de `path`. Pode usar SVG, Canvas, CSS, Three.js e R3F, sem presets obrigatórios; exporte um componente React e declare props. Em seguida `scene_render` com o ID, as props, a duração e escala (0.25 para teste, 1 para entrega). `job_wait` devolve `mediaRef`; acrescente como camada `midia` no beat. O app guarda fonte e importa vídeo, não altera o plano sozinho. Leia a revisão novamente antes de salvar os beats. Use fontes e assets próprios/autorizados.
+
+A opção declarativa legada envia código em `props.codigo`, com fundo hexadecimal e `camadas: []` quando dispensar a biblioteca. Consulte `motion_components` com busca `codigo` e detalhes. O subconjunto JSX/TSX admite uma função export default sem argumentos, constantes numéricas, useCurrentFrame, interpolate de dois pontos, AbsoluteFill, Sequence, div, span e Camada por índice. O servidor interpreta apenas a estrutura permitida. Sem scripts externos, HTML bruto ou execução arbitrária. Alterações de índices e código devem ir juntas em motion_plan_set.
 
 ```tsx
 export default function Scene() {

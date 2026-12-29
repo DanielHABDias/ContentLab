@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { sceneRegisterShape, sceneRenderShape } from '../core/custom-scenes.js';
 import { FLOW_STAGES } from '../core/contracts.js';
 import { registerMediaTools } from './mcp-media-tools.js';
 import { GRUPOS, PARTES, queryKit } from '../motion/kit-query.js';
@@ -54,7 +55,7 @@ async function findJob(path, jobId) {
 export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE === 'compact' } = {}) {
   const essential = new Set(['contentlab_status', 'contentlab_start', 'project_list', 'project_get', 'project_create',
     'media_list', 'media_import_files', 'video_analyze', 'motion_components', 'motion_plan_get',
-    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'render_start', 'job_status', 'job_wait']);
+    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'render_start', 'job_status', 'job_wait', 'scene_register', 'scene_render']);
   const catalog = new Map();
   const tool = (server, name, description, shape, handler) => {
     const active = !compact || essential.has(name);
@@ -73,7 +74,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     'Antes de project_create, uma pergunta: tudo automático (mode autonomous) ou etapa por etapa (mode review). Depois de criar ou retomar, contentlab_open com o path, para a pessoa acompanhar.',
     'Preencha em cada etapa o que project_get indica como `missing`. Em review, stage_wait_decision; stage_approve com userApproved=true só se a pessoa aprovar no chat. Em autonomous, stage_approve direto.',
     'Quem narra é decidido na ETAPA NARRAÇÃO: narrationBy começa null. Chame voice_options; sem perfil de voz gravado só resta narrationBy="creator". Montar a narração não transcreve: rode narration_transcribe + job_wait (Whisper large-v3) no áudio final e leia narration_transcript antes de editar. Sem isso, Narração e Edição não são aprovadas.',
-    'Use contentlab_tools para buscar ou ativar comandos adicionais. Edição: motion_components → motion_plan_set → motion_preview. Presets legados são opcionais.',
+    'Use contentlab_tools para buscar ou ativar comandos adicionais. Edição: scene_register + scene_render para código TSX autoral completo (2D/2.5D/3D); job_wait importa a cena como mídia. motion_components é opcional; motion_plan_set → motion_preview para montar.',
     'Trabalhos longos devolvem jobId: use job_wait. Render é diferente: render_start só envia à fila. Avise e encerre o turno, inclusive em autonomous; não use job_wait para acompanhar render nem prometa avisar; espere a pessoa voltar ao chat. Aí, um job_status; se concluído, confira o MP4 e siga para deliverable_build e project_export.',
   ].join('\n') });
 
@@ -302,7 +303,11 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
 
   tool(server, 'narration_transcribe', 'Gera, refaz ou retoma a transcrição da narração montada com Whisper large-v3 completo (local). Só conclui com tempos reais por palavra. Devolve jobId (use job_wait); leva cerca de 3× a duração do áudio em CPU.', { path: projectPath, force: z.boolean().default(false) }, async args => api('/production/transcribe-narration', args));
 
-  tool(server, 'scene_list', 'Cenas HQ do modo clips disponíveis (props e uso) e um plano sugerido: um beat visual por frase, cada um com imagem do assunto (media:<id>). Mostra as imagens do projeto que podem entrar e avisos. Use antes de timeline_auto_assemble.', { path: projectPath.optional() }, async ({ path }) => {
+  tool(server, 'scene_register', 'Registra código próprio/autorizado de uma cena livre JSX/TSX React, Remotion e Three.js/R3F; recebe source ou sourceFile dentro do projeto. Componentes do kit são opcionais. Export default ou nomeado; snapshot imutável, sem executar o código no registro.', sceneRegisterShape, async args => api('/edit/register-scene', args));
+
+  tool(server, 'scene_render', 'Renderiza a cena autoral registrada (incluindo áudio Remotion opcional), na proporção e FPS do projeto; job_wait devolve mediaId/mediaRef. Use a mídia em qualquer beat ou importe outras cenas. Não altera beats nem timeline. Não é o render final.', sceneRenderShape, async args => { const job = await api('/edit/render-scene', args); return { jobId: job.id, hint: 'Use job_wait; o resultado será uma mídia do projeto.' }; });
+
+  tool(server, 'scene_list', 'Componentes autorais e HQ do modo clips disponíveis (props e uso) e um plano sugerido: um beat visual por frase, cada um com imagem do assunto (media:<id>). Mostra as imagens do projeto que podem entrar e avisos. Use antes de timeline_auto_assemble.', { path: projectPath.optional() }, async ({ path }) => {
     const { components } = await api('/edit/components', {});
     const catalog = components.map(item => ({ id: item.id, label: item.label, use: item.use, props: Object.fromEntries(Object.entries(item.propsSchema).map(([key, spec]) => [key, `${spec.type}${spec.type === 'text' ? ' (uma linha por item)' : spec.type === 'json' && spec.default !== undefined ? ` (exemplo: ${JSON.stringify(spec.default).slice(0, 300)})` : ''}`])) }));
     if (!path) return { components: catalog };
@@ -310,7 +315,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     return { components: catalog, suggestion: suggested.scenes, evidence: suggested.evidence, timing: suggested.timing, warnings: suggested.warnings };
   });
 
-  tool(server, 'scene_add', 'Adiciona uma cena HQ (componente) na trilha de cenas, num intervalo em segundos. Para montar todas de uma vez prefira timeline_auto_assemble com scenes.', { path: projectPath, componentId: z.string(), props: z.record(z.string(), z.any()).default({}), startSeconds: z.number().min(0), durationSeconds: z.number().positive().max(600) }, async ({ path, componentId, props, startSeconds, durationSeconds }) => {
+  tool(server, 'scene_add', 'Adiciona componente autoral ou HQ na trilha de cenas da timeline. Se houver plano de beats, use scene_render para produzir mídia e insira a mídia no plano: a timeline não é renderizada junto dos beats.', { path: projectPath, componentId: z.string(), props: z.record(z.string(), z.any()).default({}), startSeconds: z.number().min(0), durationSeconds: z.number().positive().max(600) }, async ({ path, componentId, props, startSeconds, durationSeconds }) => {
     const { project } = await openProject(path); const fps = project.timeline.fps;
     const result = await api('/edit/add-component', { path, baseRevision: project.revision, trackId: 'visual_scenes', componentId, componentProps: props, startFrame: Math.round(startSeconds * fps), durationInFrames: Math.max(1, Math.round(durationSeconds * fps)) });
     return { revision: result.project?.revision ?? result.revision };
@@ -359,7 +364,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     return job;
   });
 
-  tool(server, 'job_wait', 'Espera narração, montagem, transcrição ou importação terminar, até timeoutSeconds. Com waiting=true, pode repetir para esses trabalhos. Não acompanhar render: render_start encerra o turno; quando a pessoa voltar, usar job_status uma vez.', { path: projectPath, jobId: z.string(), timeoutSeconds: z.number().int().min(1).max(600).default(50) }, async ({ path, jobId, timeoutSeconds }, extra) => {
+  tool(server, 'job_wait', 'Espera narração, montagem, transcrição, importação ou scene_render terminar, até timeoutSeconds. Com waiting=true, pode repetir para esses trabalhos. Não acompanhar render: render_start encerra o turno; quando a pessoa voltar, usar job_status uma vez.', { path: projectPath, jobId: z.string(), timeoutSeconds: z.number().int().min(1).max(600).default(50) }, async ({ path, jobId, timeoutSeconds }, extra) => {
     const until = Date.now() + timeoutSeconds * 1000; let last = null;
     while (Date.now() < until && !extra?.signal?.aborted) {
       last = await findJob(path, jobId);

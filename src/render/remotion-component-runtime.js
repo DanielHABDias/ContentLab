@@ -21,7 +21,7 @@ export class RemotionComponentRuntime {
       if (!layer.componentId) throw componentError(layer.id, 'Clip sem componente selecionado');
       try {
         const manifest = await this.registry.inspect(layer.componentId);
-        const key = createHash('sha256').update(JSON.stringify({ runtime: 'png-v2', hash: manifest.hash, props: layer.componentProps, media: layer.componentMedia || {}, brand: BRAND_VERSION, fps: plan.fps, duration: layer.durationInFrames, canvas: renderSize(layer, plan) })).digest('hex');
+        const key = createHash('sha256').update(JSON.stringify({ runtime: 'png-v3', hash: manifest.hash, props: layer.componentProps, media: layer.componentMedia || {}, brand: BRAND_VERSION, fps: plan.fps, duration: layer.durationInFrames, canvas: renderSize(layer, plan) })).digest('hex');
         const output = path.join(this.root, 'components', key); const complete = path.join(output, 'complete.json');
         if (!(await stat(complete).catch(() => null))) {
           let pending = this.inflight.get(output);
@@ -40,6 +40,32 @@ export class RemotionComponentRuntime {
       }
     }
     return plan;
+  }
+
+  /** Render a complete, locally authored TSX scene into a portable MP4. Unlike a
+   * component overlay's PNG sequence, this can contain Remotion audio as well. */
+  async renderScene({ componentId, props: values = {}, media = {}, fps, durationInFrames, width, height, output, scale = 1, signal }) {
+    const manifest = await this.registry.inspect(componentId);
+    await mkdir(this.root, { recursive: true });
+    const temporary = await mkdtemp(path.join(os.tmpdir(), 'contentlab-scene-'));
+    const partial = path.join(temporary, 'scene.mp4');
+    try {
+      const publicDir = path.join(temporary, 'public');
+      const props = await stageAssets(sanitizeProps(manifest.propsSchema, values), media, publicDir);
+      const request = path.join(temporary, 'request.json');
+      await writeFile(request, JSON.stringify({ mode: 'video', sourcePath: manifest.sourcePath, exportName: manifest.exportName,
+        props, publicDir, fps, durationInFrames, width, height, scale, output: partial, workDirectory: temporary }));
+      const timeoutMs = Math.max(this.timeoutMs, Math.min(60 * 60_000, durationInFrames * 1000 + 60_000));
+      await runWorker(request, { timeoutMs, memoryMb: Math.max(this.memoryMb, 2048), signal, cacheDirectory: this.root });
+      const result = await stat(partial);
+      if (!result.isFile() || result.size < 1024) throw new Error('Remotion não produziu um MP4 completo');
+      if (signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
+      await copyFile(partial, output);
+      return { output, fps, durationInFrames, width: Math.round(width * scale), height: Math.round(height * scale) };
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      throw componentError(componentId, error.message);
+    } finally { await rm(temporary, { recursive: true, force: true }); }
   }
 
   async #render({ manifest, layer, plan, output, signal }) {
@@ -136,7 +162,7 @@ export function mediaRefs(props) {
 function runWorker(request, { timeoutMs, memoryMb, signal, cacheDirectory }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new DOMException('Cancelado', 'AbortError'));
-    const child = spawn(process.execPath, [`--max-old-space-size=${memoryMb}`, worker, request], { cwd: cacheDirectory, env: { PATH: process.env.PATH || '', HOME: process.env.HOME || '', TMPDIR: process.env.TMPDIR || os.tmpdir(), NODE_ENV: 'production' }, detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(process.execPath, [`--max-old-space-size=${memoryMb}`, worker, request], { cwd: cacheDirectory, env: { ...Object.fromEntries(['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA'].filter(key => process.env[key]).map(key => [key, process.env[key]])), PATH: process.env.PATH || '', HOME: process.env.HOME || os.homedir(), TMPDIR: process.env.TMPDIR || os.tmpdir(), NODE_ENV: 'production' }, detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = ''; let settled = false;
     child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-12_000); });
     const signalChild = kind => { try { process.kill(process.platform === 'win32' ? child.pid : -child.pid, kind); } catch { try { child.kill(kind); } catch { /* processo já terminou */ } } };
