@@ -25,6 +25,22 @@ async function verified(file,expected){
  }
  return hashes.get(key)===expected.sha256;
 }
+/** Dedicated MIT-only public release; download only the expected filename and
+ * GitHub's recorded digest. No user credentials, source text or model audio. */
+export async function downloadPublicRuntimeArchive({platform=process.platform,arch=process.arch,destination,signal,download=downloadVerified,fetchImpl=fetch}){
+ const repo='DanielHABDias/ContentLab',tag='omnivoice-runtime-only-040c8b3';
+ const filename='omnivoice-040c8b3-'+platform+'-'+arch+'.tar.gz';
+ const response=await fetchImpl('https://api.github.com/repos/'+repo+'/releases/tags/'+tag,{signal:signal?AbortSignal.any([signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000),headers:{Accept:'application/vnd.github+json'}});
+ if(!response.ok)throw Error('Release pública MIT indisponível.');
+ const info=await response.json();
+ const asset=info.assets?.find(a=>a.name===filename);
+ const url='https://github.com/'+repo+'/releases/download/'+tag+'/'+filename;
+ if(asset?.browser_download_url!==url||!/^sha256:[a-f0-9]{64}$/.test(asset.digest||'')||!Number.isInteger(asset.size)||asset.size<=0||asset.size>128*1024*1024)throw Error('Manifesto do runtime público inválido.');
+ const sha256=asset.digest.slice(7);
+ await download({url,destination,size:asset.size,sha256,signal});
+ if(!await verified(destination,{size:asset.size,sha256}))throw Error('Runtime público não confere.');
+ return {sha256,destination};
+}
 export class OmniVoiceRuntime {
  constructor({toolsDirectory,platform=process.platform,run=exec,download=downloadVerified,bundledDirectory=fileURLToPath(new URL('../../tools/omnivoice/runtime/',import.meta.url))}={}){
   this.root=path.join(path.resolve(toolsDirectory),'omnivoice');
@@ -61,12 +77,18 @@ export class OmniVoiceRuntime {
     try{
      onPhase('Procurando runtime pré-compilado verificado do Content Lab');
      const opts={signal,timeout:10*60_000,maxBuffer:1024*1024,windowsHide:true};
-     const info=JSON.parse((await this.run('gh',['api','repos/'+repo+'/releases/tags/'+release],opts)).stdout);
-     const asset=info.assets.find(a=>a.name===filename);
-     if(!/^sha256:[a-f0-9]{64}$/.test(asset?.digest||''))throw Error('Release sem digest oficial.');
-     await this.run('gh',['release','download',release,'--repo',repo,'--pattern',filename,'--dir',staging],opts);
      const archive=path.join(staging,filename);
-     if(!await verified(archive,{size:asset.size,sha256:asset.digest.slice(7)}))throw Error('Checksum do runtime pré-compilado não confere.');
+     try{
+      const info=JSON.parse((await this.run('gh',['api','repos/'+repo+'/releases/tags/'+release],opts)).stdout);
+      const asset=info.assets.find(a=>a.name===filename);
+      if(!/^sha256:[a-f0-9]{64}$/.test(asset?.digest||''))throw Error('Release sem digest oficial.');
+      await this.run('gh',['release','download',release,'--repo',repo,'--pattern',filename,'--dir',staging],opts);
+      if(!await verified(archive,{size:asset.size,sha256:asset.digest.slice(7)}))throw Error('Checksum do runtime pré-compilado não confere.');
+     }catch(error){
+      if(signal?.aborted)throw error;
+      await rm(archive,{force:true});
+      await downloadPublicRuntimeArchive({platform:this.platform,destination:archive,signal,download:this.download});
+     }
      const list=(await this.run('tar',['-tzf',archive],opts)).stdout.split(/\r?\n/).filter(Boolean);
      const allowed=new Set(['.','./','./LICENSE','./LICENSE-GGML','./omnivoice-tts','./omnivoice-tts.exe']);
      if(list.some(entry=>!allowed.has(entry)))throw Error('Arquivo inesperado no runtime.');
