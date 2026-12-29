@@ -131,6 +131,7 @@ test('MCP: pipeline continua desconectado, usa uma fila FIFO, verifica MP4/kit, 
     gate.resolve();
     const first=await app.mediaOps.jobs.waitFor(started.jobId);
     expect(first.state,JSON.stringify(first)).toBe('completed');
+    expect(first).toMatchObject({estimatedSeconds:expect.any(Number),startedAt:expect.any(String),finishedAt:expect.any(String),durationSeconds:expect.any(Number)});
     expect(first.result).toMatchObject({nextAction:'inspect_delivery',alignment:{words:3,language:'pt',durationSeconds:expect.closeTo(1.2,1)}});
     expect(await stat(first.result.output)).toMatchObject({size:expect.any(Number)});
     expect(first.result.delivery.files).toContain('video.mp4');
@@ -144,7 +145,7 @@ test('MCP: pipeline continua desconectado, usa uma fila FIFO, verifica MP4/kit, 
     expect(app.queueShutdown.status().enabled).toBe(false);expect(powerOff).not.toHaveBeenCalled();
     await vi.waitFor(()=>expect(notifications).toBeGreaterThan(0),{timeout:8000,interval:50});
     expect((await resource()).jobs.find(j=>j.id===started.jobId).state).toBe('completed');
-    expect(await call(other,'job_status',{path:p1.path,jobId:started.jobId})).toMatchObject({state:'completed',result:{output:first.result.output}});
+    expect(await call(other,'job_status',{path:p1.path,jobId:started.jobId})).toMatchObject({state:'completed',result:{output:first.result.output},estimatedSeconds:expect.any(Number),startedAt:expect.any(String),finishedAt:expect.any(String),durationSeconds:expect.any(Number)});
     const broken=await prepare('Projeto Tres','autonomous','Fala de diferente.');
     const bad=structuredClone(template);bad.beats[0].duration=length(from,{phrase:'diferente'});bad.beats[1].at=at({phrase:'diferente'});bad.beats[1].duration=length({phrase:'diferente'},end);
     await app.setQueueShutdown({enabled:true});

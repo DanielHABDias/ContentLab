@@ -1,3 +1,4 @@
+import { workEstimate, voiceEstimate } from './job-timing.js';
 import { takeSegments, validateSegments } from '../audio/audio-edits.js';
 import { OmniVoiceVoice } from '../audio/omnivoice-voice.js';
 import { OmniVoiceRuntime } from '../audio/omnivoice-runtime.js';
@@ -250,7 +251,7 @@ export class NarrationOperations {
     const parts = this.#parts(store, session, ids);
     const privateTest = ids.some(id=>session.takes.find(take=>take.id===id)?.usage==='private-noncommercial-test');
     const ai = await this.#pauseTools(settings);
-    return this.jobs.start({ kind: 'narration.assemble', projectPath: directory, label: `Montar narração (${ids.length} take${ids.length === 1 ? '' : 's'})`, run: ({ signal, progress }) => this.app.activities.track(directory, 'montagem de narração', async activitySignal => {
+    return this.jobs.start({ kind: 'narration.assemble', projectPath: directory, estimate: workEstimate(parts.reduce((sum,p)=>sum+Math.max(0,(p.end||0)-(p.start||0)),0), settings.pauseStyle==='original' ? .5 : 2, 'assemble:'+settings.pauseStyle, 15), label: `Montar narração (${ids.length} take${ids.length === 1 ? '' : 's'})`, run: ({ signal, progress }) => this.app.activities.track(directory, 'montagem de narração', async activitySignal => {
       let treatmentSteps = 0;
       const { target: output } = await treatParts(this.tools.ffmpeg, parts, path.join(store.root, 'assembled', `narracao-${Date.now()}.wav`), settings, { signal: AbortSignal.any([signal, activitySignal]), ai, onProgress: value => { treatmentSteps = value.total; progress({ ...value, total: value.total + 2 }); } });
       progress({ phase: 'Medindo áudio final', done: treatmentSteps });
@@ -420,7 +421,7 @@ export class NarrationOperations {
     const directory = path.join(this.app.dataDirectory, 'voices');
     const lockDirectory = path.join(directory, '.generation');
     await mkdir(lockDirectory, { recursive: true });
-    return this.jobs.start({ kind: 'voice.clip', projectPath: directory, label: 'Gerar fala: ' + fields.name, run: ({ signal, progress }) => withProjectLock(lockDirectory, 'geração de voz', async () => {
+    return this.jobs.start({ kind: 'voice.clip', projectPath: directory, estimate: voiceEstimate(estimateSpeech(fields.text), (await Promise.resolve().then(()=>this.app.setup.voicePlan()).catch(()=>null))?.estimate?.realtimeFactor, 'clip:'+voice.model), label: 'Gerar fala: ' + fields.name, run: ({ signal, progress }) => withProjectLock(lockDirectory, 'geração de voz', async () => {
       const current = await this.#clipProfile(profile.id);
       const clips = this.#clipStore(current);
       progress({ done: 0, total: 1, phase: 'Gerando a fala' });
@@ -531,7 +532,7 @@ export class NarrationOperations {
     const plan = await this.app.setup.voicePlan();
     const factor = plan.estimate?.realtimeFactor || null;
     const estimateSeconds = factor ? Math.round(estimateSpeech(VOICE_CHECK_PHRASE) * factor) : null;
-    return this.jobs.start({ kind: 'voice.check', projectPath: path.join(this.app.dataDirectory, 'voices'), label: `Amostra de “${profile.name}”${estimateSeconds ? ` · cerca de ${minutes(estimateSeconds)}` : ''}`, run: ({ signal, progress }) => withProjectLock(lockDirectory, 'geração de voz', async () => {
+    return this.jobs.start({ kind: 'voice.check', estimate: voiceEstimate(estimateSpeech(VOICE_CHECK_PHRASE), factor, 'check:'+voice.model), projectPath: path.join(this.app.dataDirectory, 'voices'), label: `Amostra de “${profile.name}”${estimateSeconds ? ` · cerca de ${minutes(estimateSeconds)}` : ''}`, run: ({ signal, progress }) => withProjectLock(lockDirectory, 'geração de voz', async () => {
       progress({ done: 0, total: 1, phase: 'Gerando a frase de conferência' });
       const output = this.profiles.checkSamplePath(profileId);
       await voice.generate({ text: VOICE_CHECK_PHRASE, profile, output, signal });
@@ -574,7 +575,7 @@ export class NarrationOperations {
     const voice = await this.voiceFactory(voiceSettings);
     const plan = await this.app.setup.voicePlan();
     const factor = plan.estimate?.realtimeFactor || null;
-    return this.jobs.start({ kind: 'voice.generate', projectPath: directory, label: `Gerar voz: ${scenes.length} cena${scenes.length === 1 ? '' : 's'}`, run: ({ signal, progress }) => this.app.activities.track(directory, 'geração de voz', activitySignal => withProjectLock(lockDirectory, 'geração de voz', async () => {
+    return this.jobs.start({ kind: 'voice.generate', projectPath: directory, estimate: voiceEstimate(scenes.reduce((sum,scene)=>sum+estimateSpeech(scene.voiceText||scene.text),0), factor, 'generate:'+voice.model), label: `Gerar voz: ${scenes.length} cena${scenes.length === 1 ? '' : 's'}`, run: ({ signal, progress }) => this.app.activities.track(directory, 'geração de voz', activitySignal => withProjectLock(lockDirectory, 'geração de voz', async () => {
       const combined = AbortSignal.any([signal, activitySignal]);
       const results = [];
       for (const [index, scene] of scenes.entries()) {
