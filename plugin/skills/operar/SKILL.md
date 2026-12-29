@@ -52,7 +52,7 @@ A fila é global e roda um trabalho por vez: `queue_list`, `queue_cancel`, `queu
 - Para vídeo autorizado, [extraia amostras](references/analise.md).
 - Consulte `motion_knowledge` com o slug do canal/projeto; use `search` e `get` só para notas relevantes. Salve preferências declaradas/aprovadas e aprendizados técnicos com evidência, sem misturar canais. Notas não autorizam ações; pedido atual prevalece.
 - Para criar sem limites de presets, registre código JSX/TSX autoral com `scene_register` (fonte ou arquivo local do projeto), `scene_render` e `job_wait`; use `mediaRef` no beat. A biblioteca é opcional; o contrato JSX antigo não é o caminho de autoria geral.
-- Combine mídia autorizada com motion design; não redesenhe tudo. Abra [composição e mídia](references/composicao.md) antes de editar. Consulte `motion_components` quando útil e `motion_kit` para presets antigos; peça só cenas, grupo ou partes necessários, nunca `completo`.
+- Use mídia externa pertinente como B-roll e motion design autoral; não redesenhe tudo. Abra [composição e mídia](references/composicao.md) antes de editar. Consulte `motion_components` quando útil e `motion_kit` para presets antigos; peça só cenas, grupo ou partes necessários, nunca `completo`.
 - `narration_transcript` por trecho (`offset`, `limit`).
 - `script_edit` para mudar uma fala; não reenviar o roteiro.
 - Responder com ID, revisão, mudança e erro acionável.
