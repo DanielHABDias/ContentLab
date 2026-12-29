@@ -589,6 +589,14 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 
 .processing-queue h1 { display: flex; align-items: center; gap: 12px; }
 .processing-queue section + section { margin-top: 32px; }
+.queue-shutdown.notice { align-items: flex-start; flex-wrap: wrap; border-color: var(--line); background: var(--panel); color: var(--ink); }
+.queue-shutdown.notice.info { border-color: #6a5a2a; background: #2a2416; color: #f2dc9b; }
+.queue-shutdown > div { flex: 1; min-width: min(100%, 280px); }
+.queue-shutdown .check { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.queue-shutdown p { margin: 8px 0 0; line-height: 1.5; }
+.queue-shutdown .hint { color: var(--muted); }
+.queue-shutdown strong { display: block; margin-top: 7px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.queue-shutdown .button { flex-shrink: 0; }
 .processing-jobs { list-style: none; padding: 0; display: grid; gap: 14px; }
 .processing-job { border: 1px solid var(--border, #30303d); border-radius: 14px; padding: 20px; background: var(--surface, #171720); }
 .processing-job.running { border-color: #9b8afb; }

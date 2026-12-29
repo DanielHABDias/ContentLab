@@ -160,6 +160,7 @@ export const localApi = {
   searchTranscripts: input => post('/media/search', input),
   jobs: path => request(path ? `/jobs?path=${encodeURIComponent(path)}` : '/jobs'),
   processingQueue: () => request('/queue'),
+  setQueueShutdown: enabled => post('/queue/shutdown', { enabled }),
   cancelProcessingJob: jobId => post('/queue/cancel', { jobId }),
   cancelProcessingQueue: () => post('/queue/cancel-all', {}),
   clearProcessingHistory: () => post('/queue/clear', {}),

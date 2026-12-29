@@ -61,6 +61,8 @@ export class RenderQueue {
 
   async wait(id) { while (true) { const job = this.jobs.find(item => item.id === id); if (!job) throw unknown(); if (TERMINAL.has(job.state)) { await this.saving; return publicJob(job); } await new Promise(resolve => setTimeout(resolve, 20)); } }
 
+  async flush() { await this.saving; }
+
   async clearHistory() { const count = this.jobs.filter(job => TERMINAL.has(job.state)).length; this.jobs = this.jobs.filter(job => !TERMINAL.has(job.state)); await this.#save(); return count; }
 
   #drain() {

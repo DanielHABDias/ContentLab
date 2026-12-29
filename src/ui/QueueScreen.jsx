@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ListOrdered, Trash2, XCircle, FolderOpen } from 'lucide-react';
 import { localApi } from './local-api.js';
+import { QueueShutdownOption } from './QueueShutdownOption.jsx';
 
 const active = job => ['queued', 'running'].includes(job.state);
 const states = { queued: 'Aguardando', running: 'Em execução', completed: 'Concluído', failed: 'Falhou', cancelled: 'Cancelado' };
@@ -8,14 +9,26 @@ const kinds = { 'face.swap': 'Troca de rosto', render: 'Render', transcription: 
 const percent = job => typeof job.progress === 'number' ? Math.round(job.progress * 100) : job.progress?.total ? Math.round(100 * job.progress.done / job.progress.total) : null;
 
 export function QueueScreen({ onOpenProject }) {
-  const [jobs, setJobs] = useState([]); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [loaded, setLoaded] = useState(false);
+  const [jobs, setJobs] = useState([]); const [shutdown, setShutdown] = useState(null); const [shutdownBusy, setShutdownBusy] = useState(false); const revision = useRef(0);
+  const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let live = true;
-    const load = async () => { try { const result = await localApi.processingQueue(); if (live) { setJobs(result.jobs); setError(''); setLoaded(true); } } catch (issue) { if (live) { setError(issue.message); setLoaded(true); } } };
+    const load = async () => {
+      const current = revision.current;
+      try {
+        const result = await localApi.processingQueue();
+        if (live) { setJobs(result.jobs); if (current === revision.current) setShutdown(result.shutdown); setError(''); setLoaded(true); }
+      } catch (issue) { if (live) { setError(issue.message); setLoaded(true); } }
+    };
     load(); const timer = window.setInterval(load, 1500);
     return () => { live = false; window.clearInterval(timer); };
   }, []);
   const act = async task => { setBusy(true); setError(''); try { await task(); setJobs((await localApi.processingQueue()).jobs); } catch (issue) { setError(issue.message); } finally { setBusy(false); } };
+  const changeShutdown = async enabled => {
+    setShutdownBusy(true); setError(''); revision.current += 1;
+    try { const status = await localApi.setQueueShutdown(enabled); revision.current += 1; setShutdown(status); }
+    catch (issue) { setError(issue.message); } finally { setShutdownBusy(false); }
+  };
   const pending = jobs.filter(active); const history = jobs.filter(job => !active(job));
   const rows = list => <ul className="processing-jobs">{list.map(job => {
     const progress = percent(job); const phase = job.phase || job.progress?.phase;
@@ -36,6 +49,7 @@ export function QueueScreen({ onOpenProject }) {
   return <main id="main" className="project-home processing-queue">
     <header className="home-header"><div><span className="eyebrow">Todos os projetos</span><h1><ListOrdered size={28}/> Fila de processamento</h1><p>Um trabalho por vez, na ordem de envio. Render, transcrição, voz e troca de rosto compartilham a mesma fila.</p></div><div className="take-actions"><button className="button quiet" disabled={busy || !history.length} onClick={() => act(() => localApi.clearProcessingHistory())}><Trash2 size={17}/> Limpar histórico</button><button className="button quiet" disabled={busy || !pending.length} onClick={() => act(() => localApi.cancelProcessingQueue())}><XCircle size={17}/> Cancelar todos</button></div></header>
     {error && <div className="notice error" role="alert">{error}</div>}
+    <QueueShutdownOption status={shutdown} busy={shutdownBusy} onChange={changeShutdown}/>
     <section aria-labelledby="pending-queue-title"><div className="section-title"><h2 id="pending-queue-title">Em execução e aguardando</h2><span>{pending.length} {pending.length === 1 ? 'trabalho' : 'trabalhos'}</span></div>{pending.length ? rows(pending) : <div className="empty-state"><strong>{loaded ? 'Nenhum trabalho aguardando.' : 'Carregando fila…'}</strong><span>Envie trabalhos pelos projetos. Eles aparecem aqui automaticamente.</span></div>}</section>
     <section aria-labelledby="queue-history-title"><div className="section-title"><h2 id="queue-history-title">Histórico</h2><span>{history.length} encerrados</span></div>{history.length ? rows(history) : <p className="empty-state">O histórico de trabalhos concluídos, cancelados e com falha aparece aqui. Limpar o histórico mantém a fila ativa e os arquivos produzidos.</p>}</section>
   </main>;
