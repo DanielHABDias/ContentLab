@@ -578,12 +578,16 @@ export class NarrationOperations {
     return this.jobs.start({ kind: 'voice.generate', projectPath: directory, estimate: voiceEstimate(scenes.reduce((sum,scene)=>sum+estimateSpeech(scene.voiceText||scene.text),0), factor, 'generate:'+voice.model), label: `Gerar voz: ${scenes.length} cena${scenes.length === 1 ? '' : 's'}`, run: ({ signal, progress }) => this.app.activities.track(directory, 'geração de voz', activitySignal => withProjectLock(lockDirectory, 'geração de voz', async () => {
       const combined = AbortSignal.any([signal, activitySignal]);
       const results = [];
+      const totalBasisSeconds=scenes.reduce((sum,scene)=>sum+estimateSpeech(scene.voiceText||scene.text),0);
+      let completedBasisSeconds=0, measuredBasisSeconds=0, measuredSeconds=0, samples=0;
+      const reportWork=()=>progress({ workProgress:{totalBasisSeconds,completedBasisSeconds,measuredBasisSeconds,measuredSeconds,samples} });
       for (const [index, scene] of scenes.entries()) {
+        const sceneBasis=estimateSpeech(scene.voiceText||scene.text), sceneStarted=performance.now();
         if (combined.aborted) throw Object.assign(new Error('Cancelado'), { code: 'CANCELLED' });
         const cacheKey = generationKey({ model: voice.model || voiceIdentity(voiceSettings), profile, text: scene.voiceText || scene.text, voiceStyle:scene.voiceStyle });
         const sameKey = (await store.read()).takes.filter(take => take.origin === 'generated' && take.cacheKey === cacheKey);
         const existing = sameKey.find(take => take.sceneId === scene.id);
-        if (existing) { results.push({ sceneId: scene.id, status: 'cached', takeId: existing.id }); continue; }
+        if (existing) { results.push({ sceneId: scene.id, status: 'cached', takeId: existing.id }); completedBasisSeconds+=sceneBasis; reportWork(); continue; }
         const extra = { sceneId: scene.id, profileId: profile.id, cacheKey, model: voice.model || voiceIdentity(voiceSettings), ...(voice instanceof OmniVoiceVoice ? { usage:'private-noncommercial-test', sourceEngine:'OmniVoice.cpp 040c8b3 GGUF Q8_0' } : {}) };
         // Mesmo texto já gerado em outra cena: reaproveita o áudio, mas a cena ganha o próprio take.
         const twin = sameKey.find(take => take.original || take.file);
@@ -591,12 +595,13 @@ export class NarrationOperations {
           const take = await store.createTake({ source: store.resolve(twin.original || twin.file), name: `Voz · ${scene.label}`, origin: 'generated', signal: combined, extra, ...this.tools });
           await store.mutate(undefined, value => { value.takes.push(take); });
           results.push({ sceneId: scene.id, status: 'cached', takeId: take.id });
-          continue;
+          completedBasisSeconds+=sceneBasis; reportWork(); continue;
         }
         const estimateSeconds = factor ? Math.round(estimateSpeech(scene.text) * factor) : null;
         progress({ done: index, total: scenes.length, sceneId: scene.id, sceneStartedAt: new Date().toISOString(), estimateSeconds, phase: `${scene.label}${estimateSeconds ? ` · cerca de ${minutes(estimateSeconds)}` : ''}` });
         const cacheFile = path.join(store.root, 'generated', `${cacheKey}.wav`);
-        if (!(await stat(cacheFile).catch(() => null))) {
+        const cacheMiss=!(await stat(cacheFile).catch(() => null));
+        if (cacheMiss) {
           await mkdir(path.dirname(cacheFile), { recursive: true });
           const chunks = splitSpeech(scene.voiceText || scene.text);
           if (chunks.length === 1) await voice.generate({ text: chunks[0], voiceStyle: scene.voiceStyle, profile, output: cacheFile, signal: combined });
@@ -620,7 +625,7 @@ export class NarrationOperations {
         const take = await store.createTake({ source: cacheFile, name: `Voz · ${scene.label}`, origin: 'generated', signal: combined, extra, ...this.tools });
         await store.mutate(undefined, value => { value.takes.push(take); });
         await rm(cacheFile, { force: true });
-        results.push({ sceneId: scene.id, status: 'generated', takeId: take.id });
+        results.push({ sceneId: scene.id, status: 'generated', takeId: take.id }); completedBasisSeconds+=sceneBasis; if(cacheMiss){measuredBasisSeconds+=sceneBasis;measuredSeconds+=(performance.now()-sceneStarted)/1000;samples++;} reportWork();
       }
       progress({ done: scenes.length, total: scenes.length, sceneId: null, sceneStartedAt: null, estimateSeconds: null });
       return { results, generated: results.filter(item => item.status === 'generated').length, cached: results.filter(item => item.status === 'cached').length };

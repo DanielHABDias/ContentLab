@@ -1,11 +1,14 @@
 // Estimates are advisory. Duration is measured only between actual start and
 // termination in this process, not from submission or inferred restart times.
+import os from 'node:os';
+import { createHash } from 'node:crypto';
+const machine=createHash('sha256').update(JSON.stringify([os.hostname(),os.platform(),os.arch(),os.cpus()[0]?.model,os.availableParallelism(),os.totalmem()])).digest('hex').slice(0,16);
 const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
 const seconds = value => Math.round(value * 10) / 10;
 
 export function workEstimate(basisSeconds, factor, key, overhead = 15, source = 'heuristica') {
   if (!positive(basisSeconds) || !positive(factor)) return null;
-  return { basisSeconds: seconds(basisSeconds), seconds: Math.ceil(basisSeconds * factor + overhead), key, source };
+  return { basisSeconds: seconds(basisSeconds), seconds: Math.ceil(basisSeconds * factor + overhead), key, source, machine };
 }
 
 export function calibrateEstimate(estimate, jobs, kind) {
@@ -13,8 +16,9 @@ export function calibrateEstimate(estimate, jobs, kind) {
   // Require comparable completed measured work; review checkpoints and failed
   // or cancelled jobs are not throughput samples. Upper median + margin.
   const ratios = jobs.filter(job => job.kind === kind && job.state === 'completed' &&
-    job.result?.nextAction !== 'review' && !(job.result?.cached > 0) && positive(job.durationSeconds) &&
-    job.estimate?.key === estimate.key && positive(job.estimate.basisSeconds) &&
+    job.result?.nextAction !== 'review' && !(job.result?.cached > 0) && (kind !== 'render' || (job.result?.uncachedRender===true && job.attempt===1)) && positive(job.durationSeconds) &&
+    (!job.estimate?.machine || job.estimate.machine===estimate.machine) &&
+    (job.estimate?.key === estimate.key || (kind==='scene.render' && job.result?.fps && job.result?.componentId && estimate.key===job.estimate?.key+'@'+job.result.fps+':'+job.result.componentId)) && positive(job.estimate.basisSeconds) &&
     job.estimate.basisSeconds / estimate.basisSeconds >= 0.5 &&
     job.estimate.basisSeconds / estimate.basisSeconds <= 2)
     .slice(-8).map(job => job.durationSeconds / job.estimate.basisSeconds).sort((a,b) => a-b);
@@ -31,9 +35,12 @@ export function videoSeconds(project) {
 
 export function renderEstimate(project, presetId) {
   return workEstimate(videoSeconds(project), presetId === 'hd' ? 6 : 10,
-    `render:${presetId}:${project?.motion?.beats?.length ? 'motion' : 'timeline'}:${project?.aspectRatio || 'unknown'}`, 35);
+    `render:${presetId}:${project?.motion?.beats?.length ? 'motion' : 'timeline'}:${project?.aspectRatio || 'unknown'}@${project?.timeline?.fps || 30}`, 35);
 }
 
+export function sceneEstimate(durationSeconds, scale, aspectRatio, fps, componentId) {
+  return workEstimate(durationSeconds,5+5*scale*scale,`scene:${scale}:${aspectRatio}@${fps}:${componentId}`,30);
+}
 export function voiceEstimate(basis, hardwareFactor, key = 'voice') {
   return workEstimate(basis, positive(hardwareFactor) ? hardwareFactor : 8, key, 15, positive(hardwareFactor) ? 'hardware' : 'heuristica');
 }
@@ -57,6 +64,21 @@ export function timingFields(job, now = Date.now()) {
       ['render','transcription'].includes(job.kind)) {
     const observed = Math.ceil(elapsedSeconds / fraction * 1.15);
     if (!estimatedSeconds || observed > estimatedSeconds) { estimatedSeconds = observed; estimateSource = 'progresso'; }
+  }
+  // A measured, duration-weighted rate may adjust both ways. Cache hits count
+  // towards completed workload, but never train the synthesis throughput.
+  const work=job.workProgress ?? job.progress?.workProgress;
+  if(job.state==='running' && elapsedSeconds>=15 && work?.samples>=2 && positive(work.measuredBasisSeconds) && positive(work.measuredSeconds) && positive(work.totalBasisSeconds) && work.completedBasisSeconds>=work.totalBasisSeconds*.15 && work.completedBasisSeconds<work.totalBasisSeconds){
+    const remainingBasis=Math.max(0,work.totalBasisSeconds-work.completedBasisSeconds);
+    estimatedSeconds=Math.ceil(elapsedSeconds+remainingBasis*work.measuredSeconds/work.measuredBasisSeconds*1.15+(work.tailSeconds ?? 5));
+    estimateSource='progresso';
+  }
+  if(job.state==='running' && positive(job.tailEstimateSeconds) && job.tailStartedAt && elapsedSeconds!==null){
+    const tailElapsed=(now-Date.parse(job.tailStartedAt))/1000;
+    if(Number.isFinite(tailElapsed) && tailElapsed>=0){
+      estimatedSeconds=Math.ceil(elapsedSeconds+Math.max(0,job.tailEstimateSeconds-tailElapsed));
+      estimateSource='progresso';
+    }
   }
   const remainingSeconds = job.state === 'running' && estimatedSeconds !== null && elapsedSeconds !== null && estimatedSeconds > elapsedSeconds
     ? Math.ceil(estimatedSeconds - elapsedSeconds) : null;

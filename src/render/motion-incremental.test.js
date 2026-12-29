@@ -77,3 +77,10 @@ test('prévia com áudio invalida ganho, ducking e fonte sem invalidar o cache d
  for(const field of ['narration','music']){const b=structuredClone(a);b[field]='outra.wav';expect(scenePreviewKey(a,[0,60],'kit')).not.toBe(scenePreviewKey(b,[0,60],'kit'));}
  expect(scenePreviewKey(a,[0,60],'kit')).toBe(scenePreviewKey(structuredClone(a),[0,60],'kit'));
 });
+
+test('retoma somente intervalos falhos dentro da fila e nao contabiliza falhas como progresso',async()=>{
+ const ranges=[[0,9],[10,19],[20,29]], calls=[], progress=[], retries=[];
+ const result=await renderRanges(ranges,{retryFailed:true,onRetry:item=>retries.push(item),resolve:async()=>null,render:async range=>{calls.push(range[0]);if(range[0]===10&&calls.filter(x=>x===10).length===1)throw Error('temporario');return String(range[0]);},onProgress:(done,total)=>progress.push([done,total])});
+ expect(retries).toEqual([{range:[10,19],error:'temporario'}]);expect(calls).toEqual([0,10,20,10]);expect(progress).toEqual([[1,3],[1,3],[2,3],[3,3]]);expect(result.map(r=>r.file)).toEqual(['0','10','20']);
+ const failed=vi.fn(async ()=>{throw Error('persistente')});await expect(renderRanges(ranges.slice(0,1),{retryFailed:true,resolve:async()=>null,render:failed})).rejects.toMatchObject({code:'MOTION_SEGMENTS_FAILED',details:[{range:ranges[0],error:'persistente',firstError:'persistente'}]});expect(failed).toHaveBeenCalledTimes(2);
+});

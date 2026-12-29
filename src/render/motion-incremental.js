@@ -119,7 +119,7 @@ export async function publishCached(source,target) {
 }
 
 /** Pure orchestration seam. Only finalize when every range is valid. Other ranges still run after isolated failures. */
-export async function renderRanges(ranges, { signal, resolve, render, onProgress=()=>{}, workers=1, diagnostics=null }) {
+export async function renderRanges(ranges, { signal, resolve, render, onProgress=()=>{}, workers=1, diagnostics=null, retryFailed=false, onRetry=()=>{} }) {
   if(!Number.isSafeInteger(workers)||workers<1||workers>4)throw new Error('Quantidade de workers inválida');
   const results=new Array(ranges.length);const failures=[];let next=0,done=0;
   diagnostics?.plan(ranges.length);
@@ -145,10 +145,29 @@ export async function renderRanges(ranges, { signal, resolve, render, onProgress
         if(!signal?.aborted){failures.push({range,error:String(error.message||error)});diagnostics?.rangeFinished('failed');}
         else diagnostics?.rangeFinished('cancelled');
       }
-      done++;onProgress(done,ranges.length);
+      done++;onProgress(retryFailed ? results.filter(Boolean).length : done,ranges.length);
     }
   };
   await Promise.all(Array.from({length:Math.min(workers,ranges.length)},worker));
+  if(signal?.aborted)throw Object.assign(new Error('Render cancelado'),{code:'CANCELLED'});
+  // A transient browser/encoder failure must not force a second bundle and job.
+  // Retry only unresolved ranges, sequentially, after the first pass is finished.
+  if(retryFailed && failures.length){
+    const firstFailures=failures.splice(0);
+    for(const failure of firstFailures){
+      if(signal?.aborted)break;
+      onRetry(failure);
+      const index=ranges.indexOf(failure.range);
+      const endRetry=diagnostics?.measure('retryRange');
+      try{
+        const cachedFile=await resolve(failure.range);
+        const file=cachedFile || await render(failure.range);
+        if(!signal?.aborted)results[index]={range:failure.range,file,cached:Boolean(cachedFile)};
+      }catch(error){if(!signal?.aborted)failures.push({range:failure.range,error:String(error.message||error),firstError:failure.error});}
+      finally{endRetry?.();}
+      onProgress(results.filter(Boolean).length,ranges.length);
+    }
+  }
   if(signal?.aborted)throw Object.assign(new Error('Render cancelado'),{code:'CANCELLED'});
   if(failures.length)throw Object.assign(new Error('Falharam '+failures.length+' intervalos; cache válido preservado'),{code:'MOTION_SEGMENTS_FAILED',details:failures});
   return results;

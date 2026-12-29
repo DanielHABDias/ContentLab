@@ -1,11 +1,11 @@
-import { workEstimate } from './job-timing.js';
+import { workEstimate, calibrateEstimate, renderEstimate, sceneEstimate } from './job-timing.js';
 import path from 'node:path';
 import { z } from 'zod';
 import { scenesFromScript } from '../audio/narration-service.js';
 import { motionPlanSchema } from '../core/contracts.js';
 import { mediaRefs } from '../render/motion-renderer.js';
 import { readProjectDirectory } from './project-registry.js';
-import { resolveAnchorTemplate, validateAnchorTemplate, replaceSceneAliases } from './pipeline-anchors.js';
+import { resolveAnchorTemplate, validateAnchorTemplate, replaceSceneAliases, estimateAuthoredDurations } from './pipeline-anchors.js';
 
 const fail = (message, code = 'PIPELINE_INVALID') => Object.assign(new Error(message), { code });
 const json = z.record(z.string(), z.unknown());
@@ -59,10 +59,18 @@ export class PipelineOperations {
     const measured = args.narrationSource === 'assembled' ? project.media.find(item => item.id === project.narrationMediaId)?.metadata?.durationSeconds : null;
     const basis = measured || Math.max(1, speechOf(project).length / 15);
     const voiceFactor = args.narrationSource === 'generate' ? ((await Promise.resolve().then(()=>this.app.setup.voicePlan()).catch(()=>null))?.estimate?.realtimeFactor || 8) : 0;
-    const sceneSeconds = args.authoredScenes.reduce((sum,scene)=>sum+(typeof scene.durationSeconds === 'number' ? scene.durationSeconds : basis/Math.max(1,args.plan.beats.length)),0);
-    const willRender = args.stopAfter === 'delivery';
-    const factor = voiceFactor + 3 + .5 + (willRender ? (args.preset==='hd' ? 6 : 10) : 0) + sceneSeconds/basis*10;
-    const estimate = workEstimate(basis, factor, ['pipeline',args.narrationSource,args.language,args.preset,args.stopAfter,project.mode,args.authoredScenes.length?'author':'kit'].join(':'), 45+args.authoredScenes.length*25);
+    // Estimate stages separately using local comparable jobs. Approximate anchor
+    // durations affect workload only; actual editing still requires real words.
+    const history=this.jobs.list().reverse();
+    const stage=(basis,factor,key,kind,overhead)=>calibrateEstimate(workEstimate(basis,factor,key,overhead),history,kind);
+    const transcription=stage(basis,3,'transcribe:'+args.language,'transcription',15);
+    const assemble=args.narrationSource==='generate'?stage(basis,args.pauseStyle==='original'?.5:2,'assemble:'+args.pauseStyle,'narration.assemble',15):null;
+    const scenes=args.stopAfter==='alignment'?[]:estimateAuthoredDurations(speechOf(project),args.authoredScenes,basis).map((d,i)=>calibrateEstimate(sceneEstimate(d,1,project.aspectRatio,project.timeline.fps,args.authoredScenes[i].componentId),history,'scene.render'));
+    const willRender=args.stopAfter==='delivery';
+    const render=willRender?calibrateEstimate(renderEstimate({...project,motion:{beats:[{at:0,duration:basis}]}},args.preset),this.app.renderQueue.list().reverse(),'render'):null;
+    const stages={voice:voiceFactor?Math.ceil(basis*voiceFactor+15):0,assemble:assemble?.seconds||0,transcription:transcription?.seconds||0,authoredScenes:scenes.reduce((sum,item)=>sum+item.seconds,0),render:render?.seconds||0};
+    const estimated=Object.values(stages).reduce((sum,n)=>sum+n,45);
+    const estimate={...workEstimate(basis,estimated/basis,['pipeline',args.narrationSource,args.language,args.preset,args.stopAfter,project.mode,args.authoredScenes.length?'author':'kit'].join(':'),0),stages};
     const occupied = job => ['queued', 'running'].includes(job.state);
     if (this.jobs.list({ projectPath: directory }).some(occupied) || this.app.renderQueue.list({ projectPath: directory }).some(occupied))
       throw fail('Este projeto já tem trabalhos em andamento.', 'PROJECT_BUSY');
@@ -93,12 +101,12 @@ export class PipelineOperations {
       const launched = await start();
       const id = launched.id || launched.jobId;
       if (!id) { steps[name] = launched; report(name); return launched; }
-      steps[name] = { id, state: 'running' }; report(name, { childJobId: id });
+      steps[name] = { id, state: 'running', estimatedSeconds: launched.estimatedSeconds ?? null }; report(name, { childJobId: id });
       const cancel = () => { if (render) void this.app.renderQueue.cancel(id).catch(() => {}); else { try { this.jobs.cancel(id); } catch {} } };
       signal.addEventListener('abort', cancel, { once: true }); if (signal.aborted) cancel();
       try {
         const result = await (render ? this.app.renderQueue.wait(id) : this.jobs.waitFor(id));
-        steps[name] = { id, state: result.state, ...(render ? { output: result.output } : {}) }; report(name, { childJobId: null });
+        steps[name] = { id, state: result.state, estimatedSeconds: result.estimatedSeconds ?? null, durationSeconds: result.durationSeconds ?? null, ...(render ? { output: result.output } : {}) }; report(name, { childJobId: null });
         signal.throwIfAborted();
         if (result.state !== 'completed') throw fail(name + ': ' + (result.error || result.state), result.code || 'PIPELINE_CHILD_FAILED');
         await current();

@@ -96,3 +96,5 @@ Em **Minha voz**, a calibração de ambiente grava dez segundos sem fala, separa
 A captura preserva o original. O resultado parte do canal bruto, aplica o perfil compatível quando houver e roda DeepFilterNet3 uma vez. Referências novas preservam o áudio original e selecionam trecho transcrito de 3–20 s; perfis cadastrados não são alterados. Na montagem, os ajustes manuais são ritmo de pausas e volume geral. Uma voz gerada não recebe nova supressão de ruído.
 
 Para migrar um perfil já validado no laboratório local, com o app parado e sem calibração concorrente: `node scripts/import-audio-lab-noise.mjs <pasta .noise-profiles do lab> <raiz de dados do app> <id do perfil>`. O comando verifica o WAV antes de copiar, não apaga a origem e não edita as referências de voz.
+
+A estimativa em andamento pondera o tamanho efetivo dos blocos e o tempo medido de sínteses concluídas; takes reutilizados contam como trabalho concluído sem treinar a taxa. Modelo, semente, etapas, processamento e limites de recursos da narração permanecem independentes da estimativa.

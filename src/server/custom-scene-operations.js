@@ -1,4 +1,4 @@
-import { workEstimate } from './job-timing.js';
+import { sceneEstimate } from './job-timing.js';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -72,7 +72,7 @@ export class CustomSceneOperations {
     const fps = project.timeline.fps;
     const durationInFrames = Math.max(1, Math.round(fps * durationSeconds));
     const { width, height } = CANVASES[project.aspectRatio];
-    return this.app.mediaOps.jobs.start({ kind: 'scene.render', projectPath: directory, estimate: workEstimate(durationSeconds, 5 + 5 * scale*scale, 'scene:'+scale+':'+project.aspectRatio, 30), label: 'Renderizar cena: ' + manifest.label,
+    return this.app.mediaOps.jobs.start({ kind: 'scene.render', projectPath: directory, estimate: sceneEstimate(durationSeconds,scale,project.aspectRatio,fps,componentId), label: 'Renderizar cena: ' + manifest.label,
       run: ({ signal, progress }) => this.app.activities.track(directory, 'render de cena autoral', async activitySignal => {
         const combined = AbortSignal.any([signal, activitySignal]);
         const root = this.app.componentRuntime.root;

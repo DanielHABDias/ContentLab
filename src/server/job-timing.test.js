@@ -42,3 +42,27 @@ test('composite jobs and renders measure active execution, persist timestamps, a
     expect(restored.list().find(j=>j.id===done.id).durationSeconds).toBe(done.durationSeconds);
   }finally{await rm(root,{recursive:true,force:true})}
 });
+
+test('ETA usa trabalho medido ponderado pela duracao e nao confunde cache com sintese',()=>{
+ const startedAt='2026-01-01T00:00:00Z',now=Date.parse(startedAt)+40_000;
+ const job={kind:'voice.generate',state:'running',startedAt,estimate:workEstimate(100,10,'voice'),progress:{workProgress:{samples:2,totalBasisSeconds:100,completedBasisSeconds:50,measuredBasisSeconds:20,measuredSeconds:30}}};
+ expect(timingFields(job,now)).toMatchObject({estimatedSeconds:132,remainingSeconds:92,estimateSource:'progresso'});
+ expect(timingFields({...job,progress:{workProgress:{...job.progress.workProgress,samples:1}}},now).estimatedSeconds).toBe(1015);
+});
+test('render em cache ou retomada nao treina o custo de render integral',()=>{
+ const estimate=workEstimate(100,10,'render:full-hd:motion:16:9');
+ const cached={kind:'render',state:'completed',durationSeconds:20,estimate,attempt:1,result:{uncachedRender:false}};
+ const cold={...cached,durationSeconds:500,result:{uncachedRender:true}};
+ expect(calibrateEstimate(estimate,[cached,cached,cold],'render')).toEqual(estimate);
+ expect(calibrateEstimate(estimate,[cold,cold],'render')).toMatchObject({source:'historico',seconds:600});
+});
+test('historico de outro computador, FPS ou componente nao calibra a cena',()=>{
+ const estimate=workEstimate(50,10,'scene:1:16:9@30:c1');
+ const sample={kind:'scene.render',state:'completed',durationSeconds:200,estimate,result:{fps:30,componentId:'c1'}};
+ const other={...sample,estimate:{...estimate,machine:'other'}};
+ const wrongFps={...sample,estimate:{...estimate,key:'scene:1:16:9@60:c1'}};
+ const wrongComponent={...sample,estimate:{...estimate,key:'scene:1:16:9@30:c2'}};
+ expect(calibrateEstimate(estimate,[sample,other,wrongFps,wrongComponent],'scene.render')).toEqual(estimate);
+ const legacy={...sample,estimate:{...estimate,key:'scene:1:16:9',machine:undefined}};
+ expect(calibrateEstimate(estimate,[sample,legacy],'scene.render')).toMatchObject({source:'historico',seconds:240});
+});

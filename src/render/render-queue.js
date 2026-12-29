@@ -21,7 +21,7 @@ export class RenderQueue {
     try {
       const raw = JSON.parse(await readFile(this.file, 'utf8')); this.jobs = Array.isArray(raw) ? raw : raw.jobs; this.latestJobs = raw.latestJobs || {}; this.completedJobs = raw.completedJobs || {};
       if (!Array.isArray(this.jobs)) throw new Error('Fila de render inválida');
-      for (const job of this.jobs) { if (!job.state && job.status) { job.state = job.status; delete job.status; } if (job.state === 'running') { job.state = 'queued'; job.progress = 0; job.startedAt = null; job.finishedAt = null; job.durationSeconds = null; job.attempt = (job.attempt || 1) + 1; job.phase = 'Retomado após interrupção'; this.#log(job, 'Execução interrompida voltou para a fila'); } }
+      for (const job of this.jobs) { if (!job.state && job.status) { job.state = job.status; delete job.status; } if (job.state === 'running') { job.state = 'queued'; job.progress = 0; job.workProgress=null; job.tailStartedAt=null; job.tailEstimateSeconds=null; job.startedAt = null; job.finishedAt = null; job.durationSeconds = null; job.attempt = (job.attempt || 1) + 1; job.phase = 'Retomado após interrupção'; this.#log(job, 'Execução interrompida voltou para a fila'); } }
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
     for (const job of this.jobs) if (TERMINAL.has(job.state)) this.#remember(job);
     this.restored = true; await this.#save(); void this.#drain(); return this.list();
@@ -58,7 +58,7 @@ export class RenderQueue {
     const job = this.jobs.find(item => item.id === id); if (!job) throw unknown();
     if (!TERMINAL.has(job.state)) throw Object.assign(new Error('Só é possível repetir um render encerrado'), { code: 'JOB_RUNNING' });
     if (this.scheduled.has(id)) await this.scheduled.get(id);
-    job.state = 'queued'; job.phase = 'Na fila'; job.progress = 0; job.error = null; job.code = null; job.cancelRequested = false; job.finishedAt = null; job.startedAt = null; job.durationSeconds = null; job.attempt += 1; this.#log(job, `Nova tentativa ${job.attempt}`); this.#drain(); await this.#save(); return publicJob(job);
+    job.state = 'queued'; job.phase = 'Na fila'; job.progress = 0; job.workProgress=null; job.tailStartedAt=null; job.tailEstimateSeconds=null; job.result=null; job.error = null; job.code = null; job.cancelRequested = false; job.finishedAt = null; job.startedAt = null; job.durationSeconds = null; job.attempt += 1; this.#log(job, `Nova tentativa ${job.attempt}`); this.#drain(); await this.#save(); return publicJob(job);
   }
 
   async wait(id) { while (true) { const job = this.jobs.find(item => item.id === id); if (!job) throw unknown(); if (TERMINAL.has(job.state)) { await this.scheduled.get(id); await this.saving; if (TERMINAL.has(job.state)) return publicJob(job); } await new Promise(resolve => setTimeout(resolve, 20)); } }
@@ -76,18 +76,19 @@ export class RenderQueue {
         onStart: async () => { job.state = 'running'; job.phase = 'Preparando'; job.updatedAt = new Date().toISOString(); job.startedAt = job.updatedAt; startedMono = performance.now(); this.#log(job, `Tentativa ${job.attempt} iniciada`); await this.#save(); },
         run: async () => {
           if (!job.payload?.project || !job.payload?.options?.output) throw Object.assign(new Error('Payload do render não está disponível'), { code: 'RENDER_PAYLOAD_MISSING' });
-          return await this.renderer.render(job.payload.project, { ...job.payload.options, projectPath: job.projectPath, signal: controller.signal, onProgress: value => { job.progress = value.progress; job.phase = value.phase; job.updatedAt = new Date().toISOString(); void this.#save(); } });
+          return await this.renderer.render(job.payload.project, { ...job.payload.options, projectPath: job.projectPath, signal: controller.signal, onProgress: value => { if(value.warning){this.#log(job,value.warning); void this.#save(); return;} job.progress = value.progress; job.phase = value.phase; if(value.progress>=.75 && !job.tailStartedAt && job.workProgress?.tailSeconds){job.tailStartedAt=new Date().toISOString();job.tailEstimateSeconds=job.workProgress.tailSeconds;} job.workProgress = value.workProgress ?? null; job.updatedAt = new Date().toISOString(); void this.#save(); } });
         },
       }).then(result => {
         job.state = controller.signal.aborted || job.cancelRequested ? 'cancelled' : result.status;
-        job.output = job.state === 'completed' ? result.output : null;
+        job.output = job.state === 'completed' ? result.output : null; job.result = {uncachedRender:result.uncachedRender===true};
         job.progress = job.state === 'completed' ? 1 : job.progress;
         job.phase = job.state === 'completed' ? 'Concluído e validado' : 'Cancelado'; this.#log(job, job.phase);
       }).catch(error => {
         job.state = controller.signal.aborted ? 'cancelled' : 'failed'; job.error = controller.signal.aborted ? null : error.message;
+        if(!controller.signal.aborted && error.code==='MOTION_SEGMENTS_FAILED' && Array.isArray(error.details)) { for(const row of error.details.slice(0,10)) this.#log(job, 'Frames '+row.range.join('–')+': '+String(row.error||'falha').split('\n')[0]); }
         job.code = error.code || null; job.phase = controller.signal.aborted ? 'Cancelado' : 'Falhou'; this.#log(job, job.error || job.phase);
       }).finally(async () => {
-        if (this.suspending && !job.cancelRequested) { job.state = 'queued'; job.phase = 'Continua ao abrir o Content Lab'; job.progress = 0; job.error = null; job.startedAt = null; job.finishedAt = null; job.durationSeconds = null; job.attempt = (job.attempt || 1) + 1; }
+        if (this.suspending && !job.cancelRequested) { job.state = 'queued'; job.phase = 'Continua ao abrir o Content Lab'; job.progress = 0; job.workProgress=null; job.tailStartedAt=null; job.tailEstimateSeconds=null; job.error = null; job.startedAt = null; job.finishedAt = null; job.durationSeconds = null; job.attempt = (job.attempt || 1) + 1; }
         else { job.finishedAt ||= new Date().toISOString(); job.durationSeconds = startedMono === null ? null : Math.round((performance.now() - startedMono) / 100) / 10; }
         job.updatedAt = new Date().toISOString(); if (TERMINAL.has(job.state)) this.#remember(job); await this.#save(); this.controllers.delete(job.id); this.scheduled.delete(job.id); this.running = this.scheduled.size > 0;
         this.#drain();

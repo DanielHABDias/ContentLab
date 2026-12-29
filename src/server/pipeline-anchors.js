@@ -142,3 +142,10 @@ export function replaceSceneAliases(value, aliases) {
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, replaceSceneAliases(item, aliases)]));
   return value;
 }
+
+/** Workload estimate only. Never used to position real edits or synthesis. */
+export function estimateAuthoredDurations(script, scenes, basisSeconds) {
+  const all=tokens(script), scale=basisSeconds/Math.max(1,all.length);
+  const approximate=raw=>{const spec=anchor.parse(raw);if('audio' in spec)return (spec.audio==='end'?basisSeconds:0)+spec.offsetSeconds;const {all:found,index}=expectedOccurrence(all,spec);const at=found[index];return (spec.edge==='end'?at.last+1:at.first)*scale+spec.offsetSeconds;};
+  return scenes.map(scene=>{if(typeof scene.durationSeconds==='number')return scene.durationSeconds;try{const {from,to}=durationMarker.parse(scene.durationSeconds).$duration;return Math.max(.1,approximate(to)-approximate(from));}catch{return basisSeconds/Math.max(1,scenes.length);}});
+}

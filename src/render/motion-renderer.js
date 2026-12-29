@@ -245,7 +245,7 @@ export class MotionRenderer {
         } finally { signal?.removeEventListener('abort', cancel); }
         return { status: signal?.aborted ? 'cancelled' : results.some(row => row.state === 'failed') ? 'partial' : 'completed', scenes: results };
       }
-      const raw = path.join(work, 'raw.mp4');
+      const raw = path.join(work, 'raw.mp4'); let renderStats=null;
       const { cancelSignal: cancel, cancel: stop } = makeCancelSignal(); signal?.addEventListener('abort', stop, { once: true });
       try {
         if (signal?.aborted) { diagnosticStatus = 'cancelled'; return { status: 'cancelled', output: null }; }
@@ -254,14 +254,14 @@ export class MotionRenderer {
           const runIncremental = cache => this.#incremental({ renderMedia, serveUrl, composition, inputProps, scale, chromiumOptions, cancel, signal, raw, work, publicDir, onProgress, diagnostics, cache });
           if (cacheOwner && process.platform === 'linux') {
             let started = false;
-            await withProjectCacheLease(cacheOwner.root, cacheOwner.directory, project.id, async cache => {
+            renderStats=await withProjectCacheLease(cacheOwner.root, cacheOwner.directory, project.id, async cache => {
               started = true;
-              await runIncremental(cache);
+              return await runIncremental(cache);
             }).catch(error => {
               if (started) throw error;
               return runIncremental();
             });
-          } else await runIncremental();
+          } else renderStats=await runIncremental();
         } else {
           diagnostics?.mode('continuous');
           diagnostics?.phase('renderContinuous');
@@ -278,7 +278,7 @@ export class MotionRenderer {
       await cleanMetadata(this, temporary, output); await rm(temporary, { force: true });
       diagnostics?.phase('inspect');
       onProgress({ phase: 'Conferindo o arquivo', progress: 0.98 });
-      const result = { status: 'completed', output: path.resolve(output), cached: false, inspection: await this.inspect(output) };
+      const result = { status: 'completed', output: path.resolve(output), cached: false, uncachedRender:renderStats?.uncachedRender===true, inspection: await this.inspect(output) };
       diagnosticStatus = 'completed';
       return result;
     } catch (error) {
@@ -326,12 +326,15 @@ export class MotionRenderer {
       offthreadVideoCacheSizeInBytes:Math.floor(resources.offthreadVideoCacheSizeInBytes/workers),
       mediaCacheSizeInBytes:Math.floor(resources.mediaCacheSizeInBytes/workers),
       logLevel:'error',cancelSignal:cancel};
+    const measuredRanges=new Map(); const totalBasisSeconds=composition.durationInFrames/fps;
+    let completedBasisSeconds=0, renderAttempts=0;
     const results=await renderRanges(ranges,{
-      signal,workers,diagnostics,
-      resolve:async (range,onInvalid)=>{const file=fileFor(range);return await verified(file,range,onInvalid)?file:null;},
+      signal,workers,diagnostics,retryFailed:true, onRetry:failure=>onProgress({warning:`Repetindo frames ${failure.range.join("–")}: ${String(failure.error).split("\n")[0].slice(0,250)}`}),
+      resolve:async (range,onInvalid)=>{const file=fileFor(range);if(!await verified(file,range,onInvalid))return null;completedBasisSeconds+=(range[1]-range[0]+1)/fps;return file;},
       render:async range=>{
         const file=fileFor(range);const part=path.join(work,`range-${range[0]}.mp4`);
         try {
+          renderAttempts++; const renderStarted=performance.now();
           const endMedia=diagnostics?.measure('renderMedia');
           try { await renderMedia({...options,frameRange:range,muted:true,codec:INCREMENTAL_ENCODER.codec,crf:INCREMENTAL_ENCODER.crf,outputLocation:part}); }
           finally { endMedia?.(); }
@@ -341,10 +344,17 @@ export class MotionRenderer {
           finally { endValidation?.(); }
           const endPublish=diagnostics?.measure('publishSegment');
           try { await publishCached(part,file); } finally { endPublish?.(); }
+          measuredRanges.set(range[0],{basis:(range[1]-range[0]+1)/fps,seconds:(performance.now()-renderStarted)/1000});
           return file;
         } finally { await rm(part,{force:true}); }
       },
-      onProgress:(done,total)=>onProgress({phase:`Intervalos ${done}/${total}`,progress:.05+.65*done/total})
+      onProgress:(done,total)=>{
+        const measured=[...measuredRanges.values()];
+        onProgress({phase:`Intervalos ${done}/${total}`,progress:.05+.65*done/total,
+          // Actual durations of rendered ranges, not hit count; exclude cache
+          // hits and overlapping workers from throughput estimation.
+          ...(workers===1?{workProgress:{totalBasisSeconds,completedBasisSeconds:completedBasisSeconds+measured.reduce((n,x)=>n+x.basis,0),measuredBasisSeconds:measured.reduce((n,x)=>n+x.basis,0),measuredSeconds:measured.reduce((n,x)=>n+x.seconds,0),samples:measured.length,tailSeconds:totalBasisSeconds*.6+30}}:{})});
+      }
     });
     if(signal?.aborted)throw new Error('Render cancelado');
     diagnostics?.phase('concat');
@@ -364,6 +374,7 @@ export class MotionRenderer {
     diagnostics?.phase('muxInspection');
     const inspection=await this.inspect(raw);
     if(!inspection.audio||Math.abs(inspection.duration-composition.durationInFrames/fps)>.2)throw new Error('Mix global fora da duração');
+    return {uncachedRender:renderAttempts===ranges.length && results.every(row=>!row.cached)};
   }
 
   /** Ganho para o alvo (padrão −14 LUFS, medido) e limitador de pico; sem áudio, só copia. */

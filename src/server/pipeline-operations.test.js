@@ -12,7 +12,7 @@ import { createContentLabServer } from './http-server.js';
 import { OmniVoiceVoice } from '../audio/omnivoice-voice.js';
 import { OMNIVOICE_PRESET } from '../core/voice-modes.js';
 import { splitSpeech } from '../audio/narration-service.js';
-import { resolveAnchorTemplate, validateAnchorTemplate } from './pipeline-anchors.js';
+import { resolveAnchorTemplate, validateAnchorTemplate, estimateAuthoredDurations } from './pipeline-anchors.js';
 import { fakeWordTranscriber } from '../test/transcription-fixture.js';
 
 const from = { audio:'start' }, end = { audio:'end' };
@@ -159,3 +159,8 @@ test('MCP: pipeline continua desconectado, usa uma fila FIFO, verifica MP4/kit, 
     await other.unsubscribeResource({uri:'contentlab://pipeline/jobs'});
   }finally{gate.resolve();await client?.close();await other?.close();await close(server);await app.prepareShutdown(); await app.mediaOps.jobs.flush().catch(()=>{}); await wait(200); await rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:100}).catch(()=>{});}
 },process.env.CONTENTLAB_PIPELINE_REAL_RENDER==='1'?180000:60000);
+
+test('duracoes ancoradas estimam carga pelo comprimento de roteiro, nao pelo numero de beats',()=>{
+ const template=[{durationSeconds:{$duration:{from:{audio:'start'},to:{phrase:'tres'}}}},{durationSeconds:{$duration:{from:{phrase:'tres'},to:{audio:'end'}}}},{durationSeconds:18}];
+ expect(estimateAuthoredDurations('um dois tres quatro cinco',template,50)).toEqual([20,30,18]);
+});
