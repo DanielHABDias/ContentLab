@@ -231,7 +231,7 @@ function VoiceSection({ hideFinal = false, projectPath, narration, finalTakeIds,
   useEffect(() => { if (!profiles.some(profile => profile.id === profileId)) setProfileId(profiles[0]?.id || ''); }, [state.profiles]);
   const pending = state.scenes.filter(scene => !scene.generated[profileId]);
   const voiceJob = jobs.find(job => job.kind === 'voice.generate' && ['queued', 'running'].includes(job.state));
-  const generate = sceneIds => startJob(() => resources.attempt(() => localApi.generateVoice({ path: projectPath, profileId, sceneIds, ...(setup?.items?.some(item=>item.id==='omnivoice-gguf'&&item.selected)?{privateTest:true}:{}) })));
+  const generate = sceneIds => startJob(() => resources.attempt(() => localApi.generateVoice({ path: projectPath, profileId, sceneIds, privateTest:true })));
   return <section className="workflow-card" aria-labelledby="voice-title">
     <div className="section-title"><div><span className="eyebrow">{setup?.items?.some(item=>item.id==='omnivoice-gguf' && item.selected) ? 'OmniVoice · somente testes privados' : 'Gravação manual · IA desativada'}</span><h2 id="voice-title">Narração com a sua voz</h2></div>{onOpenVoice && <span className="header-actions"><button className="button quiet" onClick={onOpenVoice}><Mic size={17} aria-hidden="true"/> Minha voz</button></span>}</div>
     {missing.length > 0 ? <div className="notice error" role="alert"><span>Para gerar voz, instale: {missing.map(item => item.label).join(', ')}.</span><button className="mini-button" onClick={() => onOpenSetup(missing.map(item => item.id))}>Instalar dependências</button></div> : <>

@@ -1,0 +1,88 @@
+name: Build OmniVoice native runtime
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish verified MIT-only runtime archives to private repository release"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x64
+          - os: windows-2025
+            platform: win32-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch pinned MIT runtime
+        run: |
+          git init upstream
+          git -C upstream fetch --depth 1 https://github.com/ServeurpersoCom/omnivoice.cpp.git 040c8b344d8c670ce1475194751d119b5ef82c78
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = 040c8b344d8c670ce1475194751d119b5ef82c78
+          git -C upstream submodule update --init --recursive
+          test "$(git -C upstream/ggml rev-parse HEAD)" = d5152bf4348453068aa8de0d479caef40a613b9d
+      - name: Install Vulkan build tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libvulkan-dev glslc
+      - name: Install Vulkan SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install vulkan-sdk --yes --no-progress
+          $sdk = Get-ChildItem C:\VulkanSDK -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $sdk) { throw "Vulkan SDK not installed" }
+          "VULKAN_SDK=$($sdk.FullName)" >> $env:GITHUB_ENV
+          "$($sdk.FullName)\Bin" >> $env:GITHUB_PATH
+      - name: Configure and build
+        run: |
+          cmake -S upstream -B upstream/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_VULKAN=ON -DGGML_BLAS=OFF
+          cmake --build upstream/build --config Release --target omnivoice-tts -j 3
+      - name: Package runtime and verify version
+        run: |
+          mkdir runtime
+          if [ "${{ runner.os }}" = Windows ]; then
+            cp upstream/build/Release/omnivoice-tts.exe runtime/
+            runtime/omnivoice-tts.exe --help 2>&1 | grep 040c8b3
+          else
+            cp upstream/build/omnivoice-tts runtime/
+            runtime/omnivoice-tts --help 2>&1 | grep 040c8b3
+          fi
+          cp upstream/LICENSE runtime/LICENSE
+          cp upstream/ggml/LICENSE runtime/LICENSE-GGML
+          tar -C runtime -czf omnivoice-040c8b3-${{ matrix.platform }}.tar.gz .
+          sha256sum omnivoice-040c8b3-${{ matrix.platform }}.tar.gz > omnivoice-040c8b3-${{ matrix.platform }}.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-${{ matrix.platform }}
+          path: |
+            omnivoice-040c8b3-*.tar.gz
+            omnivoice-040c8b3-*.sha256
+          if-no-files-found: error
+  release:
+    if: inputs.publish
+    needs: runtime
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: runtime-*
+          merge-multiple: true
+      - name: Verify archives and publish release to this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c *.sha256
+          gh release create omnivoice-runtime-040c8b3 *.tar.gz *.sha256 --target "${{ github.sha }}" --title "OmniVoice MIT runtime 040c8b3" --notes "Native CLI only, pinned upstream and GGML sources. No model weights, personal audio, or VoiceStudio code."

@@ -80,7 +80,7 @@ Máquina de referência: Ryzen 5 5500 (12 threads), 15,5 GB de RAM e GPU AMD int
 | Uso | Mínimo | Observado |
 | --- | --- | --- |
 | Editar, transcrever e renderizar | 4 núcleos, 8 GB de RAM, cerca de 5 GB livres (app de 0,4 GB instalado + whisper large-v3 de 3 GB + cache) | Render de 1080p30 abaixo do tempo real em clipes curtos |
-| Voz clonada VoxCPM2 (CPU) | 12 GB de RAM livre para o limite de memória, mais 7,5 GB de disco | Cerca de 30 s de processamento por segundo de fala, com 9 threads |
+| OmniVoice Q8 nativo (teste privado) | ~4 GB livres e ~945 MB de pesos | Varia conforme CPU/Vulkan |
 | GPU | Opcional; ainda não usada no render nem na voz | — |
 
 ## Ainda falta

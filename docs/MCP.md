@@ -68,7 +68,7 @@ São dois caminhos, só isso:
 
 **Quem narra não se decide aqui.** `narrationBy` começa `null`. Na etapa Narração o agente chama `voice_options` e combina com você:
 
-- **Voz de IA:** no VoxCPM2 é a sua voz clonada. No [OmniVoice experimental](OMNIVOICE.md), há também o preset Portuguese Explainer; apenas testes privados não comerciais, com `privateTest: true` na geração. Só existe com um perfil gravado em **Minha voz** (barra lateral, cerca de 60 s de leitura). O agente confirma com `project_flow_set narrationBy: "ai"` antes de `narration_generate`; sem perfil, o app e o servidor recusam (`VOICE_PROFILE_REQUIRED`).
+- **Voz de IA:** [OmniVoice nativo](OMNIVOICE.md) oferece clonagem autorizada e preset Portuguese Explainer; apenas testes privados não comerciais, com `privateTest: true` na geração. Só existe com um perfil gravado em **Minha voz** (barra lateral, cerca de 60 s de leitura). O agente confirma com `project_flow_set narrationBy: "ai"` antes de `narration_generate`; sem perfil, o app e o servidor recusam (`VOICE_PROFILE_REQUIRED`).
 - **Você grava:** `narrationBy: "creator"`. O agente não gera voz (`narration_generate` recusa). Você grava e monta a narração no app (Narração → Gravar → Montar narração), e ele continua com `narration_transcribe`.
 
 Para mudar no meio do caminho, o agente usa `project_flow_set`.

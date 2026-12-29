@@ -298,6 +298,7 @@ export class SetupService {
   }
 
   async #discardPartial(item) {
+    if(item.kind==='omnivoice'){const runtime=new OmniVoiceRuntime({toolsDirectory:this.toolsDirectory});await Promise.all(runtime.models.map(file=>rm(file+'.partial',{force:true})));return;}
     if (!item.destination) return;
     await rm(`${await this.destination(item)}.partial`, { force: true });
   }

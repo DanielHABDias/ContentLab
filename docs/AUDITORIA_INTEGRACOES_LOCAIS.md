@@ -18,13 +18,13 @@ A auditoria do histórico APT também encontrou bibliotecas trazidas nas instala
 
 Referência inspecionada: Voicebox commit `8af7efe` (manifesto desktop 0.6.0). Foram comparados os backends Qwen3-TTS e Chatterbox, a fragmentação de texto, a normalização de áudio e os recursos presentes no checkout. Oferecer mais motores não demonstra maior fidelidade para uma voz específica. O módulo `qwen_llm_backend.py` trata de LLM, não de síntese de voz.
 
-O Content Lab já possui implementação independente de clonagem VoxCPM2, pacote 2.0.3 e pesos `openbmb/VoxCPM2` na revisão `7936080b41163874f38610f46f438e2c0757f9fd`. O adaptador fornece a mesma amostra como `prompt_wav_path` e `reference_wav_path`, junto da transcrição em `prompt_text`: o caminho que a documentação do modelo chama de **Ultimate Cloning**, recomendado para maior similaridade. Os defaults efetivos do pacote instalado são CFG 2, dez passos de inferência, normalização/denoise desativados e retry de casos ruins habilitado (até três tentativas, razão 6). A saída é 48 kHz. O modelo carrega com `local_files_only=True`; a geração não depende do checkout Voicebox.
+Historicamente, o Content Lab tinha implementação independente de clonagem VoxCPM2 (retirada em favor do OmniVoice nativo), pacote 2.0.3 e pesos `openbmb/VoxCPM2` na revisão `7936080b41163874f38610f46f438e2c0757f9fd`. O adaptador fornece a mesma amostra como `prompt_wav_path` e `reference_wav_path`, junto da transcrição em `prompt_text`: o caminho que a documentação do modelo chama de **Ultimate Cloning**, recomendado para maior similaridade. Os defaults efetivos do pacote instalado são CFG 2, dez passos de inferência, normalização/denoise desativados e retry de casos ruins habilitado (até três tentativas, razão 6). A saída é 48 kHz. O modelo carrega com `local_files_only=True`; a geração não depende do checkout Voicebox.
 
 Fontes e pontos de implementação:
 
 - [Documentação oficial do modelo na revisão instalada](https://huggingface.co/openbmb/VoxCPM2/blob/7936080b41163874f38610f46f438e2c0757f9fd/README.md).
 - [Voicebox no snapshot auditado](https://github.com/jamiepine/voicebox/tree/8af7efe).
-- `tools/voxcpm/contentlab_voice.py`: clonagem local com referência/transcrição completas.
+- Adaptador VoxCPM2 removido; [OmniVoice nativo](OMNIVOICE.md) é o único motor sintético atual.
 - `src/audio/narration-service.js`: geração por bloco, cache por modo/perfil, orçamento de memória e montagem/tratamento.
 - `src/core/voice-modes.js` e `src/setup/dependency-catalog.js`: modos, runtimes próprios e revisões fixadas.
 

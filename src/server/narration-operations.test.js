@@ -193,7 +193,7 @@ test('excluir perfil mostra relatório e remove takes gerados e a montagem que o
   const result = await service.voiceProfileDelete({ profileId: profile.id, confirm: true });
   expect(result).toMatchObject({ deleted: true, failures: [] });
   const after = await service.narrationState({ path: project.path });
-  expect(after.profiles).toEqual([]);
+  expect(after.profiles.map(p=>p.kind)).toEqual(['design']);
   expect(after.narration.takes.map(take => take.origin)).toEqual(['import']);
   expect(after.narration.assembled).toBeNull();
   expect((await service.inspectProject(project.path)).project.media).toEqual([]);
@@ -492,7 +492,7 @@ test('biblioteca grava o áudio já filtrado pelo microfone sem criar perfil, jo
     const { clip } = await saved.json();
     expect(clip).toMatchObject({ origin: 'recording', name: 'CTA gravada', durationSeconds: 1 });
     expect(await (await upload(id, body)).json()).toEqual({ clip });
-    expect(await service.voiceStudio()).toMatchObject({ profiles: [], recordedClips: [clip] });
+    expect(await service.voiceStudio()).toMatchObject({ profiles: [expect.objectContaining({kind:"design"})], recordedClips: [clip] });
     const downloaded = await fetch(api + 'clip-file?clip=' + clip.id);
     expect(downloaded.headers.get('content-type')).toBe('audio/wav');
     const expected = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-af', 'pan=mono|c0=c1', '-f', 'f32le', '-']);

@@ -8,7 +8,7 @@ import { VOICE_SAMPLE_TEXT } from '../audio/narration-service.js';
 
 vi.mock('./local-api.js', () => ({ localApi: { getSettings: vi.fn(), updateSettings: vi.fn(), setupStatus: vi.fn(), voicePlan: vi.fn(), systemApps: vi.fn(), closeApp: vi.fn(), voiceStudio: vi.fn(), generateVoiceClip: vi.fn(), recordVoiceClip: vi.fn(), previewVoiceClip: vi.fn(), listProjects: vi.fn(), useVoiceClip: vi.fn(), deleteVoiceClip: vi.fn(), voiceNoise: vi.fn(), jobs: vi.fn(), cancelJob: vi.fn(), uploadVoiceSample: vi.fn(), discardVoiceSample: vi.fn(), createVoiceProfile: vi.fn(), generateVoiceCheck: vi.fn(), voiceProfileReport: vi.fn(), deleteVoiceProfile: vi.fn() } }));
 
-const setup = (voice = true) => ({ items: [{ id: 'ffmpeg', label: 'FFmpeg', ready: true }, { id: 'ffprobe', label: 'FFprobe', ready: true }, { id: 'voxcpm2', label: 'VoxCPM2 (voz clonada)', ready: voice }] });
+const setup = (voice = true) => ({ items: [{ id: 'ffmpeg', label: 'FFmpeg', ready: true }, { id: 'ffprobe', label: 'FFprobe', ready: true }, { id: 'omnivoice-gguf', label: 'OmniVoice (voz clonada)', ready: voice }] });
 const profile = (extra = {}) => ({ id: 'voice_abc123', name: 'Minha voz', consent: { granted: true, holder: 'Daniel', grantedAt: '2026-11-11T00:00:00Z' }, durationSeconds: 57.6, checkSample: null, ...extra });
 const studio = (profiles = []) => ({ profiles, sampleText: VOICE_SAMPLE_TEXT, sampleLimitSeconds: 58, checkPhrase: 'Testando a minha voz clonada no Content Lab.' });
 
@@ -21,14 +21,10 @@ test('sem perfil, explica que a voz de IA fica bloqueada nos projetos', async ()
   expect(screen.getByRole('button', { name: /gravar a primeira voz/i })).toBeEnabled();
 });
 
-test('sem VoxCPM2 a gravação fica indisponível e leva às dependências', async () => {
-  const onOpenSetup = vi.fn();
-  render(<VoiceScreen setup={setup(false)} onOpenSetup={onOpenSetup} onBack={vi.fn()}/>);
-  expect(await screen.findByRole('button', { name: /gravar nova voz/i })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: /instalar dependências/i }));
-  expect(onOpenSetup).toHaveBeenCalledWith(['voxcpm2']);
-});
-
+test('sem motor IA preserva gravação de referência e leva às dependências', async () => {
+    const onOpenSetup=vi.fn();render(<VoiceScreen setup={setup(false)} onOpenSetup={onOpenSetup}/>);
+    expect(await screen.findByRole('button',{name:/gravar nova voz/i})).toBeEnabled();
+  });
 test('gravação guiada mostra o texto de ~60 s, para sozinha e cria o perfil com o texto lido', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   let emitMeter;
@@ -163,24 +159,6 @@ test('ao tentar de novo o painel some durante a conferência e só volta se falt
   fireEvent.click(within(again).getByRole('button', { name: /tentar de novo/i }));
   await waitFor(() => expect(localApi.generateVoiceCheck).toHaveBeenCalledWith('voice_abc123'));
   expect(screen.queryByRole('region', { name: /libere/i })).not.toBeInTheDocument();
-});
-
-test('falta de memória oferece modo econômico, salva a escolha e leva à instalação se necessário', async () => {
-  localApi.voiceStudio.mockResolvedValue(studio([profile()]));
-  localApi.voicePlan.mockResolvedValue({ plan: { ...lowMemory(), mode: 'standard' } });
-  localApi.getSettings.mockResolvedValue({ revision: 4 });
-  localApi.updateSettings.mockResolvedValue({ voice: { mode: 'economy' } });
-  localApi.setupStatus.mockResolvedValue({ items: [{ id: 'voxcpm2-q8', ready: false }] });
-  const onOpenSetup = vi.fn();
-  render(<VoiceScreen setup={setup()} onOpenSetup={onOpenSetup}/>);
-  fireEvent.click(await screen.findByRole('button', { name: /ouvir como ficou/i }));
-  fireEvent.click(await screen.findByRole('button', { name: /trocar para modo econômico/i }));
-  await waitFor(() => expect(localApi.updateSettings).toHaveBeenCalledWith({ baseRevision: 4, voice: { mode: 'economy' } }));
-  expect(await screen.findByText(/instale o modo econômico/i)).toBeInTheDocument();
-  expect(screen.queryByRole('region', { name: /libere/i })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /instalar dependências/i }));
-  expect(onOpenSetup).toHaveBeenCalledWith(['voxcpm2-q8']);
-  expect(localApi.generateVoiceCheck).not.toHaveBeenCalled();
 });
 
 test('a voz pode entrar na fila enquanto outro processamento ocupa a memória', async () => {

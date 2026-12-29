@@ -12,7 +12,7 @@ Content Lab é um app local. Nada é enviado para fora do computador, exceto dow
 | Caminhos de projeto e mídia | Escrita fora das raízes | Tudo é escrito dentro da pasta do projeto ou das raízes de Configurações. Os nomes de arquivo são sanitizados e as prévias são servidas só por nome validado por regex. Os arquivos do kit (aba Documentação) só saem de `assets/kit/sfx` e `assets/kit/fonts` (`GET /api/v1/brand/file?kind=sfx|font`), e apenas com nomes que constam do catálogo. | testes de mídia, edição, narração e `http-server.test.js` |
 | URLs (yt-dlp) | Mídia sem direitos ou binário malicioso | Exige confirmar os direitos. O yt-dlp tem versão fixada e SHA-256 verificado. | `media-operations.test.js` |
 | Componentes TSX | Execução arbitrária no processo principal | Allowlist de imports. Transpila e renderiza em processo filho com `--max-old-space-size`, `PATH`/`HOME` mínimos e timeout. | `component-registry` / runtime |
-| FFmpeg, ffprobe, whisper, VoxCPM2, yt-dlp, git/cmake | Travar, consumir memória, ou injeção de shell | Sempre `execFile`/`spawn` sem shell, com timeout, `maxBuffer` e cancelamento. O render manda SIGTERM e depois SIGKILL após 5 s, com timeout de 6 h (`CONTENTLAB_RENDER_TIMEOUT_MS`). A voz roda sob `systemd-run MemoryMax`. Os temporários (`.partial`, staging, textos de legenda) são removidos em caso de erro. | testes de render e narração |
+| FFmpeg, ffprobe, whisper, OmniVoice, yt-dlp, git/cmake | Travar, consumir memória, ou injeção de shell | Sempre `execFile`/`spawn` sem shell, com timeout, `maxBuffer` e cancelamento. O render manda SIGTERM e depois SIGKILL após 5 s, com timeout de 6 h (`CONTENTLAB_RENDER_TIMEOUT_MS`). A voz roda sob `systemd-run MemoryMax`. Os temporários (`.partial`, staging, textos de legenda) são removidos em caso de erro. | testes de render e narração |
 | Perfis de voz | Clonar voz de terceiros | Exige consentimento explícito e o nome do titular. Sem consentimento válido, a geração é recusada (`CONSENT_REQUIRED`). Só são usados modelos com licença comercial. | `narration-service.test.js` |
 | Relatórios | Vazar dados pessoais | O "Sobre e diagnóstico" troca a pasta pessoal por `~` e não inclui títulos, roteiros, caminhos de projeto nem perfis de voz. | `local-application-service.test.js` |
 
@@ -43,7 +43,7 @@ Nada expira sozinho: o Content Lab avisa sobre os limites de disco em Configura�
 | Modelo Whisper large-v3 (parte do item “Whisper large-v3”, junto com o whisper.cpp) | MIT | Baixados com consentimento (cerca de 3 GB) | Possível, mas são baixados sob demanda pelo tamanho |
 | Silero VAD v5.1.2 (parte do item “Whisper large-v3”) | MIT | Baixado com consentimento (885 KB), SHA-256 fixado | Sim, com o aviso de licença |
 | DeepFilterNet3 `deep-filter` 0.5.6 (“Limpeza de voz com IA”) | MIT ou Apache-2.0 | Baixado com consentimento (36 MB, Linux x64), SHA-256 fixado | Sim, com o aviso de licença |
-| VoxCPM2 | Apache-2.0 | Baixado com consentimento | Sim, com NOTICE. O uso comercial é permitido. |
+| OmniVoice GGUF Q8 | MIT runtime; pesos CC-BY-NC-4.0 e termos tokenizer | Aceite privado e checksum fixo | **Não** para finalidade comercial |
 | PyTorch | BSD-3-Clause | pip no venv isolado | Baixado sob demanda |
 | Inter e Barlow Condensed | OFL-1.1 | npm `@fontsource` (no bundle) | Sim |
 | Dependências npm de produção | Verificadas pelo `npm audit --omit=dev` a cada etapa | — | — |
@@ -57,4 +57,4 @@ DeepFilterNet3 roda no AudioWorklet do navegador. Motor e pesos são servidos do
 
 ### OmniVoice experimental
 
-O adaptador se conecta exclusivamente ao VoiceStudio 0.6.3 em loopback, sem redirects. Antes de enviar a fala ou o trecho autorizado verifica sincronização na nuvem, telemetria e relatórios de diagnóstico desligados, versão, Q8_0 instalado/fixo e termos aceitos. A referência curta e o texto passam somente ao backend local do VoiceStudio, que mantém seu próprio histórico local. Excluir um perfil no Content Lab não remove automaticamente esse histórico. O modo é de teste privado não comercial; saídas marcadas com direitos pendentes no fluxo de mídia. Veja [OMNIVOICE.md](OMNIVOICE.md).
+O runtime MIT executa localmente via stdin, sem shell, sem API externa. A referência e sua transcrição ficam em arquivos temporários locais; pesos verificados, licença privada e cache separado por idioma. Não depende de VoiceStudio.

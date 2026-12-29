@@ -104,7 +104,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
             <button className="mini-button" disabled={resources.busy || running || Boolean(missing.length) || profile.available===false} onClick={() => check(profile)}><Play size={15} aria-hidden="true"/> {profile.checkSample ? 'Gerar de novo' : 'Ouvir como ficou'}</button>
           </div>
         </div>
-        {profile.available===false && <p className="field-hint">A referência excede a janela do OmniVoice. Crie um perfil com um trecho curto transcrito.</p>}
+        {profile.available===false && <p className="field-hint">{state.voiceMode==='manual'?'Gravação manual selecionada; perfil preservado.':'A referência excede a janela do OmniVoice. Crie um perfil com um trecho curto transcrito.'}</p>}
         {profile.referenceSelection && <small>Trecho escolhido: {profile.referenceSelection.start.toFixed(1)}–{profile.referenceSelection.end.toFixed(1)} s da gravação de {profile.referenceSelection.durationSeconds.toFixed(1)} s.</small>}
       </li>)}</ul> : <div className="empty-state voice-empty">
         <strong>Nenhuma voz gravada ainda.</strong>

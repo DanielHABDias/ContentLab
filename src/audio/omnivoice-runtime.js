@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { chmod, copyFile, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
@@ -47,6 +47,37 @@ export class OmniVoiceRuntime {
   try{
    let existing=false;
    try{const r=await this.run(this.binary,['--help'],{signal,timeout:10000});existing=/omnivoice\.cpp 040c8b3\b/.test(r.stdout+r.stderr);}catch{}
+   // Optional authenticated release in the user's private Content Lab repository.
+   // GitHub CLI credentials remain in gh; never embed a token or expose it to synthesis.
+   if(!existing && process.arch==='x64' && ['linux','win32'].includes(this.platform)){
+    const filename='omnivoice-040c8b3-'+this.platform+'-x64.tar.gz';
+    const release='omnivoice-runtime-040c8b3';
+    const repo='DanielHABDias/ContentLab';
+    try{
+     onPhase('Procurando runtime pré-compilado verificado do Content Lab');
+     const opts={signal,timeout:10*60_000,maxBuffer:1024*1024,windowsHide:true};
+     const info=JSON.parse((await this.run('gh',['api','repos/'+repo+'/releases/tags/'+release],opts)).stdout);
+     const asset=info.assets.find(a=>a.name===filename);
+     if(!/^sha256:[a-f0-9]{64}$/.test(asset?.digest||''))throw Error('Release sem digest oficial.');
+     await this.run('gh',['release','download',release,'--repo',repo,'--pattern',filename,'--dir',staging],opts);
+     const archive=path.join(staging,filename);
+     if(!await verified(archive,{size:asset.size,sha256:asset.digest.slice(7)}))throw Error('Checksum do runtime pré-compilado não confere.');
+     const list=(await this.run('tar',['-tzf',archive],opts)).stdout.split(/\r?\n/).filter(Boolean);
+     const allowed=new Set(['.','./','./LICENSE','./LICENSE-GGML','./omnivoice-tts','./omnivoice-tts.exe']);
+     if(list.some(entry=>!allowed.has(entry)))throw Error('Arquivo inesperado no runtime.');
+     const verbose=(await this.run('tar',['-tvzf',archive],opts)).stdout.split(/\r?\n/).filter(Boolean);
+     if(verbose.some(entry=>!/^[-d]/.test(entry)))throw Error('Runtime contém links ou entradas não regulares.');
+     const unpack=path.join(staging,'release');await mkdir(unpack);
+     await this.run('tar',['-xzf',archive,'-C',unpack],opts);
+     const candidate=path.join(unpack,path.basename(this.binary));
+     const version=await this.run(candidate,['--help'],opts);
+     if(!/omnivoice\.cpp 040c8b3\b/.test(version.stdout+version.stderr))throw Error('Versão do runtime não confere.');
+     await mkdir(this.runtime,{recursive:true});await copyFile(candidate,this.binary);
+     if(this.platform!=='win32')await chmod(this.binary,0o755);
+     for(const license of ['LICENSE','LICENSE-GGML'])await copyFile(path.join(unpack,license),path.join(this.runtime,license));
+     existing=true;
+    }catch(error){if(signal?.aborted)throw error;onPhase('Runtime distribuído indisponível; compilação local');}
+   }
    if(!existing){
     const src=path.join(staging,'source'),build=path.join(src,'build');
     const doRun=(cmd,args)=>this.run(cmd,args,{signal,timeout:60*60_000,maxBuffer:16*1024*1024,windowsHide:true});

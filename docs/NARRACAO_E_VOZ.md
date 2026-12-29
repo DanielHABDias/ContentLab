@@ -48,26 +48,9 @@ Montar os takes não inicia a transcrição. Com o WAV final montado, o botão *
 
 O [roteiro em capítulos e blocos](ROTEIRO.md) vira um take por bloco `narration`, na ordem dos capítulos e blocos. Só `text` é enviado à voz: títulos de capítulo/bloco, `scene` (cena/som original), `direction` e fontes nunca são narrados. IDs estáveis preservam o cache ao mover ou renomear. Projetos antigos continuam usando os parágrafos de Abertura, Desenvolvimento e Payoff até a primeira edição em blocos. `voice.generate` exige `voice.synthetic` (VoxCPM2 instalado), roda uma geração por vez no computador (`VOICE_BUSY`), cena a cena, com fase, estimativa pela velocidade medida e cancelamento. Cada take gerado guarda `sceneId`, `profileId` e uma chave SHA-256 de modelo + perfil + amostra + texto de referência + texto da cena: gerar de novo reaproveita as cenas iguais e só refaz as que mudaram; takes cujo texto mudou aparecem como desatualizados.
 
-## Modelo escolhido: VoxCPM2
+## Motor sintético único
 
-`VoxCPM2` (OpenBMB, Apache-2.0, uso comercial permitido) é o motor padrão de voz clonada. Há também [OmniVoice GGUF Q8 experimental](OMNIVOICE.md), somente para testes privados não comerciais. Ele usa a amostra **e o texto exato lido nela** ("ultimate cloning"), por isso o perfil exige `referenceText`.
-
-### Recursos dinâmicos
-
-`src/setup/hardware.js` lê RAM total e disponível, swap, núcleos, AVX2/AVX-512/bf16, GPU NVIDIA (VRAM e CUDA do driver), AMD (gfx e ROCm) e Apple Silicon, e `planVoiceRuntime` decide:
-
-- dispositivo e build do PyTorch: CPU (`torch 2.15.0`, validada), CUDA `cu130`/`cu128`/`cu126` conforme o driver e ≥ 8 GB de VRAM, ROCm 7.1 só para gfx suportados, MPS no Mac (builds de GPU ainda não validadas);
-- núcleos: todos menos ~25% (mínimo 2) reservados ao sistema;
-- teto de memória: entre o necessário (11,5 GB em CPU) e a RAM livre menos 0,5 GB, sem passar de RAM total − reserva;
-- `unsupported` quando a RAM total não comporta; `needs-free-memory` quando falta RAM livre agora.
-
-`VoxCPMVoice` executa cada geração via `systemd-run --user --scope -p MemoryMax=… -p MemorySwapMax=0 nice -n 15` no Linux. Se o processo exceder o limite, ele é encerrado e o usuário recebe `MEMORY_LIMIT`. A velocidade real medida recalibra a estimativa por máquina (`setup-state.json`).
-
-### Marca d'água
-
-O VoxCPM2 não declara marca d'água. O canal deve continuar sinalizando conteúdo sintético realista conforme as regras do YouTube, e o consentimento do titular continua obrigatório.
-
-A validação auditiva final continua exigindo corpus PT-BR autorizado no hardware do usuário antes de declarar qualidade de produção.
+[OmniVoice GGUF Q8 nativo](OMNIVOICE.md) é destinado somente a testes privados não comerciais. Usa referência autorizada com transcrição exata ou preset Portuguese Explainer, sem serviço separado. Reserva inicial de 4 GB livres, preflight e fila; não impõe teto rígido. O áudio original é preservado.
 
 ## “Minha voz”: gravar o perfil (fora dos projetos)
 
@@ -92,7 +75,7 @@ Em **Minha voz → Falas reutilizáveis → Nova fala**, escolha **Gravar minha 
 - **Voz de IA (sua voz clonada)**: só aparece habilitada quando existe ao menos um perfil em Minha voz. Sem perfil, o rádio fica desabilitado, a tela explica por quê e oferece o atalho para Minha voz; o servidor também recusa (`VOICE_PROFILE_REQUIRED`) tanto em `createProject` quanto em `project.update`, venha a chamada da interface, da CLI ou do MCP.
 - **Eu gravo**: a pessoa grava ou importa os takes na própria etapa e a seção de voz clonada some da tela.
 
-No VoxCPM2, a narração por IA é a voz clonada da pessoa com consentimento registrado. Em [OmniVoice GGUF Q8 experimental](OMNIVOICE.md), há também o preset Portuguese Explainer, exclusivamente para testes privados não comerciais.
+O OmniVoice permite voz clonada com consentimento e preset Portuguese Explainer, exclusivamente para testes privados não comerciais.
 
 ## Liberar memória para a voz clonada
 
@@ -104,23 +87,12 @@ O painel mostra quanto falta e os programas do usuário que mais usam RAM (`src/
 
 ## Modos de voz
 
-Em **Configurações → Voz de IA**, a pessoa escolhe um modo global, usado tanto pela narração dos projetos quanto por “Ouvir como ficou”. A escolha persiste em `settings.json`, com revisão otimista; configurações antigas continuam no modo Padrão. Mudar pastas ou limites preserva a escolha. Áudios anteriores não são apagados, mas o cache de novas gerações distingue o modo utilizado.
-
-| Modo | Execução | Reserva em CPU |
-|---|---|---|
-| Padrão | VoxCPM2 original, PyTorch/BF16 | 11,5 GiB |
-| Econômico | VoxCPM2 com BaseLM Q8 e parte acústica F16, llama.cpp-omni em CPU | 10,5 GiB |
-
-O modo econômico mantém o perfil e o texto completo da referência. Não encurta a amostra nem reduz os passos de difusão. A saída é decodificada em streaming com contexto e só é promovida depois de validar duração e WAV 48 kHz mono. A reserva de memória é de 10,5 GiB no modo econômico; falta de memória encerra a geração sem recorrer a swap.
-
-O modo econômico tem instalação própria em Dependências: motor compilado do commit `e1047e121ee83cfa70865c0e4d7ebfb858c2cc69` de `tc-mb/llama.cpp-omni`, com bibliotecas estáticas e CPU, e dois pesos do repositório `DennisHuang648/VoxCPM2-GGUF`, revisão `169f64d8b98bbaab1761e4ca3a83e6af653456cc`. Os downloads somam 3.552.406.272 bytes, possuem SHA-256 fixado no catálogo e passam pelo mesmo instalador com consentimento, progresso, retomada e verificação. O modo Padrão continua disponível.
-
-Quando o modo Padrão não cabe na RAM, o painel também oferece **Trocar para modo econômico**. O clique salva a preferência e fecha o painel; se faltar a instalação, mostra o atalho para Dependências. A pessoa tenta gerar novamente, com o modo escolhido. No modo Econômico o painel continua permitindo fechar aplicativos e tentar de novo, sem oferecer uma troca para o mesmo modo.
+Gravação manual é o padrão e perfis/takes antigos permanecem. Em Configurações, habilite OmniVoice com confirmação de finalidade privada, escolha idioma e Auto/CPU. O painel de memória permite liberar RAM e tentar novamente, sem trocar pesos.
 
 ### Limpeza automática e ruído do ambiente
 
 Em **Minha voz**, a calibração de ambiente grava dez segundos sem fala, separadamente da referência da voz de IA. Regrave a calibração se mudar de microfone, ganho físico ou ruído constante do quarto. O computador não lê o ajuste do botão físico. O perfil é local, não é enviado a serviços externos, e pode ser ouvido ou apagado.
 
-A captura preserva o original. O resultado parte do canal bruto, aplica o perfil compatível quando houver e roda DeepFilterNet3 uma vez. Referências novas são limpas antes da conferência, sem cortar pausas; perfis já cadastrados não são alterados. Na montagem, os ajustes manuais são ritmo de pausas e volume geral. Uma voz gerada não recebe nova supressão de ruído.
+A captura preserva o original. O resultado parte do canal bruto, aplica o perfil compatível quando houver e roda DeepFilterNet3 uma vez. Referências novas preservam o áudio original e selecionam trecho transcrito de 3–20 s; perfis cadastrados não são alterados. Na montagem, os ajustes manuais são ritmo de pausas e volume geral. Uma voz gerada não recebe nova supressão de ruído.
 
 Para migrar um perfil já validado no laboratório local, com o app parado e sem calibração concorrente: `node scripts/import-audio-lab-noise.mjs <pasta .noise-profiles do lab> <raiz de dados do app> <id do perfil>`. O comando verifica o WAV antes de copiar, não apaga a origem e não edita as referências de voz.
