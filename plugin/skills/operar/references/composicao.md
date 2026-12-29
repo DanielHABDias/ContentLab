@@ -2,10 +2,18 @@
 
 O vídeo é um plano de beats em ordem e contíguos (`contentlab-motion-v1`). Mídia entra como `media:<id>`.
 
-1. Importe só a mídia autorizada exigida pela composição. Texto, forma e código podem ser usados sem personagem, trilha ou mídia.
+1. Escolha a mídia pertinente à narrativa e importe os ativos adequados com origem e direitos registrados. Combine imagens, PNGs, ilustrações, vídeo e código; não exija recriação de materiais existentes. Texto, formas e código também podem ser usados sem mídia quando bastarem.
 2. Com voz montada, ler os tempos reais em `narration_transcript`.
 3. Consulte `motion_components` com `{"busca":"card","detalhes":true}`. Exemplo completo em `motion_kit` com `{"cenas":["livre"]}`. Ordene camadas de trás para frente. Use `motion_plan_get` antes de editar e preserve os demais beats, áudio e opções ao enviar o plano completo com `motion_plan_set` e `baseRevision`. Use `motion_plan_auto` só para reproduzir o fluxo legado a pedido, pois grava no projeto.
 4. Abra os PNG de `motion_preview` com `seconds` nos pontos de entrada, leitura e saída.
+
+## Direção visual e mídia externa
+
+Uma edição autoral é a combinação original de roteiro, argumento, seleção, composição, movimento e montagem; não exige desenhar cada pessoa, personagem ou objeto em código. Quando o assunto central for uma pessoa, personagem, obra, objeto ou evento, represente-o de forma reconhecível com imagens, PNGs transparentes, ilustrações ou trechos de vídeo diretamente pertinentes. Use ativos de terceiros cuja origem e base de uso estejam identificadas, incluindo arquivos fornecidos, licenças, autorizações ou exceções aplicáveis devidamente avaliadas. Para análises, selecione os trechos úteis à crítica ou explicação, sem usar material alheio como mero preenchimento. Não presuma licença por ter encontrado um arquivo na internet nem fair use automático por uma edição ser transformativa.
+
+Priorize mídia nítida e resolução adequada ao master, Full HD (1920×1080) ou superior quando disponível para vídeos horizontais Full HD. Preserve proporção e detalhes; não invente qualidade por upscale. Prefira PNG transparente quando a camada exigir recorte, vídeo quando o movimento real acrescentar informação e imagens estáticas quando forem suficientes. Integre-os com enquadramentos, tipografia, máscaras, câmera, animações e transições contínuas conforme a direção do canal. Não obrigue o editor a recriar mídia existente nem a utilizar um preset.
+
+Trechos de filmes, séries, animações e gameplay entram sem áudio original por padrão quando a voz e a trilha própria conduzem a montagem; use o áudio original apenas se for necessário e houver direito de uso compatível. Um filtro leve pode integrar cenas de filme/animação à linguagem visual; não é obrigatório e não altera direitos, não garante fair use nem evita Content ID. Para gameplay gravado, verifique as permissões da fonte e do jogo, preserve imagem limpa quando adequado e controle separadamente o som. Registre fontes, direitos e eventuais pendências antes da entrega. Preserve qualidade e legibilidade.
 
 Exemplo de beat para um plano novo
 
