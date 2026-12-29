@@ -24,7 +24,7 @@ Não incluídos (instalados pelo sistema ou baixados sob demanda em Dependência
 - zenity — LGPL-2.1+.
 - yt-dlp — Unlicense.
 - whisper.cpp — MIT; pesos Whisper large-v3 — MIT.
-- OmniVoice.cpp runtime — MIT (commit 040c8b3); pesos Q8 CC-BY-NC-4.0 e termos Higgs/Meta. Incluídos exclusivamente no pacote pessoal offline e release privada; licenças/atribuições em `licenses/omnivoice/`. VoxCPM2/PyTorch foram removidos do fluxo ativo; metadados antigos ficam preservados.
+- OmniVoice.cpp runtime — MIT (commit 040c8b3); pesos Q8 CC-BY-NC-4.0 e termos Higgs/Meta. Redistribuídos no pacote offline e release pública autorizada, para uso não comercial; licenças/atribuições em `licenses/omnivoice/`. VoxCPM2/PyTorch foram removidos do fluxo ativo; metadados antigos ficam preservados.
 
 Detalhes e riscos: `docs/SEGURANCA_E_PRIVACIDADE.md` no código-fonte.
 

@@ -18,7 +18,7 @@ CONTENTLAB_SIGNING_KEY=~/.config/contentlab-release/update-signing-key.pem \
   node scripts/package-linux.mjs --channel stable --base-url https://SEU-HOST/contentlab/stable/ --notes "O que mudou"
 ```
 
-Na máquina que empacota, o script baixa a release privada do runtime OmniVoice pelo `gh` autenticado, ou aceita `--runtime-archive <arquivo.tar.gz> --runtime-sha256 <digest>` de um build verificado. Falha se o executável/versão/licença não conferir. Quem instala não precisa de Git, CMake, Python ou VoiceStudio. O pacote pessoal offline inclui os dois pesos Q8 (~945 MB), verificados. Os arquivos ficam em release privada; não publique o repositório.
+Na máquina que empacota, o script baixa a release privada do runtime OmniVoice pelo `gh` autenticado, ou aceita `--runtime-archive <arquivo.tar.gz> --runtime-sha256 <digest>` de um build verificado. Falha se o executável/versão/licença não conferir. Quem instala não precisa de Git, CMake, Python ou VoiceStudio. O pacote offline inclui os dois pesos Q8 (~945 MB), verificados, e licenças nos arquivos do modelo. Release pública autorizada do Content Lab para testes não comerciais. O bundle Windows x64 inclui runtime/pesos (copie a pasta `omnivoice` à raiz de ferramentas do checkout; ainda não é um instalador completo do app).
 
 A pasta `release/` fica com três arquivos:
 

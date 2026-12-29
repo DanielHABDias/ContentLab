@@ -134,15 +134,16 @@ export class OmniVoiceRuntime {
     onPhase('Baixando/verificando '+item.name);
     if(!await verified(destination,item)){
      if(this.binary===this.bundledBinary && destination.includes(path.join('tools','omnivoice','models')) && !destination.startsWith(this.root+path.sep))throw Error('Peso embutido corrompido; reinstale o pacote verificado.');
-     const backup=path.join(staging,item.name);
+     const publicUrl='https://github.com/DanielHABDias/ContentLab/releases/download/omnivoice-runtime-040c8b3/'+item.name;
+     const progress=p=>onProgress({received:completed+p.received,total});
      try{
-      await this.run('gh',['release','download','omnivoice-runtime-040c8b3','--repo','DanielHABDias/ContentLab','--pattern',item.name,'--dir',staging],{signal,timeout:30*60_000,maxBuffer:1024*1024});
-      if(!await verified(backup,item))throw Error('Checksum da cópia privada incorreto.');
-      await mkdir(path.dirname(destination),{recursive:true});await copyFile(backup,destination);
+      await this.download({...item,url:publicUrl,destination,signal,onProgress:progress});
      }catch(error){
       if(signal?.aborted)throw error;
-      await this.download({...item,url:'https://huggingface.co/Serveurperso/OmniVoice-GGUF/resolve/'+WEIGHT_COMMIT+'/'+item.name,destination,signal,onProgress:p=>onProgress({received:completed+p.received,total})});
+      // The identical immutable SHA-256 is required for both sources.
+      await this.download({...item,url:'https://huggingface.co/Serveurperso/OmniVoice-GGUF/resolve/'+WEIGHT_COMMIT+'/'+item.name,destination,signal,onProgress:progress});
      }
+
     }
     completed+=item.size;onProgress({received:completed,total});
    }

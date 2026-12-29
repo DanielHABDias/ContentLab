@@ -9,4 +9,4 @@ Meta Llama 3 is licensed under the Meta Llama 3 Community License, Copyright © 
 Tokenizer source and agreement: https://huggingface.co/bosonai/higgs-audio-v2-tokenizer/blob/main/LICENSE
 Meta license source: https://github.com/meta-llama/llama3/blob/main/LICENSE
 Meta acceptable use policy: https://llama.meta.com/llama3/use-policy/
-Private, noncommercial evaluation only. Keep this repository/release private. Do not use for commercial production or improve other LLMs in violation of component terms.
+Publicly distributed for noncommercial evaluation only. The model data stays subject to all upstream licenses; no grant for commercial use is made. Do not use for commercial production or improve other LLMs in violation of component terms.
