@@ -83,3 +83,7 @@ jobs:
       - name: MCP real, revisão, pacote, PNG e MP4
         if: success() || steps.storage.outcome == 'failure'
         run: node scripts/qa-livre.mjs
+      - name: Pipeline MCP, TTS/ASR controlados, cena autoral e render final reais
+        env:
+          CONTENTLAB_PIPELINE_REAL_RENDER: '1'
+        run: npm test -- src/server/pipeline-operations.test.js

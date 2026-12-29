@@ -213,9 +213,32 @@ export function scriptLines(paragraph = '') {
   }).filter(line => line.text);
 }
 
+/** Keep speech generation bounded even if a script block contains a whole
+ * chapter. Prefer sentence boundaries, then words; never split reaction tags.
+ * A short block is passed to the engine unchanged. */
+export function splitSpeech(text, max = 360) {
+  const input = String(text).trim();
+  if (input.length <= max) return [input];
+  const chunks = [];
+  let current = '';
+  const append = part => {
+    const next = current ? current + ' ' + part : part;
+    if (next.length <= max) current = next;
+    else { if (current) chunks.push(current); current = part; }
+  };
+  for (const item of new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(input)) {
+    const sentence = item.segment.trim();
+    if (!sentence) continue;
+    if (sentence.length <= max) append(sentence);
+    else for (const token of sentence.match(/\[[^\]]+\]|\S+/g) || []) append(token);
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
 /** Chave de cache de uma cena gerada: muda se texto, perfil, amostra ou modelo mudarem. */
 export function generationKey({ model = OMNIVOICE_MODEL, profile, text, voiceStyle }) {
-  return createHash('sha256').update(JSON.stringify({ model, profile: profile.id, sample: profile.sampleSha256, reference: profile.referenceText, ...(profile.kind === 'design' ? { design: profile.instruct, seed: profile.seed } : {}), ...(voiceStyle?{voiceStyle}:{}), text: text.trim() })).digest('hex').slice(0, 32);
+  return createHash('sha256').update(JSON.stringify({ model, profile: profile.id, sample: profile.sampleSha256, reference: profile.referenceText, ...(profile.kind === 'design' ? { design: profile.instruct, seed: profile.seed } : {}), ...(voiceStyle?{voiceStyle}:{}), ...(splitSpeech(text).length > 1 ? { segmentation: 'sentence-words-360-v1' } : {}), text: text.trim() })).digest('hex').slice(0, 32);
 }
 
 const EMPTY = () => ({ schema: 'contentlab-narration-v1', revision: 0, takes: [], treatment: { ...DEFAULT_TREATMENT }, assembled: null });

@@ -576,14 +576,14 @@ export class ProductionOperations {
   }
 
   /** Transcreve a narração montada (Whisper) para legendas palavra a palavra. Devolve jobId. */
-  async transcribeNarration({ path: directory, force = false }) {
+  async transcribeNarration({ path: directory, force = false, language = 'pt' }) {
     const project = await readProjectDirectory(directory);
     const session = await new NarrationStore(directory).read();
     const narration = session.assembled?.mediaId && project.media.find(item => item.id === session.assembled.mediaId);
     if (!narration || session.assembled.outdated) throw Object.assign(new Error('Monte a narração atual antes de transcrever'), { code: 'NARRATION_MISSING' });
     const running = this.app.mediaOps.jobs.list({ projectPath: directory }).find(job => job.kind === 'transcription' && ['queued', 'running'].includes(job.state) && job.label.endsWith(narration.id));
     if (running) return { jobId: running.id, mediaId: narration.id };
-    const result = await this.app.mediaOps.transcribe({ path: directory, mediaId: narration.id, force, requireWords: true });
+    const result = await this.app.mediaOps.transcribe({ path: directory, mediaId: narration.id, force, requireWords: true, language });
     return result?.id ? { jobId: result.id, mediaId: narration.id } : { status: result.status, mediaId: narration.id };
   }
 
@@ -596,7 +596,7 @@ export class ProductionOperations {
     if (!narration || session.assembled.outdated) throw Object.assign(new Error('Monte a narração atual antes de consultar os tempos'), { code: 'NARRATION_MISSING' });
     const words = await this.#narrationWords(directory, narration);
     if (!words.length) throw Object.assign(new Error('Gere a transcrição com narration_transcribe (a montagem não transcreve)'), { code: 'WORDS_MISSING' });
-    return { mediaId: narration.id, model: 'whisper-large-v3', language: 'pt', total: words.length, offset, nextOffset: offset + limit < words.length ? offset + limit : null, words: words.slice(offset, offset + limit) };
+    return { mediaId: narration.id, model: 'whisper-large-v3', language: narration.transcript?.language || 'pt', total: words.length, offset, nextOffset: offset + limit < words.length ? offset + limit : null, words: words.slice(offset, offset + limit) };
   }
 
   /** Capítulos (um por trecho do roteiro) a partir dos tempos reais da narração montada. */

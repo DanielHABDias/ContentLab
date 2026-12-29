@@ -14,6 +14,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { sceneRegisterShape, sceneRenderShape } from '../core/custom-scenes.js';
 import { FLOW_STAGES } from '../core/contracts.js';
+import { pipelineShape } from '../server/pipeline-operations.js';
+import { SubscribeRequestSchema, UnsubscribeRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { registerMediaTools } from './mcp-media-tools.js';
 import { GRUPOS, PARTES, queryKit } from '../motion/kit-query.js';
 import { SFX_USE } from '../server/brand-docs.js';
@@ -49,13 +51,13 @@ async function openProject(path) { return api('/projects/open', { path }); }
 async function findJob(path, jobId) {
   if (jobId.startsWith('render_')) { const job = (await api('/render/jobs', { path })).jobs.find(item => item.id === jobId); return job && { id: job.id, kind: 'render', state: job.state, progress: job.progress, phase: job.phase, error: job.error, output: job.output }; }
   const job = (await api(`/jobs?path=${encodeURIComponent(path)}`)).jobs.find(item => item.id === jobId);
-  return job && { id: job.id, kind: job.kind, state: job.state, progress: job.progress, phase: job.progress?.phase, error: job.error, result: job.result };
+  return job && { id: job.id, kind: job.kind, state: job.state, progress: job.progress, phase: job.progress?.phase, error: job.error, code: job.code, result: job.result };
 }
 
 export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE === 'compact' } = {}) {
   const essential = new Set(['contentlab_status', 'contentlab_start', 'project_list', 'project_get', 'project_create',
     'media_list', 'media_import_files', 'video_analyze', 'motion_components', 'motion_knowledge', 'motion_plan_get',
-    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'render_start', 'queue_shutdown', 'job_status', 'job_wait', 'scene_register', 'scene_render']);
+    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'render_start', 'queue_shutdown', 'job_status', 'job_wait', 'scene_register', 'scene_render', 'pipeline_start']);
   const catalog = new Map();
   const tool = (server, name, description, shape, handler) => {
     const active = !compact || essential.has(name);
@@ -69,13 +71,14 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
       });
     } else if (active) register(server, name, description, shape, handler);
   };
-  const server = new McpServer({ name: 'content-lab', version: '2.1.0-rc.4' }, { instructions: [
+  const server = new McpServer({ name: 'content-lab', version: '2.1.0-rc.4' }, { capabilities: { resources: { subscribe: true } }, instructions: [
     'Content Lab produz vídeos localmente (ideia → título e thumbnail → roteiro → mídia → narração → edição → render). Nunca publica nada. Procedimento completo: skill contentlab:operar, quando instalada.',
     'Antes de project_create, uma pergunta: tudo automático (mode autonomous) ou etapa por etapa (mode review). Depois de criar ou retomar, contentlab_open com o path, para a pessoa acompanhar.',
     'Preencha em cada etapa o que project_get indica como `missing`. Em review, stage_wait_decision; stage_approve com userApproved=true só se a pessoa aprovar no chat. Em autonomous, stage_approve direto.',
     'Quem narra é decidido na ETAPA NARRAÇÃO: narrationBy começa null. Chame voice_options; se voice_options não tiver perfil disponível só resta narrationBy="creator". Montar a narração não transcreve: rode narration_transcribe + job_wait (Whisper large-v3) no áudio final e leia narration_transcript antes de editar. Sem isso, Narração e Edição não são aprovadas.',
     'Use contentlab_tools para buscar ou ativar comandos adicionais. Edição: motion_knowledge com escopo do canal (memória é referência, pedido atual vence); scene_register + scene_render para TSX autoral completo (2D/2.5D/3D), job_wait importa a cena como mídia. motion_components e presets são opcionais; motion_plan_set → motion_preview.',
     'queue_shutdown: consulte status livremente; arm com userApproved=true somente quando a pessoa pedir expressamente desligar o computador após a fila, nunca por inferência nem como parte de um fluxo automático. disarm cancela.',
+    'Fluxo antecipado: pipeline_start recebe plano com âncoras por frase e cenas TSX registradas, gera/alinha a voz, resolve tempos reais, renderiza e entrega localmente. Respeita revisão; ambiguidade para sem inventar tempos. Consulte job_status depois; cliente compatível pode assinar contentlab://pipeline/jobs para notificações de mudança, sem garantia de despertar a IA.',
     'Trabalhos longos devolvem jobId: use job_wait. Render é diferente: render_start só envia à fila. Avise e encerre o turno, inclusive em autonomous; não use job_wait para acompanhar render nem prometa avisar; espere a pessoa voltar ao chat. Aí, um job_status; se concluído, confira o MP4 e siga para deliverable_build e project_export.',
   ].join('\n') });
 
@@ -319,7 +322,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
 
   tool(server, 'narration_transcript', 'Lê palavras com início/fim reais em segundos da narração montada (Whisper large-v3 completo, pt). Use antes de editar para posicionar imagens, cortes e legendas; títulos, descrições de cena e direção não entram na voz. Paginação por offset/limit; nextOffset=null termina.', { path: projectPath, offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(1000).default(500) }, async args => api('/production/narration-transcript', args));
 
-  tool(server, 'narration_transcribe', 'Gera, refaz ou retoma a transcrição da narração montada com Whisper large-v3 completo (local). Só conclui com tempos reais por palavra. Devolve jobId (use job_wait); leva cerca de 3× a duração do áudio em CPU.', { path: projectPath, force: z.boolean().default(false) }, async args => api('/production/transcribe-narration', args));
+  tool(server, 'narration_transcribe', 'Gera, refaz ou retoma a transcrição da narração montada com Whisper large-v3 completo (local, pt ou en). Só conclui com tempos reais por palavra. Devolve jobId (use job_wait); leva cerca de 3× a duração do áudio em CPU.', { path: projectPath, force: z.boolean().default(false), language: z.enum(['pt','en']).default('pt') }, async args => api('/production/transcribe-narration', args));
 
   tool(server, 'scene_register', 'Registra código próprio/autorizado de uma cena livre JSX/TSX React, Remotion e Three.js/R3F; recebe source ou sourceFile dentro do projeto. Componentes do kit são opcionais. Export default ou nomeado; snapshot imutável, sem executar o código no registro.', sceneRegisterShape, async args => api('/edit/register-scene', args));
 
@@ -365,6 +368,9 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     postId: postId.optional(), path: projectPath.optional().describe('Opcional: projeto de vídeo a vincular (thumbnail da divulgação e personagem).'), ...postInputSchema.shape, tipo: postInputSchema.shape.tipo.optional().describe('Obrigatório ao criar um post novo; ao regenerar, o salvo é mantido.'),
     nome: z.string().max(60).optional().describe('Nome do post novo (aparece na lista da aba Posts).'),
   }, async args => { const { post: _post, ...result } = await api('/posts/generate', args); return result; });
+
+  tool(server, 'pipeline_start', 'Enfileira produção dependente de voz, transcrição com tempos reais, cenas, edição, MP4 e kit. Prepare ideia/roteiro/embalagem/mídia e defina voz antes. Em review ou pauseAt, para no checkpoint sem aprovar por ninguém. O app não precisa do MCP aberto para continuar. Use job_status ao retomar; o recurso contentlab://pipeline/jobs oferece avisos se o cliente assinar.', pipelineShape,
+    async args => { const job = await api('/production/pipeline', args); return { jobId: job.id, state: job.state, nextAction: 'end_turn', resourceUri: 'contentlab://pipeline/jobs', hint: 'Produção enviada à fila. O Content Lab executa as dependências, sem nova chamada entre elas; informe a pessoa e encerre.' }; });
 
   tool(server, 'render_start', 'Envia o vídeo à fila persistente de render em segundo plano (full-hd ou hd). Ao confirmar, avise a pessoa e encerre o turno; não espere nem acompanhe porcentagens. A pessoa volta ao chat para retomar.', { path: projectPath, preset: z.enum(['full-hd', 'hd']).default('full-hd') }, async ({ path, preset }) => {
     const job = await api('/render/start', { path, presetId: preset });
@@ -426,6 +432,35 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     return { items: matches.slice(offset, offset + limit).map(([name, entry]) => ({ name, active: entry.active, use: entry.description.slice(0, 110) })),
       nextOffset: offset + limit < matches.length ? offset + limit : null };
   });
+  // Standard MCP resource subscription. This signals a connected/subscribed host,
+  // never starts a model turn. Status/results also survive the MCP disconnect.
+  const uri = 'contentlab://pipeline/jobs';
+  const pipelineJobs = async () => {
+    try { return { running: true, jobs: (await api('/jobs')).jobs.filter(item => item.kind === 'production.pipeline').map(({result, ...item}) => ({...item, result: result && {nextAction:result.nextAction, stage:result.stage, alignment:result.alignment, output:result.output, delivery:result.delivery?.directory}})) }; }
+    catch { return { running: false, jobs: [] }; }
+  };
+  server.registerResource('pipeline-jobs', uri, { description: 'Estado e resultados das produções encadeadas locais', mimeType: 'application/json' },
+    async () => ({ contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(await pipelineJobs()) }] }));
+  let timer = null, reading = false, last = null;
+  const stop = () => { clearInterval(timer); timer = null; last = null; };
+  const check = async () => {
+    if (reading || !timer) return;
+    reading = true;
+    try {
+      const value = await pipelineJobs();
+      const snapshot = JSON.stringify(value.jobs.map(job => [job.id, job.state, job.progress?.phase, job.finishedAt]));
+      const key = JSON.stringify([value.running, snapshot]);
+      if (timer && last !== key) { const changed = last !== null; last = key; if (changed) await server.server.sendResourceUpdated({ uri }); }
+    } catch { /* status remains available via job_status */ } finally { reading = false; }
+  };
+  server.server.setRequestHandler(SubscribeRequestSchema, async request => {
+    if (request.params.uri !== uri) throw new Error('Recurso desconhecido');
+    if (!timer) { timer = setInterval(() => void check(), 5000); timer.unref?.(); await check(); }
+    return {};
+  });
+  server.server.setRequestHandler(UnsubscribeRequestSchema, async request => { if (request.params.uri === uri) stop(); return {}; });
+  const onclose = server.server.onclose;
+  server.server.onclose = () => { stop(); onclose?.(); };
   return server;
 }
 

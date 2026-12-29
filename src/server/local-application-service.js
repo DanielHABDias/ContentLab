@@ -18,6 +18,7 @@ import { NarrationOperations } from './narration-operations.js';
 import { EditOperations } from './edit-operations.js';
 import { CustomSceneOperations } from './custom-scene-operations.js';
 import { PostOperations } from './post-operations.js';
+import { PipelineOperations } from './pipeline-operations.js';
 import { ProductionOperations } from './production-operations.js';
 import { BrandDocs } from './brand-docs.js';
 import { ActivityTracker, LifecycleError, SystemOpener, SystemTrash } from './project-lifecycle.js';
@@ -60,6 +61,7 @@ export class LocalApplicationService {
     this.editOps = new EditOperations(this);
     this.customScenes = new CustomSceneOperations(this);
     this.productionOps = new ProductionOperations(this);
+    this.pipelineOps = new PipelineOperations(this);
     this.postOps = new PostOperations(this);
     this.settingsStore = new SettingsStore(this.dataDirectory, this.defaults);
     this.settings = { revision: 0, roots: { ...this.defaults.roots }, limits: { ...this.defaults.limits } };
@@ -554,6 +556,7 @@ export class LocalApplicationService {
   productionSummary(input) { return this.productionOps.summary(input); }
   productionWait(input) { return this.productionOps.waitForDecision(input); }
   productionLive(input) { return this.productionOps.live(input); }
+  productionPipeline(input) { return this.pipelineOps.start(input); }
   productionDeliverable(input) { return this.productionOps.deliverable(input); }
   productionAudio(input) { return this.productionOps.audioLibrary(input); }
   productionScenes(input) { return this.productionOps.sceneSuggestions(input); }
@@ -690,6 +693,7 @@ export class LocalApplicationService {
   }
 
   async enqueueRender({ path: directory, outputDirectory, presetId = 'full-hd', aspectRatio }) {
+    if (this.mediaOps.jobs.hasPipeline(directory) && !this.workScheduler.ownsChildSlot()) throw new LifecycleError('PROJECT_BUSY', 'Uma produção encadeada está reservando este projeto.');
     await this.requireFeature('render'); await this.ready();
     const stored = await readProjectDirectory(directory); const presets = await this.renderPresets({ path: directory });
     if (aspectRatio && aspectRatio !== stored.aspectRatio) throw new LifecycleError('INVALID_RENDER_PRESET', `O projeto está em ${stored.aspectRatio}; altere a proporção na timeline antes de renderizar em ${aspectRatio}`);

@@ -24,12 +24,16 @@ export class JobQueue {
     this.restored = true; await this.#save();
   }
 
+  hasPipeline(projectPath) { return this.list({ projectPath }).some(job => job.kind === 'production.pipeline' && ['queued', 'running'].includes(job.state)); }
+
   start({ kind, projectPath, label, run }) {
+    if (this.hasPipeline(projectPath) && !this.scheduler.ownsChildSlot())
+      throw Object.assign(new Error('Uma produção encadeada está reservando este projeto.'), { code: 'PROJECT_BUSY' });
     const job = { id: `job_${randomUUID().slice(0, 8)}`, kind, label, projectPath: path.resolve(projectPath), state: 'queued', progress: { done: 0, total: null, phase: 'Na fila' }, result: null, error: null, code: null, createdAt: new Date().toISOString(), startedAt: null, finishedAt: null, controller: new AbortController() };
     this.#jobs.set(job.id, job);
-    const progress = update => { job.progress = { ...job.progress, ...update }; };
-    job.promise = this.scheduler.run({ id: job.id, signal: job.controller.signal, onStart: () => { job.state = 'running'; job.startedAt = new Date().toISOString(); job.progress.phase = 'Preparando'; void this.#save(); }, run: () => run({ signal: job.controller.signal, progress }) })
-      .then(result => { job.state = job.controller.signal.aborted ? 'cancelled' : 'completed'; job.result = result ?? null; job.progress = { ...job.progress, phase: job.state === 'completed' ? 'Concluído' : 'Cancelado' }; })
+    const progress = update => { job.progress = { ...job.progress, ...update }; if (kind === 'production.pipeline') void this.#save(); };
+    job.promise = this.scheduler.run({ id: job.id, signal: job.controller.signal, onStart: () => { job.state = 'running'; job.startedAt = new Date().toISOString(); job.progress.phase = 'Preparando'; void this.#save(); }, run: () => run({ id: job.id, signal: job.controller.signal, progress }) })
+      .then(result => { job.state = job.controller.signal.aborted ? 'cancelled' : 'completed'; job.result = result ?? null; job.progress = { ...job.progress, phase: job.state === 'completed' ? (result?.nextAction === 'review' ? 'Aguardando revisão' : 'Concluído') : 'Cancelado' }; })
       .catch(error => {
         if (job.controller.signal.aborted) { job.state = 'cancelled'; job.progress = { ...job.progress, phase: 'Cancelado' }; return; }
         job.state = 'failed'; job.error = error.message; job.code = error.code || null; job.progress = { ...job.progress, phase: 'Falhou' };
