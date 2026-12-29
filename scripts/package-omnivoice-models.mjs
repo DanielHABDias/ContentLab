@@ -19,7 +19,7 @@ export async function packageOmniVoiceModels({destination,sourceDirectory}){
   }else{
    // Preserve the exact pair in our release; both origins must pass the pinned digest.
    try{
-    await downloadVerified({...item,destination:target,url:'https://github.com/DanielHABDias/ContentLab/releases/download/omnivoice-runtime-040c8b3/'+item.name});
+    await downloadVerified({...item,destination:target,url:'https://huggingface.co/Serveurperso/OmniVoice-GGUF/resolve/'+WEIGHT_COMMIT+'/'+item.name});
    }catch{
     await downloadVerified({...item,destination:target,url:'https://huggingface.co/Serveurperso/OmniVoice-GGUF/resolve/'+WEIGHT_COMMIT+'/'+item.name});
    }
@@ -30,6 +30,6 @@ export async function packageOmniVoiceModels({destination,sourceDirectory}){
  await cp(notices,path.join(destination,'licenses'),{recursive:true});
 }
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- if(!process.argv[2])throw Error('Informe diretório de destino dos pesos Q8.');
+ if(!process.argv[2])throw Error('Informe diretório de destino dos pesos BF16 e FP32.');
  await packageOmniVoiceModels({destination:path.resolve(process.argv[2]),sourceDirectory:process.argv[3]});
 }

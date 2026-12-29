@@ -46,11 +46,11 @@ Montar os takes não inicia a transcrição. Com o WAV final montado, o botão *
 
 ## Geração por cena
 
-O [roteiro em capítulos e blocos](ROTEIRO.md) vira um take por bloco `narration`, na ordem dos capítulos e blocos. Só `text` é enviado à voz: títulos de capítulo/bloco, `scene` (cena/som original), `direction` e fontes nunca são narrados. IDs estáveis preservam o cache ao mover ou renomear. Projetos antigos continuam usando os parágrafos de Abertura, Desenvolvimento e Payoff até a primeira edição em blocos. `voice.generate` exige `voice.synthetic` (OmniVoice Q8 instalado e opt-in privado), roda uma geração por vez no computador (`VOICE_BUSY`), cena a cena, com fase, estimativa pela velocidade medida e cancelamento. Cada take gerado guarda `sceneId`, `profileId` e uma chave SHA-256 de modelo + perfil + amostra + texto de referência + texto da cena: gerar de novo reaproveita as cenas iguais e só refaz as que mudaram; takes cujo texto mudou aparecem como desatualizados.
+O [roteiro em capítulos e blocos](ROTEIRO.md) vira um take por bloco `narration`, na ordem dos capítulos e blocos. Só `text` é enviado à voz: títulos de capítulo/bloco, `scene` (cena/som original), `direction` e fontes nunca são narrados. IDs estáveis preservam o cache ao mover ou renomear. Projetos antigos continuam usando os parágrafos de Abertura, Desenvolvimento e Payoff até a primeira edição em blocos. `voice.generate` exige `voice.synthetic` (OmniVoice BF16/FP32 instalado e opt-in privado), roda uma geração por vez no computador (`VOICE_BUSY`), cena a cena, com fase, estimativa pela velocidade medida e cancelamento. Cada take gerado guarda `sceneId`, `profileId` e uma chave SHA-256 de modelo + perfil + amostra + texto de referência + texto da cena: gerar de novo reaproveita as cenas iguais e só refaz as que mudaram; takes cujo texto mudou aparecem como desatualizados.
 
 ## Motor sintético único
 
-[OmniVoice GGUF Q8 nativo](OMNIVOICE.md) é destinado somente a testes privados não comerciais. Usa referência autorizada com transcrição exata ou preset Portuguese Explainer, sem serviço separado. Reserva inicial de 4 GB livres, preflight e fila; não impõe teto rígido. O áudio original é preservado.
+[OmniVoice GGUF BF16/FP32 nativo](OMNIVOICE.md) é destinado somente a testes privados não comerciais. Usa referência autorizada com transcrição exata ou preset Portuguese Explainer, sem serviço separado. Reserva inicial de 6 GB livres em BF16 ou 8 GB em FP32, preflight e fila; não impõe teto rígido. O áudio original é preservado.
 
 ## “Minha voz”: gravar o perfil (fora dos projetos)
 

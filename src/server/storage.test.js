@@ -181,12 +181,12 @@ test('modo de voz persiste, mantém outras configurações e rejeita opções de
   const { service, make } = await setup();
   expect((await service.getSettings()).voice).toEqual({ mode: 'manual' });
   const selected = await service.updateSettings({ baseRevision: 0, voice: { mode: 'omnivoice', privateTest:true, language:'Portuguese', compute:'auto' } });
-  expect(selected.voice).toEqual({ mode: 'omnivoice', privateTest:true, language:'Portuguese', compute:'auto' });
+  expect(selected.voice).toEqual({ mode: 'omnivoice', privateTest:true, language:'Portuguese', compute:'auto',precision:'BF16' });
   await expect(service.updateSettings({ baseRevision: 0, voice: { mode: 'manual' } })).rejects.toMatchObject({ code: 'SETTINGS_CONFLICT' });
   await expect(service.updateSettings({ baseRevision: 1, voice: { mode: 'unknown' } })).rejects.toMatchObject({ code: 'INVALID_VOICE_MODE' });
   await service.updateSettings({ baseRevision: 1, limits: { minFreeBytes: 42 } });
   const restarted = make();
-  expect((await restarted.getSettings()).voice).toEqual({ mode: 'omnivoice', privateTest:true, language:'Portuguese', compute:'auto' });
+  expect((await restarted.getSettings()).voice).toEqual({ mode: 'omnivoice', privateTest:true, language:'Portuguese', compute:'auto',precision:'BF16' });
   expect(restarted.setup.voiceMode).toBe('omnivoice');
 });
 

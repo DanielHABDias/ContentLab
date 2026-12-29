@@ -24,6 +24,8 @@ test('protege RAM e usa calibração',()=>{
  expect(planOmniVoiceRuntime(profile({memory:{totalBytes:3*GiB,availableBytes:2*GiB}})).status).toBe('unsupported');
  expect(planOmniVoiceRuntime(profile({memory:{totalBytes:16*GiB,availableBytes:2*GiB}})).status).toBe('needs-free-memory');
  expect(planOmniVoiceRuntime(profile(),{calibration:{realtimeFactor:2}}).estimate.realtimeFactor).toBe(2);
+ expect(planOmniVoiceRuntime(profile(),{precision:'BF16'}).requiredBytes).toBe(6*GiB);
+ expect(planOmniVoiceRuntime(profile(),{precision:'F32'}).requiredBytes).toBe(8*GiB);
 });
 
 test('sugere fechar os programas que mais usam RAM, sem contar o sistema nem o Content Lab', () => {

@@ -55,17 +55,17 @@ export async function detectHardware({ run = defaultRun, read = file => readFile
 }
 
 /**
- * Conservative local guard for OmniVoice Q8. VoiceStudio itself chooses CPU/
+ * Conservative local guard for OmniVoice BF16/F32. VoiceStudio itself chooses CPU/
  * Vulkan etc.; no hard process cap or PyTorch installation is assumed.
  */
-export function planOmniVoiceRuntime(profile, {calibration=null}={}) {
-  const requiredBytes=4*GiB;
+export function planOmniVoiceRuntime(profile, {calibration=null,precision='BF16'}={}) {
+  const requiredBytes=(precision==='F32'?8:6)*GiB;
   const {totalBytes,availableBytes}=profile.memory;
   const reserve=Math.max(1.5*GiB,totalBytes*0.1);
   const ceiling=Math.max(0,totalBytes-reserve);
   const status=ceiling<requiredBytes?'unsupported':availableBytes<requiredBytes?'needs-free-memory':'ready';
   const reasons=status==='ready'?[]:[`OmniVoice GGUF: reserve inicialmente ${gb(requiredBytes)} de RAM livre; há ${gb(availableBytes)} disponíveis, além do espaço necessário ao sistema.`];
-  return {engine:'omnivoice-gguf',mode:'omnivoice',device:'auto',status,requiredBytes,availableBytes,memoryLimitBytes:Math.round(ceiling),memoryGuard:'external',threads:Math.max(1,profile.cpu.threads-2),estimate:{realtimeFactor:calibration?.realtimeFactor??null,source:calibration?'medido':'desconhecido até a primeira geração'},reasons,warnings:['O runtime nativo controla CPU/Vulkan; não há teto rígido imposto pelo Content Lab.']};
+  return {engine:'omnivoice-gguf',mode:'omnivoice',precision,device:'auto',status,requiredBytes,availableBytes,memoryLimitBytes:Math.round(ceiling),memoryGuard:'external',threads:Math.max(1,profile.cpu.threads-2),estimate:{realtimeFactor:calibration?.realtimeFactor??null,source:calibration?'medido':'desconhecido até a primeira geração'},reasons,warnings:['O runtime nativo controla CPU/Vulkan; não há teto rígido imposto pelo Content Lab.']};
 }
 
 /** Programas que mais ocupam RAM agora (somando processos de mesmo nome), a partir de `ps`. */

@@ -222,7 +222,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
 
   tool(server, 'media_generate_slides', 'Gera um slide (imagem com texto) por cena do roteiro, para vídeos sem filmagem própria.', { path: projectPath }, async ({ path }) => api('/production/slides', { path }));
 
-  tool(server, 'voice_options', 'Lista perfis de voz e motor local selecionado. OmniVoice GGUF Q8: voz padrão e clones curtos apenas para testes privados não comerciais.', {}, async () => {
+  tool(server, 'voice_options', 'Lista perfis de voz e motor local selecionado. OmniVoice GGUF BF16 (padrão) ou FP32: voz padrão e clones curtos apenas para testes privados não comerciais.', {}, async () => {
     const setup = await api('/setup/status');
     const options = await api('/narration/profiles-list', {}).catch(() => ({ profiles: [] }));
     const profiles = options.profiles.filter(profile => profile.available !== false);
@@ -230,11 +230,18 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     const experimental = options.voice?.mode === 'omnivoice';
     return {
       ready: Boolean(selected?.ready) && profiles.length > 0, profiles, mode:options.voice?.mode || 'manual',
-      ...(experimental ? { language:options.voice.language, noncommercialTestOnly:true, quant:'Q8_0', seed:42, install:selected?.ready ? null : 'Instale o runtime nativo OmniVoice pelas Dependências após aceitar termos; Q8_0 e commit fixos.', note:'Referência 3–20 s (ideal 3–10 s), transcrição exata. Use privateTest=true. No texto de cada bloco, pontuação e reações nativas [laughter], [sigh], [confirmation-en], [question-en], [question-ah], [question-oh], [question-ei], [question-yi], [surprise-ah], [surprise-oh], [surprise-wa], [surprise-yo], [dissatisfaction-hnn]; [voice: whisper] pede estilo sussurrado (experimental). Não há emoção livre por prompt. Prefira narração natural com pontuação/pausas e ritmo de frases, sem tags artificiais por padrão. Risada/suspiro com parcimônia; interjeições de surpresa/pergunta só quando indispensáveis e teste em trecho curto: podem exagerar volume ou alterar timbre.' } : {
+      ...(experimental ? { language:options.voice.language, noncommercialTestOnly:true, quant:options.voice.precision==='F32'?'F32':'BF16', precisionOptions:['BF16','F32'], defaultPrecision:'BF16',steps:48,seed:42, install:selected?.ready ? null : 'Instale o runtime nativo OmniVoice pelas Dependências após aceitar termos; pesos da precisão selecionada e commit fixos.', note:'Referência 3–20 s (ideal 3–10 s), transcrição exata. Use privateTest=true. No texto de cada bloco, pontuação e reações nativas [laughter], [sigh], [confirmation-en], [question-en], [question-ah], [question-oh], [question-ei], [question-yi], [surprise-ah], [surprise-oh], [surprise-wa], [surprise-yo], [dissatisfaction-hnn]; [voice: whisper] pede estilo sussurrado (experimental). Não há emoção livre por prompt. Prefira narração natural com pontuação/pausas e ritmo de frases, sem tags artificiais por padrão. Risada/suspiro com parcimônia; interjeições de surpresa/pergunta só quando indispensáveis e teste em trecho curto: podem exagerar volume ou alterar timbre.' } : {
         install:null,
         note:'Gravação manual selecionada. Para testes privados, habilite OmniVoice nas Configurações.'
       }),
     };
+  });
+
+  tool(server, 'voice_precision_set', 'Seleciona BF16 (padrão) ou FP32/F32 nas configurações de voz. Só altere se a pessoa escolher explicitamente; não modifica os áudios existentes.', {precision:z.enum(['BF16','F32']),userApproved:z.literal(true)}, async ({precision})=>{
+    const settings=await api('/settings');
+    if(settings.voice?.mode!=='omnivoice'||settings.voice.privateTest!==true)throw new AppError('Habilite OmniVoice e confirme o teste privado nas Configurações.', 'OMNIVOICE_TEST_ONLY');
+    const updated=await api('/settings/update',{baseRevision:settings.revision,voice:{...settings.voice,precision}});
+    return {precision:updated.voice.precision,steps:48,hint:'Confira voice_options; se um par de pesos estiver ausente, instale pelas Dependências antes de gerar.'};
   });
 
   tool(server, 'narration_generate', 'Gera narração por cenas com o perfil de voice_options, devolve jobId. OmniVoice: teste privado não comercial autorizado com privateTest=true; não serve para vídeo monetizado.', {
@@ -244,7 +251,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     if (project.narrationBy === 'creator') throw new AppError('A pessoa vai gravar a própria voz: peça para gravar e montar a narração no app (Narração) e espere com stage_wait_decision; depois rode narration_transcribe', 'CREATOR_RECORDS');
     const options = await api('/narration/profiles-list', {}).catch(() => ({ profiles: [] }));
     const profiles = options.profiles.filter(profile => profile.available !== false);
-    if (options.voice?.mode === 'omnivoice' && privateTest !== true) throw new AppError('O OmniVoice Q8 selecionado só está habilitado para teste privado não comercial. Confirme a finalidade com a pessoa; para produção escolha outro motor licenciado.', 'OMNIVOICE_TEST_ONLY');
+    if (options.voice?.mode === 'omnivoice' && privateTest !== true) throw new AppError('O OmniVoice selecionado só está habilitado para teste privado não comercial. Confirme a finalidade com a pessoa; para produção escolha outro motor licenciado.', 'OMNIVOICE_TEST_ONLY');
     if (!profiles.length) throw new AppError('Nenhum perfil disponível: crie uma referência válida em Minha voz ou combine narrationBy="creator"', 'VOICE_PROFILE_REQUIRED');
     const chosen = profileId || profiles[0].id;
     if (!profiles.some(item => item.id === chosen)) throw new AppError(`Perfil desconhecido ou incompatível: ${chosen} (veja voice_options)`, 'UNKNOWN_PROFILE');

@@ -668,10 +668,10 @@ test('configurações escolhem e persistem o modo de voz usado nas duas telas', 
   fireEvent.click(await screen.findByRole('button', { name: /configurações/i }));
   expect(await screen.findByRole('radio', { name: /gravação manual/i })).toBeChecked();
 
-  fireEvent.click(screen.getByRole('radio', { name: /OmniVoice GGUF Q8/i }));
+  fireEvent.click(screen.getByRole('radio', { name: /OmniVoice GGUF/i }));
   fireEvent.click(screen.getByRole('checkbox',{name:/confirmo que este motor/i}));
   fireEvent.click(screen.getByRole('button', { name: /salvar modo de voz/i }));
-  await waitFor(() => expect(localApi.updateSettings).toHaveBeenCalledWith({ baseRevision: 3, voice: { mode: 'omnivoice', compute:'auto', language:'Portuguese', privateTest:true } }));
+  await waitFor(() => expect(localApi.updateSettings).toHaveBeenCalledWith({ baseRevision: 3, voice: { mode: 'omnivoice', compute:'auto', language:'Portuguese', privateTest:true,precision:'BF16' } }));
   expect(await screen.findByText('Modo de voz salvo.')).toBeInTheDocument();
 });
 

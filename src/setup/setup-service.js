@@ -1,5 +1,5 @@
-import { OmniVoiceRuntime } from '../audio/omnivoice-runtime.js';
-import { OMNIVOICE_MODEL } from '../core/voice-modes.js';
+import { OmniVoiceRuntime, weightsForPrecision } from '../audio/omnivoice-runtime.js';
+import { omniVoiceModel, voicePrecision, OMNIVOICE_STEPS } from '../core/voice-modes.js';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFile, chmod, mkdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
@@ -58,8 +58,8 @@ export class SetupService {
     const hardware = await this.detectHardware().catch(() => null);
     const items = await Promise.all(this.catalog.map(item=>this.#inspect(item,state)));
     if(this.voiceMode==='omnivoice'){
-      const connected=await new OmniVoiceRuntime({toolsDirectory:this.toolsDirectory}).inspect();
-      items.push({id:'omnivoice-gguf',label:'OmniVoice GGUF Q8_0 nativo',group:'ai',description:'Motor independente de voz por design ou clonagem, teste privado.',version:'040c8b3',license:'MIT runtime; pesos CC-BY-NC-4.0 e termos do tokenizer',origin:'https://github.com/ServeurpersoCom/omnivoice.cpp',selected:true,ready:connected.ready&&this.voiceSettings?.privateTest===true,required:false,installable:true,consent:true,kind:'omnivoice',downloadBytes:945284608,problem:connected.issues?.join(' '),manualSteps:'Instala código MIT fixado e pesos Q8 verificados. Requer Git, CMake e compilador C++; Vulkan SDK opcional.'});
+      const connected=await new OmniVoiceRuntime({toolsDirectory:this.toolsDirectory,precision:this.voiceSettings?.precision}).inspect();
+      items.push({id:'omnivoice-gguf',label:'OmniVoice GGUF '+voicePrecision(this.voiceSettings?.precision)+' nativo',group:'ai',description:'Motor independente de voz por design ou clonagem, teste privado.',version:'040c8b3',license:'MIT runtime; pesos CC-BY-NC-4.0 e termos do tokenizer',origin:'https://github.com/ServeurpersoCom/omnivoice.cpp',selected:true,ready:connected.ready&&this.voiceSettings?.privateTest===true,required:false,installable:true,consent:true,kind:'omnivoice',downloadBytes:weightsForPrecision(this.voiceSettings?.precision).reduce((n,w)=>n+w.size,0),problem:connected.issues?.join(' '),manualSteps:'Instala código MIT fixado e pesos da precisão escolhida verificados. Requer Git, CMake e compilador C++; Vulkan SDK opcional.'});
     }else items.push({id:'voice-disabled',label:'Síntese de voz desativada',group:'ai',selected:true,ready:false,required:false,installable:false,manualSteps:'Gravação manual. Selecione OmniVoice apenas para teste privado.'});
     // Itens agrupados (ex.: Whisper = motor + modelo) aparecem como um só: o principal só fica
     // pronto quando todas as partes estão prontas, e o tamanho soma as partes.
@@ -138,7 +138,7 @@ export class SetupService {
   /** Enfileira instalações. Itens que exigem consentimento precisam estar em `consent`. */
   async install({ ids = [], consent = [] } = {}) {
     await this.#distro();
-    const requested = ids.map(id => (id==='omnivoice-gguf' && this.voiceMode==='omnivoice' && this.voiceSettings?.privateTest===true ? {id,kind:'omnivoice',label:'OmniVoice Q8 nativo',consent:true,version:'040c8b3'} : this.catalog.find(item => item.id === id)) || (() => { throw new SetupError('UNKNOWN_ITEM', `Dependência desconhecida: ${id}`); })());
+    const requested = ids.map(id => (id==='omnivoice-gguf' && this.voiceMode==='omnivoice' && this.voiceSettings?.privateTest===true ? {id,kind:'omnivoice',label:'OmniVoice '+voicePrecision(this.voiceSettings?.precision)+' nativo',precision:voicePrecision(this.voiceSettings?.precision),consent:true,version:'040c8b3'} : this.catalog.find(item => item.id === id)) || (() => { throw new SetupError('UNKNOWN_ITEM', `Dependência desconhecida: ${id}`); })());
     // Pedir o item principal instala também as partes que faltam, com o mesmo consentimento.
     const state = await this.#readState();
     const items = [];
@@ -201,7 +201,7 @@ export class SetupService {
   #start(item, id = `setup_${randomUUID().slice(0, 8)}`) {
     const job = { id, itemId: item.id, item, state: 'running', phase: 'Preparando', received: 0, total: artifactFor(item, this.platform, this.arch)?.size || null, error: null, code: null, controller: new AbortController(), startedAt: new Date().toISOString(), finishedAt: null };
     this.#jobs.set(id, job);
-    job.promise = (item.kind==='omnivoice' ? new OmniVoiceRuntime({toolsDirectory:this.toolsDirectory}).install({signal:job.controller.signal,onPhase:phase=>{job.phase=phase;},onProgress:({received,total})=>{job.received=received;job.total=total;}}) : item.kind === 'build' ? this.#build(item, job) : this.#fetch(item, job))
+    job.promise = (item.kind==='omnivoice' ? new OmniVoiceRuntime({toolsDirectory:this.toolsDirectory,precision:item.precision}).install({signal:job.controller.signal,onPhase:phase=>{job.phase=phase;},onProgress:({received,total})=>{job.received=received;job.total=total;}}) : item.kind === 'build' ? this.#build(item, job) : this.#fetch(item, job))
       .then(async result => { if (item.runtime === 'face-model') { job.phase = 'Verificando inferência local'; await this.afterModelInstall?.(item); } job.state = 'completed'; if (job.total) job.received = job.total; job.phase = result.status === 'already-installed' ? 'Já estava instalado' : 'Instalado e verificado'; if(item.kind!=='omnivoice')await this.#record(item, result); })
       .catch(error => {
         if (job.controller.signal.aborted && job.controller.signal.reason === 'pause') { job.state = 'paused'; job.phase = 'Pausado; o progresso foi preservado'; return; }
@@ -275,10 +275,10 @@ export class SetupService {
   /** Perfil de hardware atual e plano de execução da voz clonada. */
   async hardware() { return await this.detectHardware(); }
 
-  async voicePlan({mode=this.voiceMode || 'manual'}={}) {
+  async voicePlan({mode=this.voiceMode || 'manual',precision=voicePrecision(this.voiceSettings?.precision)}={}) {
     if(mode!=='omnivoice') return {engine:null,mode:'manual',status:'disabled',reasons:['Gravação manual está em uso. Selecione OmniVoice apenas para testes privados.'],estimate:{realtimeFactor:null}};
     const state=await this.#readState();
-    return planOmniVoiceRuntime(await this.detectHardware(),{calibration:state.calibration?.[OMNIVOICE_MODEL]||null});
+    return planOmniVoiceRuntime(await this.detectHardware(),{precision,calibration:state.calibration?.[omniVoiceModel({precision})+':steps'+OMNIVOICE_STEPS]||null});
   }
 
   /** Guarda a velocidade real medida, para estimativas futuras desta máquina. */
@@ -298,7 +298,7 @@ export class SetupService {
   }
 
   async #discardPartial(item) {
-    if(item.kind==='omnivoice'){const runtime=new OmniVoiceRuntime({toolsDirectory:this.toolsDirectory});await Promise.all(runtime.models.map(file=>rm(file+'.partial',{force:true})));return;}
+    if(item.kind==='omnivoice'){const runtime=new OmniVoiceRuntime({toolsDirectory:this.toolsDirectory,precision:item.precision});await Promise.all(runtime.models.map(file=>rm(file+'.partial',{force:true})));return;}
     if (!item.destination) return;
     await rm(`${await this.destination(item)}.partial`, { force: true });
   }

@@ -5,7 +5,7 @@
 Avaliei o Electron e o Tauri contra um pacote com Node embutido e o navegador do sistema, e fiquei com o Node embutido.
 
 - **Núcleo e contratos sem mudança:** o app continua sendo o mesmo servidor local, e a interface, a CLI e o MCP chamam o mesmo núcleo.
-- **Tamanho:** o pacote offline tem aproximadamente 1,07 GB compactado, já com o Node e os pesos Q8. O Electron somaria mais cerca de 100 MB. O Tauri exigiria Rust e uma ponte nova para o núcleo Node.
+- **Tamanho:** o pacote offline tem tamanho dependente da compressão dos modelos, já com o Node e os pesos BF16 e FP32. O Electron somaria mais cerca de 100 MB. O Tauri exigiria Rust e uma ponte nova para o núcleo Node.
 - **Reavaliar** quando forem necessários: janela própria, ícone na bandeja, ou assinatura de código exigida pelo Windows ou pelo macOS.
 
 O primeiro sistema oficialmente suportado é o **Linux x64**, instalado por usuário, sem sudo. O seletor de arquivos nativo também funciona no Windows e no macOS (F21), mas esses sistemas ainda não têm instalador.
@@ -18,11 +18,11 @@ CONTENTLAB_SIGNING_KEY=~/.config/contentlab-release/update-signing-key.pem \
   node scripts/package-linux.mjs --channel stable --base-url https://SEU-HOST/contentlab/stable/ --notes "O que mudou"
 ```
 
-Na máquina que empacota, o script baixa a release privada do runtime OmniVoice pelo `gh` autenticado, ou aceita `--runtime-archive <arquivo.tar.gz> --runtime-sha256 <digest>` de um build verificado. Falha se o executável/versão/licença não conferir. Quem instala não precisa de Git, CMake, Python ou VoiceStudio. O pacote offline inclui os dois pesos Q8 (~945 MB), verificados, e licenças nos arquivos do modelo. Release pública autorizada do Content Lab para testes não comerciais. O bundle Windows x64 inclui runtime/pesos (copie a pasta `omnivoice` à raiz de ferramentas do checkout; ainda não é um instalador completo do app).
+Na máquina que empacota, o script baixa a release privada do runtime OmniVoice pelo `gh` autenticado, ou aceita `--runtime-archive <arquivo.tar.gz> --runtime-sha256 <digest>` de um build verificado. Falha se o executável/versão/licença não conferir. Quem instala não precisa de Git, CMake, Python ou VoiceStudio. O pacote offline inclui os quatro pesos BF16 e FP32 (~1,60 GB (BF16) + ~3,19 GB (FP32)), verificados, e licenças nos arquivos do modelo. Release pública autorizada do Content Lab para testes não comerciais. O bundle Windows x64 inclui runtime/pesos (copie a pasta `omnivoice` à raiz de ferramentas do checkout; ainda não é um instalador completo do app).
 
 A pasta `release/` fica com três arquivos:
 
-- `contentlab-<v>-linux-x64.tar.gz`: o app, as dependências de produção, o Node e runtime MIT OmniVoice e pesos Q8 embutidos, o launcher, plugin MCP, `install.sh` e `licenses/`;
+- `contentlab-<v>-linux-x64.tar.gz`: o app, as dependências de produção, o Node e runtime MIT OmniVoice e pesos BF16 e FP32 embutidos, o launcher, plugin MCP, `install.sh` e `licenses/`;
 - `.sha256`;
 - `stable.json`: o manifesto assinado com Ed25519.
 
@@ -82,7 +82,7 @@ Máquina de referência: Ryzen 5 5500 (12 threads), 15,5 GB de RAM e GPU AMD int
 | Uso | Mínimo | Observado |
 | --- | --- | --- |
 | Editar, transcrever e renderizar | 4 núcleos, 8 GB de RAM, cerca de 5 GB livres (app de 0,4 GB instalado + whisper large-v3 de 3 GB + cache) | Render de 1080p30 abaixo do tempo real em clipes curtos |
-| OmniVoice Q8 nativo (teste privado) | ~4 GB livres e ~945 MB de pesos | Varia conforme CPU/Vulkan |
+| OmniVoice BF16/FP32 nativo (teste privado) | ~6 GB livres (BF16) ou ~8 GB (FP32) e ~1,60 GB (BF16) + ~3,19 GB (FP32) de pesos | Varia conforme CPU/Vulkan |
 | GPU | Opcional; ainda não usada no render nem na voz | — |
 
 ## Ainda falta

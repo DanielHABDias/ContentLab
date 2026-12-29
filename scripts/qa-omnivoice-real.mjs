@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Opt-in isolated real smoke; no private sample unless the owner explicitly supplies one.
-// Runtime OmniVoice nativo 040c8b3 e os dois pesos Q8_0 fixados devem estar
+// Runtime OmniVoice nativo 040c8b3 e os pesos BF16/F32 fixados devem estar
 // embutidos no pacote ou na raiz de ferramentas. Sem VoiceStudio. QA usa pasta temporária.
 import os from 'node:os';
 import path from 'node:path';
@@ -34,7 +34,7 @@ async function api(route,input) {
 }
 try{
   const settings=await api('/settings');
-  await api('/settings/update',{baseRevision:settings.revision,voice:{mode:'omnivoice',privateTest:true,language:process.env.CONTENTLAB_OMNIVOICE_LANGUAGE==='English'?'English':'Portuguese',compute:process.env.CONTENTLAB_OMNIVOICE_COMPUTE==='cpu'?'cpu':'auto'}});
+  await api('/settings/update',{baseRevision:settings.revision,voice:{mode:'omnivoice',privateTest:true,language:process.env.CONTENTLAB_OMNIVOICE_LANGUAGE==='English'?'English':'Portuguese',compute:process.env.CONTENTLAB_OMNIVOICE_COMPUTE==='cpu'?'cpu':'auto',precision:process.env.CONTENTLAB_OMNIVOICE_PRECISION==='F32'?'F32':'BF16'}});
   const connection=await api('/voice/connect',{});
   if(!connection.ready)throw new Error(connection.issues.join('; '));
   console.log('Connection:',JSON.stringify(connection));
@@ -51,7 +51,7 @@ try{
   }
   const created=await api('/projects/create',{title:'QA OmniVoice privado',type:'long',aspectRatio:'16:9'});
   const {project}=await api('/projects/open',{path:created.path});
-  const sentence=process.env.CONTENTLAB_OMNIVOICE_LANGUAGE==='English'?'Now, giving back what you took is one thing. Living in the past is another story.':'Agora, devolver o que você pegou é uma coisa. Ficar morando no passado já é outra história.';
+  const sentence=process.env.CONTENTLAB_OMNIVOICE_TEXT || (process.env.CONTENTLAB_OMNIVOICE_LANGUAGE==='English'?'Now, giving back what you took is one thing. Living in the past is another story.':'Agora, devolver o que você pegou é uma coisa. Ficar morando no passado já é outra história.');
   await api('/projects/action',{path:created.path,baseRevision:project.revision,action:{type:'creative.update',creative:{...project.creative,script:{...project.creative.script,hook:sentence}}}});
   const job=await api('/narration/generate',{path:created.path,profileId,privateTest:true});
   console.log('Queued:',job.id);

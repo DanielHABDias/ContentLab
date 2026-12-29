@@ -3,7 +3,7 @@ import { PublishedCleanup } from './published-cleanup.js';
 import { segmentCacheRoot, withProjectCacheLease } from '../render/project-cache-lease.js';
 import { FaceSwapService } from '../face-swap/service.js';
 import { GoogleSync } from '../integrations/google-sync.js';
-import { VOICE_MODES, normalizeVoiceSettings } from '../core/voice-modes.js';
+import { VOICE_MODES, normalizeVoiceSettings, OMNIVOICE_PRECISIONS } from '../core/voice-modes.js';
 import { lstat, mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { MIGRATABLE, ROOT_KINDS, SettingsStore, StorageService, sizeOf, validateFolder } from './storage-service.js';
 import os from 'node:os';
@@ -167,9 +167,10 @@ export class LocalApplicationService {
     const next = { revision: this.settings.revision + 1, roots: { ...this.settings.roots }, limits: { ...this.settings.limits }, voice: { ...this.settings.voice } };
     if (voice !== undefined) {
       if (!VOICE_MODES.some(mode => mode.id === voice?.mode)) throw new LifecycleError('INVALID_VOICE_MODE', 'Escolha um modo de voz válido');
-      if (voice.mode === 'omnivoice' && voice.privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY', 'Confirme explicitamente que usará o OmniVoice Q8 somente para testes privados não comerciais.');
+      if (voice.mode === 'omnivoice' && voice.privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY', 'Confirme explicitamente que usará o OmniVoice somente para testes privados não comerciais.');
       if (voice.mode === 'omnivoice' && voice.compute !== undefined && !['auto','cpu'].includes(voice.compute)) throw new LifecycleError('INVALID_VOICE_MODE', 'Escolha Auto ou CPU.');
       if (voice.mode === 'omnivoice' && voice.language !== undefined && !['Portuguese','English'].includes(voice.language)) throw new LifecycleError('INVALID_VOICE_MODE', 'Escolha português ou inglês.');
+      if(voice.mode==='omnivoice' && voice.precision!==undefined && !OMNIVOICE_PRECISIONS.includes(voice.precision))throw new LifecycleError('INVALID_VOICE_MODE','Escolha BF16 ou FP32.');
       next.voice = normalizeVoiceSettings(voice);
     }
     for (const [kind, value] of Object.entries(roots)) {

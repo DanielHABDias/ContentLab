@@ -74,7 +74,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
     {resources.plan && <MemoryPanel plan={resources.plan} onChanged={resources.refresh} onRetry={retry} busy={resources.busy}/>}
     <JobsPanel jobs={jobs} uploads={[]} onCancel={async jobId => { await localApi.cancelJob(jobId); refreshJobs(); }}/>
 
-    {state.voiceMode==='omnivoice' && <p className="notice">OmniVoice GGUF Q8_0: testes privados não comerciais. Grave ou importe até 120 s e selecione somente 3–20 s de referência limpa, com a transcrição exata.</p>}
+    {state.voiceMode==='omnivoice' && <p className="notice">OmniVoice GGUF: testes privados não comerciais. Grave ou importe até 120 s e selecione somente 3–20 s de referência limpa, com a transcrição exata.</p>}
     <VoiceClips profiles={state.profiles} recorded={state.recordedClips ?? []}
       recordingDisabled={Boolean(setup && featureBlock('narration.treatment', setup.items).length)}
       pauseDisabled={Boolean(setup && featureBlock('narration.pauses', setup.items).length)}

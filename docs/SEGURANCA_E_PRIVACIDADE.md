@@ -43,7 +43,7 @@ Nada expira sozinho: o Content Lab avisa sobre os limites de disco em Configura�
 | Modelo Whisper large-v3 (parte do item “Whisper large-v3”, junto com o whisper.cpp) | MIT | Baixados com consentimento (cerca de 3 GB) | Possível, mas são baixados sob demanda pelo tamanho |
 | Silero VAD v5.1.2 (parte do item “Whisper large-v3”) | MIT | Baixado com consentimento (885 KB), SHA-256 fixado | Sim, com o aviso de licença |
 | DeepFilterNet3 `deep-filter` 0.5.6 (“Limpeza de voz com IA”) | MIT ou Apache-2.0 | Baixado com consentimento (36 MB, Linux x64), SHA-256 fixado | Sim, com o aviso de licença |
-| OmniVoice GGUF Q8 | MIT runtime; pesos CC-BY-NC-4.0 e termos tokenizer | Aceite privado e checksum fixo | **Não** para finalidade comercial |
+| OmniVoice GGUF BF16/FP32 | MIT runtime; pesos CC-BY-NC-4.0 e termos tokenizer | Aceite privado e checksum fixo | **Não** para finalidade comercial |
 | PyTorch | BSD-3-Clause | pip no venv isolado | Baixado sob demanda |
 | Inter e Barlow Condensed | OFL-1.1 | npm `@fontsource` (no bundle) | Sim |
 | Dependências npm de produção | Verificadas pelo `npm audit --omit=dev` a cada etapa | — | — |

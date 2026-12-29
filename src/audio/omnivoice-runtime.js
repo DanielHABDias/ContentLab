@@ -8,10 +8,14 @@ import { fileURLToPath } from 'node:url';
 import { downloadVerified } from '../setup/downloader.js';
 export const RUNTIME_COMMIT='040c8b344d8c670ce1475194751d119b5ef82c78';
 export const WEIGHT_COMMIT='361609388ae572a820d085185bbbe2a2aac4b30e';
+import { voicePrecision } from '../core/voice-modes.js';
 export const WEIGHTS=Object.freeze([
- {name:'omnivoice-base-Q8_0.gguf',size:656395008,sha256:'2882d887921798aea13d45236556bdf8012842ab6f8cd2690943eead6289f298'},
- {name:'omnivoice-tokenizer-Q8_0.gguf',size:288889600,sha256:'75204fa566a8e30984e7a1066da6557184c9fd099c8f1bc0cb5b9415edfec255'},
+ {name:'omnivoice-base-BF16.gguf',size:1230624768,sha256:'c4d2e4e6506a88f9c9900621606470bca6a523c72819bf4a5e5dac80961075bf'},
+ {name:'omnivoice-tokenizer-BF16.gguf',size:373308160,sha256:'c2179e4cf528b19fea22a5be94c34c083877bb5fc28ac0245d2b4299a262dcec'},
+ {name:'omnivoice-base-F32.gguf',size:2455648160,sha256:'29d95c52692e701218b823ed63519f7d3bbf8e613bca399b7412e918784155c5'},
+ {name:'omnivoice-tokenizer-F32.gguf',size:734300704,sha256:'83820c6316da023076af7c1d06de5e38dcd09ae9f42203675bf8b3bd9a58e330'},
 ]);
+export const weightsForPrecision=precision=>WEIGHTS.filter(item=>item.name.endsWith('-'+voicePrecision(precision)+'.gguf'));
 const exec=promisify(execFile);
 const hashes=new Map();
 async function verified(file,expected){
@@ -42,14 +46,15 @@ export async function downloadPublicRuntimeArchive({platform=process.platform,ar
  return {sha256,destination};
 }
 export class OmniVoiceRuntime {
- constructor({toolsDirectory,platform=process.platform,run=exec,download=downloadVerified,bundledDirectory=fileURLToPath(new URL('../../tools/omnivoice/runtime/',import.meta.url))}={}){
+ constructor({toolsDirectory,platform=process.platform,precision='BF16',run=exec,download=downloadVerified,bundledDirectory=fileURLToPath(new URL('../../tools/omnivoice/runtime/',import.meta.url))}={}){
   this.root=path.join(path.resolve(toolsDirectory),'omnivoice');
   this.runtime=path.join(this.root,'runtime');
   const name=platform==='win32'?'omnivoice-tts.exe':'omnivoice-tts';
   this.bundledBinary=path.join(bundledDirectory,name);
   this.binary=existsSync(this.bundledBinary)?this.bundledBinary:path.join(this.runtime,name);
-  const bundledModels=WEIGHTS.map(item=>path.join(bundledDirectory,'..','models',item.name));
-  this.models=bundledModels.every(file=>existsSync(file))?bundledModels:WEIGHTS.map(item=>path.join(this.root,'models',item.name));
+  this.precision=voicePrecision(precision);this.weights=weightsForPrecision(this.precision);
+  const bundledModels=this.weights.map(item=>path.join(bundledDirectory,'..','models',item.name));
+  this.models=bundledModels.every(file=>existsSync(file))?bundledModels:this.weights.map(item=>path.join(this.root,'models',item.name));
   this.platform=platform;this.run=run;this.download=download;
  }
  async inspect(){
@@ -58,8 +63,8 @@ export class OmniVoiceRuntime {
    const result=await this.run(this.binary,['--help'],{timeout:10000,windowsHide:true});
    if(!/omnivoice\.cpp 040c8b3\b/.test(result.stdout+result.stderr))issues.push('Runtime OmniVoice não corresponde ao commit fixado.');
   }catch{issues.push('Runtime nativo OmniVoice ausente ou não executável. Instale pelas Dependências.');}
-  for(let i=0;i<WEIGHTS.length;i++)if(!await verified(this.models[i],WEIGHTS[i]).catch(()=>false))issues.push('Modelo Q8 ausente ou checksum divergente: '+WEIGHTS[i].name);
-  return {ready:!issues.length,version:'040c8b3',quant:'Q8_0',issues,compute:'auto'};
+  for(let i=0;i<this.weights.length;i++)if(!await verified(this.models[i],this.weights[i]).catch(()=>false))issues.push('Modelo ausente ou checksum divergente: '+this.weights[i].name);
+  return {ready:!issues.length,version:'040c8b3',quant:this.precision,issues,compute:'auto'};
  }
  async install({signal,onProgress=()=>{},onPhase=()=>{}}={}){
   await mkdir(this.root,{recursive:true});
@@ -128,9 +133,9 @@ export class OmniVoiceRuntime {
     await rename(partial,this.binary);
     await copyFile(path.join(src,'LICENSE'),path.join(this.runtime,'LICENSE'));
    }
-   let completed=0;const total=WEIGHTS.reduce((sum,item)=>sum+item.size,0);
-   for(let i=0;i<WEIGHTS.length;i++){
-    const item=WEIGHTS[i],destination=this.models[i];
+   let completed=0;const total=this.weights.reduce((sum,item)=>sum+item.size,0);
+   for(let i=0;i<this.weights.length;i++){
+    const item=this.weights[i],destination=this.models[i];
     onPhase('Baixando/verificando '+item.name);
     if(!await verified(destination,item)){
      if(this.binary===this.bundledBinary && destination.includes(path.join('tools','omnivoice','models')) && !destination.startsWith(this.root+path.sep))throw Error('Peso embutido corrompido; reinstale o pacote verificado.');
@@ -141,7 +146,7 @@ export class OmniVoiceRuntime {
      }catch(error){
       if(signal?.aborted)throw error;
       // The identical immutable SHA-256 is required for both sources.
-      await this.download({...item,url:'https://huggingface.co/Serveurperso/OmniVoice-GGUF/resolve/'+WEIGHT_COMMIT+'/'+item.name,destination,signal,onProgress:progress});
+      await this.download({...item,url:'https://github.com/DanielHABDias/ContentLab/releases/download/omnivoice-runtime-040c8b3/'+item.name,destination,signal,onProgress:progress});
      }
 
     }

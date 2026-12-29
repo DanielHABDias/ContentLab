@@ -135,11 +135,13 @@ test('MCP compacto oferece autoria, render e resultado de mídia', async () => {
 
 test('voice_options apresenta preset e modo privado; MCP não inicia síntese experimental sem finalidade explícita', async () => {
   const profiles=[{id:'voice_omnivoicepreset',name:'Portuguese Explainer',kind:'design',available:true},{id:'voice_badlong',name:'Referência longa',available:false}];
-  let generated=0;
+  let generated=0,precision='BF16';
   vi.spyOn(globalThis,'fetch').mockImplementation(async (url,options)=>{
     let data;
     if(url.endsWith('/setup/status'))data={items:[{id:'voxcpm2',ready:true},{id:'omnivoice-gguf',selected:true,ready:true}]};
-    else if(url.endsWith('/narration/profiles-list'))data={profiles,voice:{mode:'omnivoice',language:'Portuguese',privateTest:true}};
+    else if(url.endsWith('/narration/profiles-list'))data={profiles,voice:{mode:'omnivoice',language:'Portuguese',privateTest:true,precision}};
+      else if(url.endsWith('/settings'))data={revision:1,voice:{mode:'omnivoice',language:'Portuguese',privateTest:true,precision}};
+      else if(url.endsWith('/settings/update')){precision=JSON.parse(options.body).voice.precision;data={voice:{mode:'omnivoice',privateTest:true,precision}};}
     else if(url.endsWith('/projects/open'))data={project:{narrationBy:'ai'}};
     else if(url.endsWith('/narration/generate')){expect(JSON.parse(options.body)).toMatchObject({profileId:profiles[0].id,privateTest:true});generated++;data={id:'voice_job',label:'teste'};}
     else throw new Error('Rota não prevista: '+url);
@@ -150,7 +152,9 @@ test('voice_options apresenta preset e modo privado; MCP não inicia síntese ex
   const client=new Client({name:'voice-test',version:'1'});await client.connect(clientTransport);
   try{
     const result=await client.callTool({name:'voice_options',arguments:{}});
-    expect(JSON.parse(result.content[0].text)).toMatchObject({ready:true,noncommercialTestOnly:true,profiles:[profiles[0]],language:'Portuguese'});
+    expect(JSON.parse(result.content[0].text)).toMatchObject({ready:true,noncommercialTestOnly:true,profiles:[profiles[0]],language:'Portuguese',quant:'BF16',steps:48,precisionOptions:['BF16','F32']});
+      const chosen=await client.callTool({name:'voice_precision_set',arguments:{precision:'F32',userApproved:true}});
+      expect(JSON.parse(chosen.content[0].text)).toMatchObject({precision:'F32',steps:48});
     const rejected=await client.callTool({name:'narration_generate',arguments:{path:'/test'}});
     expect(rejected.isError).toBe(true);expect(JSON.parse(rejected.content[0].text).code).toBe('OMNIVOICE_TEST_ONLY');expect(generated).toBe(0);
     const accepted=await client.callTool({name:'narration_generate',arguments:{path:'/test',privateTest:true}});

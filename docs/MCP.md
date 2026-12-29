@@ -93,7 +93,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 | `script_get`, `script_edit` | Leitura só do roteiro e edição pontual por IDs, com revisão obrigatória, lote atômico e `dryRun`. [Contrato e exemplo](ROTEIRO.md) |
 | `stage_wait_decision`, `stage_approve`, `stage_request_changes` | Aprovação humana ou do agente. Ver as regras abaixo |
 | `media_import_files`, `media_import_url`, `media_generate_slides` | Mídias próprias ou licenciadas, ou um slide por cena do roteiro quando não há filmagem |
-| `voice_options`, `narration_generate`, `narration_assemble` | Perfis de voz, motor local e geração/montagem; OmniVoice Q8 experimental exige finalidade privada não comercial. Tempo variável por hardware, texto e dispositivo |
+| `voice_options`, `narration_generate`, `narration_assemble` | Perfis de voz, precisão selecionada (BF16 padrão/FP32 opcional por voice_precision_set), motor local e geração/montagem; OmniVoice BF16/FP32 experimental exige finalidade privada não comercial. Tempo variável por hardware, texto e dispositivo |
 | `motion_components`, `motion_kit`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | [Camadas livres](MOTION.md), presets e prévia por segundos. `motion_plan_auto` opcional grava um plano. |
 | `motion_knowledge` | Busca, leitura, grafo e persistência local de conhecimento editorial; preferências por escopo. |
 | `motion_kit` (filtros) | Sem parâmetros: índice com nome e uso de cada cena. `cenas: ["evidencia"]`: props, exemplo, som e variantes. `grupo`: compara cenas de uma função. `partes`: regras, sons, fundos, poses, extras, transicoes, thumbnail, posts. `completo: true`: catálogo inteiro, só para manutenção |
@@ -145,7 +145,7 @@ Para 5 Shorts: repetir o fluxo com `type: short`, `mode: autonomous` e `stage_ap
 
 
 ## Tempo de geração
-Em um teste curto Windows Ryzen 5 5500/Radeon RX 580, OmniVoice Q8 nativo gerou cerca de 5,5 s de fala com 19,22 s de inferência (aprox. 3,5× a duração da fala). CPU pode ser mais lenta; tempo total depende de hardware, dispositivo, tamanho de texto, inicialização, cache e pós-processamento. Isso não constitui benchmark de vídeo longo. O painel de fila informa o progresso e as estimativas da execução real.
+As estimativas são aprendidas por precisão e configuração de síntese. CPU pode ser mais lenta; tempo total depende de hardware, texto, inicialização, cache e pós-processamento. O painel de fila informa progresso e estimativas da execução real.
 
 ## Tempos da narração para a edição
 

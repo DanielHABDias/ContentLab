@@ -20,7 +20,7 @@ test('OmniVoice native subprocess: fila, perfil padrão, referência curta selec
   const responseWav=path.join(root,'synthetic.wav');wav(responseWav,1.2);
   const source=path.join(root,'long.wav');wav(source,35,48000);
   const calls=[]; let quantReady=true, dropped=false;
-  const runtime={binary:'native-runtime-stub',models:['base','codec'],inspect:async()=>({ready:quantReady,issues:quantReady?[]:['Q8 checksum inválido']})};
+  const runtime={binary:'native-runtime-stub',models:['base','codec'],inspect:async()=>({ready:quantReady,issues:quantReady?[]:['Checksum inválido']})};
   const run=async(binary,args,{text,device})=>{
     const value=flag=>args[args.indexOf(flag)+1];
     const item={text,device,language:value('--lang'),seed:value('--seed'),num_step:value('--steps')};
@@ -64,7 +64,7 @@ test('OmniVoice native subprocess: fila, perfil padrão, referência curta selec
     const generate=async profileId=>{const job=await post('/narration/generate',{path:project.path,profileId,privateTest:true});return app.mediaOps.jobs.waitFor(job.id);};
     const first=await generate(OMNIVOICE_PRESET.id);
     expect(first.state).toBe('completed');
-    expect(calls[0]).toMatchObject({text:'Uma frase de teste.',language:'Portuguese',seed:'42',num_step:'32',instruct:'male, young adult, moderate pitch'});
+    expect(calls[0]).toMatchObject({text:'Uma frase de teste.',language:'Portuguese',seed:'42',num_step:'48',instruct:'male, young adult, moderate pitch'});
     expect(calls[0]).not.toHaveProperty('ref_audio');
     const cached=await generate(OMNIVOICE_PRESET.id);expect(cached.result.cached).toBe(1);expect(calls.length).toBe(1);
     const clone=await generate(created.profile.id);expect(clone.state).toBe('completed');
@@ -81,12 +81,17 @@ test('OmniVoice native subprocess: fila, perfil padrão, referência curta selec
     await app.updateSettings({baseRevision:current.revision,voice:{...current.voice,language:'English'}});
     expect((await generate(OMNIVOICE_PRESET.id)).state).toBe('completed');
     expect(calls[2]).toMatchObject({language:'English'});
+    const p=await app.getSettings();await app.updateSettings({baseRevision:p.revision,voice:{...p.voice,precision:'F32'}});
+    const f32=await generate(OMNIVOICE_PRESET.id);expect(f32.state).toBe('completed');expect(f32.result.generated).toBe(1);
+    const f32Cached=await generate(OMNIVOICE_PRESET.id);expect(f32Cached.result.cached).toBe(1);
+    const p2=await app.getSettings();await app.updateSettings({baseRevision:p2.revision,voice:{...p2.voice,precision:'BF16'}});
+    expect((await generate(OMNIVOICE_PRESET.id)).result.cached).toBe(1);
     quantReady=false;
     expect(await post('/narration/generate',{path:project.path,profileId:OMNIVOICE_PRESET.id,privateTest:true},400)).toMatchObject({code:'DEPENDENCY_MISSING'});
-    expect(calls.length).toBe(3);quantReady=true;
+    expect(calls.length).toBe(4);quantReady=true;
     dropped=true;
-    const rejected=await generate(created.profile.id);expect(rejected.state).toBe('failed');expect(calls.length).toBe(4);
+    const rejected=await generate(created.profile.id);expect(rejected.state).toBe('failed');expect(calls.length).toBe(5);
     const end=(await post('/narration/state',{path:project.path})).narration;
-    expect(end.takes).toHaveLength(3);
+    expect(end.takes).toHaveLength(4);
   } finally {await close(server);await app.prepareShutdown();await rm(root,{recursive:true,force:true});}
 }, 60000);

@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import path from 'node:path';
 import { measureAudio } from './narration-service.js';
 import { OmniVoiceRuntime } from './omnivoice-runtime.js';
-import { OMNIVOICE_PRESET, OMNIVOICE_REFERENCE_MAX, voiceIdentity } from '../core/voice-modes.js';
+import { OMNIVOICE_PRESET, OMNIVOICE_REFERENCE_MAX, voiceIdentity, OMNIVOICE_STEPS } from '../core/voice-modes.js';
 const exec=promisify(execFile);
 const fail=(message,code='OMNIVOICE_UNAVAILABLE',details)=>Object.assign(Error(message),{code,...(details?{details}:{})});
 async function runCli(binary,args,{text,signal,device,threads}){
@@ -28,7 +28,7 @@ async function runCli(binary,args,{text,signal,device,threads}){
 /** Independent upstream MIT native runtime. Parameters reproduce successful VoiceStudio
  * configuration; DSP is our own broadcast-like FFmpeg mastering, not copied app code. */
 export class OmniVoiceVoice{
- constructor({settings,toolsDirectory,runtime=new OmniVoiceRuntime({toolsDirectory}),tools={ffmpeg:'ffmpeg',ffprobe:'ffprobe'},planner,onMeasured=async()=>{},run=runCli,convert=exec}={}){
+ constructor({settings,toolsDirectory,runtime=new OmniVoiceRuntime({toolsDirectory,precision:settings?.precision}),tools={ffmpeg:'ffmpeg',ffprobe:'ffprobe'},planner,onMeasured=async()=>{},run=runCli,convert=exec}={}){
   Object.assign(this,{settings,runtime,tools,planner,onMeasured,run,convert});this.model=voiceIdentity(settings);
  }
  diagnose(){return this.runtime.inspect();}
@@ -48,7 +48,7 @@ export class OmniVoiceVoice{
   const target=path.resolve(output);await mkdir(path.dirname(target),{recursive:true});
   const dir=await mkdtemp(path.join(path.dirname(target),'.omnivoice-'));
   const raw=path.join(dir,'raw.wav'),final=path.join(dir,'final.wav');
-  const args=['--model',this.runtime.models[0],'--codec',this.runtime.models[1],'-o',raw,'--lang',this.settings.language==='English'?'English':'Portuguese','--seed','42','--steps','32','--format','wav16'];
+  const args=['--model',this.runtime.models[0],'--codec',this.runtime.models[1],'-o',raw,'--lang',this.settings.language==='English'?'English':'Portuguese','--seed','42','--steps',String(OMNIVOICE_STEPS),'--format','wav16'];
   if(design)args.push('--instruct',OMNIVOICE_PRESET.instruct+(voiceStyle==='whisper'?', whisper':''));
   else{const transcript=path.join(dir,'reference.txt');await writeFile(transcript,profile.referenceText,{mode:0o600});args.push('--ref-wav',profile.samplePath,'--ref-text',transcript);if(voiceStyle==='whisper')args.push('--instruct','whisper');}
   let device=this.settings.compute==='cpu'?'cpu':'auto',fallback=false;const started=Date.now();

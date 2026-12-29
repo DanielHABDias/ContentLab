@@ -2,7 +2,7 @@ import { workEstimate, voiceEstimate } from './job-timing.js';
 import { takeSegments, validateSegments } from '../audio/audio-edits.js';
 import { OmniVoiceVoice } from '../audio/omnivoice-voice.js';
 import { OmniVoiceRuntime } from '../audio/omnivoice-runtime.js';
-import { voiceMode, VOICE_MODES, voiceIdentity, OMNIVOICE_SAMPLE_LIMIT, OMNIVOICE_REFERENCE_MAX, OMNIVOICE_PRESET, OMNIVOICE_MODEL } from '../core/voice-modes.js';
+import { voiceMode, VOICE_MODES, voiceIdentity, OMNIVOICE_SAMPLE_LIMIT, OMNIVOICE_REFERENCE_MAX, OMNIVOICE_PRESET, OMNIVOICE_MODEL, omniVoiceModel, voicePrecision, OMNIVOICE_STEPS } from '../core/voice-modes.js';
 import { copyFile, mkdir, mkdtemp, rm, stat, realpath, readFile, writeFile, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -37,7 +37,7 @@ export class NarrationOperations {
     this.cleanVoice=voiceCleanup;this.noiseQueue=Promise.resolve();
     this.voiceFactory = voice || (async (settings = app.settings.voice) => {
       const mode = voiceMode(settings?.mode);
-      if (mode.id === 'omnivoice') return new OmniVoiceVoice({ settings:{...settings}, toolsDirectory:app.setup.toolsDirectory, tools:this.tools, planner:() => app.setup.voicePlan({mode:mode.id}), onMeasured:value => app.setup.recordCalibration(OMNIVOICE_MODEL, value) });
+      if (mode.id === 'omnivoice') return new OmniVoiceVoice({ settings:{...settings}, toolsDirectory:app.setup.toolsDirectory, tools:this.tools, planner:() => app.setup.voicePlan({mode:mode.id,precision:voicePrecision(settings?.precision)}), onMeasured:value => app.setup.recordCalibration(omniVoiceModel(settings)+':steps'+OMNIVOICE_STEPS, value) });
       throw new LifecycleError('OMNIVOICE_TEST_ONLY','Ative o OmniVoice somente para testes privados nas Configurações.');
     });
   }
@@ -57,7 +57,7 @@ export class NarrationOperations {
   async connect({ start = false } = {}) {
     await this.app.ready();
     if (!this.omni || this.app.settings.voice.privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY','Selecione o OmniVoice e confirme o teste privado nas Configurações.');
-    return new OmniVoiceRuntime({toolsDirectory:this.app.setup.toolsDirectory}).inspect();
+    return new OmniVoiceRuntime({toolsDirectory:this.app.setup.toolsDirectory,precision:this.app.settings.voice?.precision}).inspect();
   }
   async #generationProfile(id) {
     if (id === OMNIVOICE_PRESET.id && this.omni) await this.profiles.ensureOmniPreset();
@@ -588,7 +588,7 @@ export class NarrationOperations {
         const sameKey = (await store.read()).takes.filter(take => take.origin === 'generated' && take.cacheKey === cacheKey);
         const existing = sameKey.find(take => take.sceneId === scene.id);
         if (existing) { results.push({ sceneId: scene.id, status: 'cached', takeId: existing.id }); completedBasisSeconds+=sceneBasis; reportWork(); continue; }
-        const extra = { sceneId: scene.id, profileId: profile.id, cacheKey, model: voice.model || voiceIdentity(voiceSettings), ...(voice instanceof OmniVoiceVoice ? { usage:'private-noncommercial-test', sourceEngine:'OmniVoice.cpp 040c8b3 GGUF Q8_0' } : {}) };
+        const extra = { sceneId: scene.id, profileId: profile.id, cacheKey, model: voice.model || voiceIdentity(voiceSettings), ...(voice instanceof OmniVoiceVoice ? { usage:'private-noncommercial-test', sourceEngine:'OmniVoice.cpp 040c8b3 GGUF '+voicePrecision(voiceSettings.precision) } : {}) };
         // Mesmo texto já gerado em outra cena: reaproveita o áudio, mas a cena ganha o próprio take.
         const twin = sameKey.find(take => take.original || take.file);
         if (twin) {
