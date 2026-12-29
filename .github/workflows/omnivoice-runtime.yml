@@ -1,5 +1,8 @@
 name: Build OmniVoice native runtime
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/omnivoice-runtime.yml]
   workflow_dispatch:
     inputs:
       publish:
@@ -69,7 +72,7 @@ jobs:
             omnivoice-040c8b3-*.sha256
           if-no-files-found: error
   release:
-    if: inputs.publish
+    if: github.event_name == 'push' || inputs.publish
     needs: runtime
     runs-on: ubuntu-24.04
     permissions:
@@ -85,4 +88,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum -c *.sha256
-          gh release create omnivoice-runtime-040c8b3 *.tar.gz *.sha256 --target "${{ github.sha }}" --title "OmniVoice MIT runtime 040c8b3" --notes "Native CLI only, pinned upstream and GGML sources. No model weights, personal audio, or VoiceStudio code."
+          if gh release view omnivoice-runtime-040c8b3 >/dev/null 2>&1; then
+            echo "Pinned release already exists, not overwriting published binaries."
+            gh release view omnivoice-runtime-040c8b3 --json assets --jq '.assets[].name' > existing-assets
+            for file in *.tar.gz *.sha256; do grep -Fx "$file" existing-assets; done
+          else
+            gh release create omnivoice-runtime-040c8b3 *.tar.gz *.sha256 --target "${{ github.sha }}" --title "OmniVoice MIT runtime 040c8b3" --notes "Native CLI only, pinned upstream and GGML sources. No model weights, personal audio, or VoiceStudio code."
+          fi
