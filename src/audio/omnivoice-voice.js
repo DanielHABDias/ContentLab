@@ -38,14 +38,15 @@ export class OmniVoiceConnection {
     try {
       const health = await this.json('/health');
       if (health.status !== 'ok' || health.version !== OMNIVOICE_VERSION) throw fail(`Use VoiceStudio ${OMNIVOICE_VERSION} (versão do teste aprovado), com configuração concluída.`);
-      const [quant, licence, analytics, sync, compute] = await Promise.all([
+      const [quant, licence, analytics, diagnostics, sync, compute] = await Promise.all([
         this.json('/engines/omnivoice-gguf/quants'),
         this.json('/models/licenses/acceptance/Serveurperso/OmniVoice-GGUF'),
         this.json('/api/settings/analytics'),
+        this.json('/api/settings/diagnostics'),
         this.json('/api/cloud-sync/status'),
         this.json('/api/settings/compute-device'),
       ]);
-      if (analytics.enabled !== false || sync.enabled !== false || sync.running !== false) throw fail('Desative a sincronização na nuvem e a telemetria no VoiceStudio antes de usar referências/roteiros privados.');
+      if (analytics.enabled !== false || diagnostics.enabled !== false || sync.enabled !== false || sync.running !== false) throw fail('Desative a sincronização na nuvem, a telemetria e os relatórios de diagnóstico no VoiceStudio antes de usar referências/roteiros privados.');
       if (!licence.accepted) throw fail('Leia e aceite os termos do OmniVoice GGUF e do tokenizer no VoiceStudio, apenas para testes privados não comerciais.');
       const installed = quant.options?.find(item => item.quant === QUANT && item.installed);
       if (!quant.runtime?.ready || !installed || quant.selection_valid !== true || quant.selected !== QUANT || quant.in_use !== QUANT || !['settings', 'env'].includes(quant.selection_source)) {

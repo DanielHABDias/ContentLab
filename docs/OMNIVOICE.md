@@ -44,7 +44,7 @@ não implica identidade bit a bit entre GPUs ou versões.
    Siga o assistente do próprio aplicativo; não instale de fontes desconhecidas.
 2. Em Settings/Models selecione **OmniVoice GGUF** e fixe **Q8_0** (não Auto),
    baixe o par de pesos e aceite os termos no próprio VoiceStudio depois de ler.
-   Desative telemetria e sincronização na nuvem antes de qualquer referência
+   Desative telemetria, relatórios de diagnóstico e sincronização na nuvem antes de qualquer referência
    privada. O Content Lab confere essas escolhas e não as altera.
 3. No Content Lab, Configurações → Voz de IA → OmniVoice GGUF Q8 experimental,
    selecione idioma (Português ou English), porta local (3900 por padrão),

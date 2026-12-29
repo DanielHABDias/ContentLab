@@ -40,7 +40,7 @@ export function VoiceModeSettings({ settings, busy, onSave, onOpenSetup, onConne
         <button type="button" className="button quiet" disabled={connecting||busy} onClick={()=>connect(false)}>Testar conexão</button>
         {connection && <p role="status" className={connection.ready?'notice':'notice error'}>{connection.ready ? `VoiceStudio ${connection.version} pronto · Q8_0 · dispositivo: ${connection.compute}` : connection.issues?.join(' ')}</p>}
       </div>}
-      <p className="wide field-hint">Selecione Q8_0 (não Auto) no VoiceStudio, aceite seus termos e desative sincronização na nuvem e telemetria. Se a GPU falhar, fixe CPU no VoiceStudio e mantenha Q8_0. Nenhuma configuração do VoiceStudio será alterada silenciosamente.</p>
+      <p className="wide field-hint">Selecione Q8_0 (não Auto) no VoiceStudio, aceite seus termos e desative sincronização na nuvem, telemetria e relatórios de diagnóstico. Se a GPU falhar, fixe CPU no VoiceStudio e mantenha Q8_0. Nenhuma configuração do VoiceStudio será alterada silenciosamente.</p>
     </div>}
     <p className="settings-note"><Mic size={16}/><span>Sua gravação em Minha voz serve para os dois modos VoxCPM2. No OmniVoice, escolha referências transcritas de 3–20 s, preferencialmente 3–10 s. Áudios já gerados continuam salvos.</span></p>
     <div className="setup-actions"><button className="button primary" disabled={busy || !changed || (omni && !privateTest)}>Salvar modo de voz</button>{onOpenSetup && <button type="button" className="button quiet" disabled={busy} onClick={() => onOpenSetup([selected.dependency])}>Ver instalação do {selected.label.toLowerCase()}</button>}</div>

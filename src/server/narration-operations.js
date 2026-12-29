@@ -363,6 +363,7 @@ export class NarrationOperations {
 
   /** Tela “Minha voz”: perfis gravados e o texto de leitura da amostra. */
   async voiceStudio() {
+    await this.app.ready();
     const profiles = await this.profileList();
     return { profiles: await Promise.all(profiles.map(async profile => ({ ...this.publicProfile(profile), clips: await this.#clipStore(profile).list() }))), recordedClips: await this.#clipStore().list(), noiseProfiles:await this.noise.list(), sampleText: VOICE_SAMPLE_TEXT, sampleLimitSeconds: this.omni ? OMNIVOICE_SAMPLE_LIMIT : VOICE_SAMPLE_LIMIT_SECONDS, referenceMaxSeconds: this.omni ? OMNIVOICE_REFERENCE_MAX : null, voiceMode: this.app.settings.voice?.mode || 'standard', checkPhrase: VOICE_CHECK_PHRASE };
   }

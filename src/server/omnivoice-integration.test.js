@@ -28,7 +28,7 @@ test('VoiceStudio local API: fila, perfil padrão, referência curta selecionada
     if(req.url==='/health')return json({status:'ok',version:'0.6.3'});
     if(req.url==='/engines/omnivoice-gguf/quants')return json({selected:quant,in_use:quantReady?quant:'omnivoice-base-Q4_K_M.gguf',selection_valid:true,selection_source:'settings',runtime:{ready:true},options:[{quant,installed:true}]});
     if(req.url==='/models/licenses/acceptance/Serveurperso/OmniVoice-GGUF')return json({accepted:true});
-    if(req.url==='/api/settings/analytics')return json({enabled:false});
+    if(['/api/settings/analytics','/api/settings/diagnostics'].includes(req.url))return json({enabled:false});
     if(req.url==='/api/cloud-sync/status')return json({enabled:sync,running:sync});
     if(req.url==='/api/settings/compute-device')return json({value:'cpu'});
     if(req.url==='/generate' && req.method==='POST'){

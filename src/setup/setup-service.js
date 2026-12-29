@@ -80,7 +80,7 @@ export class SetupService {
       const connected = this.voiceSettings?.privateTest === true
         ? await new OmniVoiceConnection({ port: this.voiceSettings.port }).inspect()
         : { ready:false, issues:['Confirme a finalidade de teste privado nas Configurações.'] };
-      items.push({ id:'omnivoice-gguf', label:'VoiceStudio local (OmniVoice GGUF Q8_0)', selected:true, ready:connected.ready, required:false, installable:false, kind:'external', detected:connected.version, problem:connected.issues?.join(' '), manualSteps:'Instale/inicie a versão oficial 0.6.3, selecione Q8_0 e complete os termos. Em Configurações → Voz de IA, teste a conexão.' });
+      items.push({ id:'omnivoice-gguf', label:'VoiceStudio local (OmniVoice GGUF Q8_0)', group:'ai', description:'Motor local experimental: voz por design ou clonagem, só para testes privados não comerciais.', version:'0.6.3', license:'CC-BY-NC-4.0 + termos de componentes', origin:'https://github.com/debpalash/VoiceStudio/releases/tag/v0.6.3', selected:true, ready:connected.ready, required:false, installable:false, kind:'external', detected:connected.version, problem:connected.issues?.join(' '), manualSteps:'Instale/inicie a versão oficial 0.6.3, selecione Q8_0 e complete os termos. Em Configurações → Voz de IA, teste a conexão.' });
     }
     // Itens agrupados (ex.: Whisper = motor + modelo) aparecem como um só: o principal só fica
     // pronto quando todas as partes estão prontas, e o tamanho soma as partes.

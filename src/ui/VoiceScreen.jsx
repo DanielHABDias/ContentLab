@@ -68,7 +68,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
     <DependencyNotice error={error || resources.error} onOpenSetup={onOpenSetup}/>
     {resources.status && <p className="notice" role="status">{resources.status}</p>}
     {missing.length > 0 && <div className="notice error" role="alert">
-      <span>Para clonar a voz, instale: {missing.map(item => item.label).join(', ')}. Dá para gravar a amostra depois de instalar.</span>
+      <span>Para clonar a voz, instale: {missing.map(item => item.label).join(', ')}. {state.voiceMode==='omnivoice' ? 'Você pode preparar a referência enquanto conecta o motor.' : 'Dá para gravar a amostra depois de instalar.'}</span>
       <button className="mini-button" onClick={() => onOpenSetup(missing.map(item => item.id))}>Instalar dependências</button>
     </div>}
     {resources.plan && <MemoryPanel plan={resources.plan} onChanged={resources.refresh} onRetry={retry} onUseEconomy={resources.useEconomy} busy={resources.busy}/>}

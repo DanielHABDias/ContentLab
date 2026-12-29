@@ -15,6 +15,14 @@ on:
       - 'src/server/**'
       - 'src/render/**'
       - 'src/media/**'
+      - 'src/audio/**'
+      - 'src/core/voice-modes.js'
+      - 'src/core/capabilities.js'
+      - 'src/setup/**'
+      - 'src/ui/Voice*.jsx'
+      - 'src/ui/NarrationStudio*'
+      - 'src/ui/SettingsScreen.jsx'
+      - 'scripts/qa-omnivoice-real.mjs'
       - 'src/adapters/mcp-media-tools.js'
       - 'scripts/qa-livre.mjs'
       - 'scripts/bootstrap.mjs'
@@ -38,7 +46,7 @@ jobs:
           node-version: 22
       - run: python3 plugin/scripts/validar.py
       - run: npm ci
-      - run: npm test -- src/motion src/ui/DocsScreen.test.jsx src/adapters/mcp-server.test.js src/timeline/component-registry.test.js src/server/custom-scene-operations.test.js src/core/contracts.test.js src/core/agent-service.test.js
+      - run: npm test -- src/motion src/ui/DocsScreen.test.jsx src/adapters/mcp-server.test.js src/timeline/component-registry.test.js src/server/custom-scene-operations.test.js src/core/contracts.test.js src/core/agent-service.test.js src/ui/VoiceScreen.test.jsx src/ui/VoiceModeSettings.test.jsx src/ui/NarrationStudio.test.jsx src/ui/App.test.jsx --testTimeout=30000
       - run: npm run build
   integracao:
     runs-on: ubuntu-latest
@@ -62,7 +70,7 @@ jobs:
       - run: npm run doctor -- --only=ffmpeg,ffprobe
       - name: Registro, gravação, armazenamento e cache
         id: storage
-        run: npm test -- src/server/published-cleanup.test.js src/server/narration-operations.test.js src/server/storage.test.js src/server/local-application-service.test.js src/render/render-queue.test.js src/render/motion-incremental.test.js --testTimeout=30000
+        run: npm test -- src/server/published-cleanup.test.js src/server/narration-operations.test.js src/server/omnivoice-integration.test.js src/audio/narration-service.test.js src/setup/narration-setup.test.js src/server/storage.test.js src/server/local-application-service.test.js src/render/render-queue.test.js src/render/motion-incremental.test.js --testTimeout=30000
       - name: Cena autoral real via MCP (SVG + Three + MP4)
         run: node scripts/qa-author-scene.mjs
       - name: MCP real, revisão, pacote, PNG e MP4
