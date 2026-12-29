@@ -41,6 +41,8 @@ Quem narra **não** se decide aqui; fica para a etapa Narração.
 
 A fila é global e roda um trabalho por vez: `queue_list`, `queue_cancel`, `queue_cancel_all`, `queue_clear_history` (preserva ativos e arquivos).
 
+`queue_shutdown` controla desligar o PC 5 min após concluir toda a fila. Só arme (`action: arm, userApproved: true`) se a pessoa pedir expressamente; jamais por inferência ou em fluxo automático. `status` consulta e `disarm` cancela. Começa OFF a cada sessão; falha, cancelamento ou fechamento desarmam. Novo trabalho reinicia a espera.
+
 ## Economia
 
 - Para analisar um vídeo autorizado, [extraia amostras locais](references/analise.md).

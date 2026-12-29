@@ -7,7 +7,7 @@ import { LocalApplicationService } from './local-application-service.js';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-test('local HTTP checkbox arms the whole queue, survives UI navigation, and cannot be armed by generic MCP/CLI request', async () => {
+test('local HTTP checkbox arms the whole queue, survives UI navigation, and rejects generic checkbox requests without same origin', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'contentlab-shutdown-http-'));
   const powerOff = vi.fn(async () => {});
   const application = new LocalApplicationService({ dataDirectory: root, shutdownOptions: { powerOff, delayMs: 150, pollMs: 5, platform: 'linux' },

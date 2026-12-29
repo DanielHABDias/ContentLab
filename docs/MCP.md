@@ -106,6 +106,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 | `thumbnails_generate` | Gera A/B (só A no Short) pelo kit; fundo quadrinhos, meio-tom, vinheta, borda e texto frontal parametrizados; salva receitas e prévias de 320px. Consulte docs/MOTION.md |
 | `render_start` | Envia o render à fila persistente; o agente avisa e encerra a resposta |
 | `queue_list` | Fila global de processamento, posições e histórico; um trabalho por vez entre todos os projetos |
+| `queue_shutdown` | `action: status\|arm\|disarm`; consulta, arma ou desarma o desligamento normal do PC 5 min após concluir toda a fila. Para `arm`, exija pedido explícito da pessoa e `userApproved: true`; nunca arme automaticamente, inclusive em modo autônomo. Falha/cancelamento/fechamento desarmam; trabalho novo reinicia a espera. |
 | `queue_cancel`, `queue_cancel_all` | Cancela um trabalho ou todos os ativos e aguardando |
 | `queue_clear_history` | Limpa só os registros encerrados, preservando fila ativa e arquivos |
 | `job_status` | Consulta única do estado; render é consultado na retomada pelo usuário |
