@@ -1,0 +1,57 @@
+name: Publish verified OmniVoice MIT runtime only
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-omnivoice-mit.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify reviewed native runtime build, exact revision
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/52535935844" > build.json
+          jq -e '.conclusion=="success" and .head_sha=="85f6bc9bfad2a51a8e7d08764dfbb2830d76aac2" and .name=="Build OmniVoice native runtime"' build.json
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52535935844
+          pattern: runtime-*
+          merge-multiple: true
+      - name: Verify MIT-only archive names, contents and SHA256
+        run: |
+          sha256sum -c *.sha256
+          test "$(find . -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 2
+          for platform in linux-x64 win32-x64; do
+            archive="omnivoice-040c8b3-$platform.tar.gz"
+            tar -tzf "$archive" | sort > actual
+            exe=omnivoice-tts
+            if [ "$platform" = win32-x64 ]; then exe=omnivoice-tts.exe; fi
+            printf './\n./LICENSE\n./LICENSE-GGML\n./%s\n' "$exe" | sort > allowed
+            diff -u allowed actual
+          done
+      - name: Publish only runtime (no model weights, profiles or app package)
+        run: |
+          tag=omnivoice-runtime-only-040c8b3
+          files=(omnivoice-040c8b3-{linux-x64,win32-x64}.tar.gz omnivoice-040c8b3-{linux-x64,win32-x64}.tar.gz.sha256)
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "${files[@]}" --target "${{ github.sha }}" --title "OmniVoice native MIT runtime 040c8b3" --notes "MIT-only native runtime from verified build 52535935844; upstream omnivoice.cpp 040c8b344d8c670ce1475194751d119b5ef82c78 and GGML d5152bf4348453068aa8de0d479caef40a613b9d. Includes their licenses. No model weights, personal reference audio, or VoiceStudio code."
+          fi
+          gh api "repos/$GH_REPO/releases/tags/$tag" > released.json
+          for f in "${files[@]}"; do
+            expected="$(sha256sum "$f"|cut -d ' ' -f1)"
+            actual="$(jq -r --arg name "$f" '.assets[] | select(.name==$name) | .digest' released.json)"
+            test "$actual" = "sha256:$expected"
+          done
+          mkdir reloaded
+          gh release download "$tag" --pattern '*.tar.gz' --dir reloaded
+          for f in omnivoice-040c8b3-{linux-x64,win32-x64}.tar.gz; do cmp "$f" "reloaded/$f"; done
