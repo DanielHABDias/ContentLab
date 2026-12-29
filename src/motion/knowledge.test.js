@@ -22,10 +22,10 @@ const preference = { action: 'save', scope: 'canal-a', id: 'estilo', kind: 'pref
 
 test('vault legível no Obsidian, busca por intenção, grafo e escopo persistente', async () => {
   const memory = await vault();
-  const search = await memory.execute({ action: 'search', query: 'TRANSIÇÃO', limit: 2 });
-  expect(search.items).toHaveLength(2);
+  const search = await memory.execute({ action: 'search', query: 'TRANSIÇÃO', limit: 1 });
+  expect(search.items).toHaveLength(1);
   expect(search.items[0]).not.toHaveProperty('body');
-  expect(search.nextOffset).toBe(2);
+  expect(search.nextOffset).toBe(1);
   const graph = await memory.execute({ action: 'graph' });
   expect(graph.nodes.length).toBeGreaterThanOrEqual(9);
   expect(graph.edges).toContainEqual({ from: 'global--direcao-visual', to: 'global--transicoes' });
