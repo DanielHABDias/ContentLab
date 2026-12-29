@@ -71,7 +71,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
       });
     } else if (active) register(server, name, description, shape, handler);
   };
-  const server = new McpServer({ name: 'content-lab', version: '2.1.0-rc.4' }, { capabilities: { resources: { subscribe: true } }, instructions: [
+  const server = new McpServer({ name: 'content-lab', version: '2.1.0-rc.5' }, { capabilities: { resources: { subscribe: true } }, instructions: [
     'Content Lab produz vídeos localmente (ideia → título e thumbnail → roteiro → mídia → narração → edição → render). Nunca publica nada. Procedimento completo: skill contentlab:operar, quando instalada.',
     'Antes de project_create, uma pergunta: tudo automático (mode autonomous) ou etapa por etapa (mode review). Depois de criar ou retomar, contentlab_open com o path, para a pessoa acompanhar.',
     'Preencha em cada etapa o que project_get indica como `missing`. Em review, stage_wait_decision; stage_approve com userApproved=true só se a pessoa aprovar no chat. Em autonomous, stage_approve direto.',

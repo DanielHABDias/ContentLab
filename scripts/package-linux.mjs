@@ -40,6 +40,7 @@ const voiceRuntime=await packageOmniVoice({destination:path.join(staging,'app','
 await writeFile(path.join(staging,'app','tools','omnivoice','runtime','source-sha256.txt'),voiceRuntime.sha256+'\n');
 await packageOmniVoiceModels({destination:path.join(staging,'app','tools','omnivoice','models'),sourceDirectory:option('--models-directory')});
 await cp(path.join(root, 'assets'), path.join(staging, 'app', 'assets'), { recursive: true });
+await cp(path.join(root, 'plugin'), path.join(staging, 'app', 'plugin'), { recursive: true });
 await mkdir(path.join(staging, 'app', 'scripts'), { recursive: true });
 for (const file of ['contentlab-installer.mjs', 'bootstrap.mjs', 'start.mjs']) await copyFile(path.join(root, 'scripts', file), path.join(staging, 'app', 'scripts', file));
 for (const file of ['package.json', 'package-lock.json', 'LICENSE']) await copyFile(path.join(root, file), path.join(staging, 'app', file));
@@ -59,7 +60,7 @@ await mkdir(path.join(staging, 'bin'), { recursive: true }); await mkdir(path.jo
 await copyFile(path.join(root, 'packaging', 'linux', 'contentlab'), path.join(staging, 'bin', 'contentlab')); await chmod(path.join(staging, 'bin', 'contentlab'), 0o755);
 await copyFile(path.join(root, 'packaging', 'linux', 'install.sh'), path.join(staging, 'install.sh')); await chmod(path.join(staging, 'install.sh'), 0o755);
 await copyFile(path.join(root, 'packaging', 'linux', 'contentlab.svg'), path.join(staging, 'share', 'contentlab.svg'));
-await writeFile(path.join(staging, 'LEIA-ME.txt'), `Content Lab ${pkg.version}\n\nInstalar: ./install.sh\nAbrir: menu de aplicativos ou ~/.local/bin/contentlab\nAtualizar: contentlab --update   Voltar versão: contentlab --rollback\nDesinstalar: contentlab --uninstall (pergunta separadamente sobre app, cache/modelos, dados e projetos)\n\nFFmpeg e zenity vêm do sistema; o app explica como instalar em Dependências.\nOmniVoice nativo e pesos Q8 incluídos para uso offline; veja licenças/atribuição.\nLicenças de terceiros: pasta licenses/.\n`);
+await writeFile(path.join(staging, 'LEIA-ME.txt'), `Content Lab ${pkg.version}\n\nInstalar: ./install.sh\nAbrir: menu de aplicativos ou ~/.local/bin/contentlab\nMCP (stdio): ~/.local/bin/contentlab --mcp (usa Node embutido)\nPlugin Claude incluído em app/plugin; configure seu diretório do app instalado se usar plugin.\nAtualizar: contentlab --update   Voltar versão: contentlab --rollback\nDesinstalar: contentlab --uninstall (pergunta separadamente sobre app, cache/modelos, dados e projetos)\n\nFFmpeg e zenity vêm do sistema; o app explica como instalar em Dependências.\nOmniVoice nativo e pesos Q8 incluídos para uso offline; veja licenças/atribuição.\nLicenças de terceiros: pasta licenses/.\n`);
 
 step('Compactando');
 const archive = path.join(release, `${name}.tar.gz`);
