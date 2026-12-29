@@ -68,7 +68,7 @@ São dois caminhos, só isso:
 
 **Quem narra não se decide aqui.** `narrationBy` começa `null`. Na etapa Narração o agente chama `voice_options` e combina com você:
 
-- **Voz de IA:** [OmniVoice nativo](OMNIVOICE.md) oferece clonagem autorizada e preset Portuguese Explainer; apenas testes privados não comerciais, com `privateTest: true` na geração. As reações nativas e o estilo sussurrado experimental são informados por `voice_options` e inseridos no texto de cada bloco, mas prefira fala natural sem reações artificiais por padrão. Use risada/suspiro com parcimônia, interjeições fortes só quando indispensáveis e teste breve: podem modificar o timbre. Só existe com um perfil gravado em **Minha voz** (barra lateral, cerca de 60 s de leitura). O agente confirma com `project_flow_set narrationBy: "ai"` antes de `narration_generate`; sem perfil, o app e o servidor recusam (`VOICE_PROFILE_REQUIRED`).
+- **Voz de IA:** [OmniVoice nativo](OMNIVOICE.md) oferece clonagem autorizada e preset Portuguese Explainer; apenas testes privados não comerciais, com `privateTest: true` na geração. As reações nativas e o estilo sussurrado experimental são informados por `voice_options` e inseridos no texto de cada bloco, mas prefira fala natural sem reações artificiais por padrão. Use risada/suspiro com parcimônia, interjeições fortes só quando indispensáveis e teste breve: podem modificar o timbre. O preset Portuguese Explainer não exige gravação. Para clonar, em **Minha voz**, selecione uma referência autorizada de 3–20 s (ideal 3–10 s) e transcrição exata. O agente confirma com `project_flow_set narrationBy: "ai"` antes de `narration_generate`; se nenhum perfil disponível no motor selecionado, o app orienta gravação manual.
 - **Você grava:** `narrationBy: "creator"`. O agente não gera voz (`narration_generate` recusa). Você grava e monta a narração no app (Narração → Gravar → Montar narração), e ele continua com `narration_transcribe`.
 
 Para mudar no meio do caminho, o agente usa `project_flow_set`.
@@ -93,7 +93,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 | `script_get`, `script_edit` | Leitura só do roteiro e edição pontual por IDs, com revisão obrigatória, lote atômico e `dryRun`. [Contrato e exemplo](ROTEIRO.md) |
 | `stage_wait_decision`, `stage_approve`, `stage_request_changes` | Aprovação humana ou do agente. Ver as regras abaixo |
 | `media_import_files`, `media_import_url`, `media_generate_slides` | Mídias próprias ou licenciadas, ou um slide por cena do roteiro quando não há filmagem |
-| `voice_options`, `narration_generate`, `narration_assemble` | Perfis de voz, motor local e geração/montagem; OmniVoice Q8 experimental exige finalidade privada não comercial. Lenta em CPU: ~30 s por segundo de fala |
+| `voice_options`, `narration_generate`, `narration_assemble` | Perfis de voz, motor local e geração/montagem; OmniVoice Q8 experimental exige finalidade privada não comercial. Tempo variável por hardware, texto e dispositivo |
 | `motion_components`, `motion_kit`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | [Camadas livres](MOTION.md), presets e prévia por segundos. `motion_plan_auto` opcional grava um plano. |
 | `motion_knowledge` | Busca, leitura, grafo e persistência local de conhecimento editorial; preferências por escopo. |
 | `motion_kit` (filtros) | Sem parâmetros: índice com nome e uso de cada cena. `cenas: ["evidencia"]`: props, exemplo, som e variantes. `grupo`: compara cenas de uma função. `partes`: regras, sons, fundos, poses, extras, transicoes, thumbnail, posts. `completo: true`: catálogo inteiro, só para manutenção |
@@ -118,7 +118,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 - **Modo `review`:** o agente produz a etapa e chama `stage_wait_decision`. Ele só pode aprovar sozinho se você disser no chat que aprovou (`userApproved=true`), e o histórico registra "usuário (aprovado no chat, MCP)".
 - **Modo `autonomous`:** você escolheu não aprovar. O agente aprova cada etapa, e o histórico registra "agente (modo autônomo, MCP)".
 - **Direitos de mídia:** valem nos dois modos. Mídia com direitos pendentes bloqueia a etapa, e importar por URL exige a sua confirmação.
-- **Voz clonada:** exige um perfil gravado com o seu consentimento em **Minha voz**. Sem perfil não há voz de IA: resta você gravar os takes.
+- **Voz IA:** preset Portuguese Explainer dispensa gravação; clone exige perfil com consentimento e referência válida em Minha voz. Modo manual permanece disponível.
 
 ## Fluxo de exemplo
 
@@ -143,13 +143,8 @@ Modo antigo, de clips na timeline ([ESTILO_HQ.md](ESTILO_HQ.md)): no passo 6 imp
 Para 5 Shorts: repetir o fluxo com `type: short`, `mode: autonomous` e `stage_approve` no lugar das esperas.
 
 
-## Tempos nesta máquina (Ryzen 5 5500, CPU)
-
-| Trecho | Tempo |
-| --- | --- |
-| Narração padrão | cerca de 5× mais rápida que o tempo real (1 min de fala ≈ 12 s) |
-| Voz clonada | cerca de 30 s de processamento por segundo de fala (1 min de fala ≈ 30 min) |
-| Render 1080p | segundos por minuto de vídeo com slides |
+## Tempo de geração
+Em um teste curto Windows Ryzen 5 5500/Radeon RX 580, OmniVoice Q8 nativo gerou cerca de 5,5 s de fala com 19,22 s de inferência (aprox. 3,5× a duração da fala). CPU pode ser mais lenta; tempo total depende de hardware, dispositivo, tamanho de texto, inicialização, cache e pós-processamento. Isso não constitui benchmark de vídeo longo. O painel de fila informa o progresso e as estimativas da execução real.
 
 ## Tempos da narração para a edição
 
