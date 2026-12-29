@@ -128,7 +128,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
 
   const flowFields = {
     mode: z.enum(['review', 'autonomous']).describe('"autonomous": vai da ideia ao render sozinho e entrega; "review": para ao fim de cada etapa e espera o OK da pessoa'),
-    narrationBy: z.enum(['ai', 'creator']).describe('Decidido na etapa Narração. "ai": voz clonada da própria pessoa (exige perfil gravado em “Minha voz”); "creator": ela grava os takes no app e o agente não gera voz'),
+    narrationBy: z.enum(['ai', 'creator']).describe('Decidido na etapa Narração. "ai": preset OmniVoice ou clone autorizado (exige perfil disponível no motor); "creator": ela grava os takes no app e o agente não gera voz'),
   };
   const flowOf = project => ({ mode: project.mode, narrationBy: project.narrationBy ?? null });
 
@@ -137,7 +137,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     mode: flowFields.mode.default('review'),
   }, async ({ title, type, aspectRatio, mode }) => { const created = await api('/projects/create', { title, type, aspectRatio: aspectRatio || (type === 'short' ? '9:16' : '16:9'), mode }); return { path: created.path, id: created.project.id, productionId: created.project.productionId ?? null, revision: created.project.revision, ...flowOf(created.project), aspectRatio: created.project.aspectRatio }; });
 
-  tool(server, 'project_flow_set', 'Muda o fluxo de um projeto: o modo (automático ou etapa por etapa) e, na etapa Narração, quem narra. narrationBy="ai" é recusado enquanto não houver perfil de voz gravado.', { path: projectPath, mode: flowFields.mode.optional(), narrationBy: flowFields.narrationBy.optional() }, async ({ path, ...changes }) => {
+  tool(server, 'project_flow_set', 'Muda o fluxo de um projeto: o modo (automático ou etapa por etapa) e, na etapa Narração, quem narra. narrationBy="ai" usa um perfil disponível no motor selecionado: preset sem gravação ou clone autorizado.', { path: projectPath, mode: flowFields.mode.optional(), narrationBy: flowFields.narrationBy.optional() }, async ({ path, ...changes }) => {
     const { project } = await openProject(path);
     const updated = await api('/projects/action', { path, baseRevision: project.revision, action: { type: 'project.update', ...Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) } });
     return { revision: updated.project.revision, ...flowOf(updated.project) };

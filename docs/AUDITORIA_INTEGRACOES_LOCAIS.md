@@ -32,17 +32,17 @@ O resultado histórico local de três frases curtas PT-BR registrou similaridade
 
 Não foi identificada correção comprovada de qualidade que justificasse copiar código ou adicionar motores do Voicebox. A normalização RMS com clipping desse aplicativo e suas heurísticas específicas de outros motores não foram transplantadas sem evidência de benefício. Naquela auditoria, o motor e seus parâmetros não haviam sido alterados. Isso sustentava historicamente a escolha do caminho recomendado pelo VoxCPM2; não prova que seja a melhor voz possível entre todos os modelos, textos e referências.
 
-### Econômico preservado
+### Modos históricos antes da substituição
 
-Mantidos o Padrão original e o Econômico, incluindo a preferência atual do usuário. O Econômico continua com BaseLM Q8 e acústico F16, runtime próprio `llama.cpp-omni` em CPU, referência e transcrição completas, dez passos de difusão e instalação separada. Os dois arquivos GGUF locais foram conferidos contra os SHA-256 fixados no catálogo. As reservas atuais de CPU continuam 11,5 GiB no Padrão e 10,5 GiB no Econômico; não houve troca automática de modo nem redução de parâmetros para caber em memória.
+Na auditoria anterior haviam sido mantidos o Padrão original e o Econômico (ambos retirados na substituição pelo OmniVoice). O Econômico usava BaseLM Q8 e acústico F16, runtime próprio `llama.cpp-omni` em CPU, referência e transcrição completas, dez passos de difusão e instalação separada. Os dois arquivos GGUF locais foram conferidos contra os SHA-256 fixados no catálogo. As reservas históricas de CPU eram 11,5 GiB no Padrão e 10,5 GiB no Econômico; não houve troca automática de modo nem redução de parâmetros para caber em memória.
 
-## Validação após a remoção
+## Validação histórica após a remoção de integrações anteriores
 
 - 66 testes de backend: voz, operações de narração, instalação, adaptador/motor/serviço de troca de rosto e fila.
 - 52 testes de interface com API simulada: Minha voz, Narração, Troca de rosto e Fila, incluindo seleção do modo e apresentação de estados.
 - `npm run qa:face-swap`: inferência neural real em CPU, rede isolada com bubblewrap, apenas ilustrações procedurais. Passou pelo HTTP usado pela interface e pela fila; cinco frames, timestamps/duração preservados, pacotes AAC idênticos e HTTP Range no resultado. Artefatos locais: `.contentlab/qa-neural-GnEdij/verification.json`.
 - Verificação histórica (motor já retirado): `contentlab-voice --check` em isolamento de rede: importação real de VoxCPM2/PyTorch e presença dos pesos, com CPU disponível. Não carrega o modelo completo nem sintetiza áudio.
-- CLI Econômico responde ao comando de ajuda; pesos Q8/F16 conferidos. Não houve nova inferência de voz em nenhum modo, nem comparação auditiva nova.
+- CLI Econômico respondia ao comando de ajuda; pesos Q8/F16 conferidos. Não houve nova inferência de voz em nenhum modo, nem comparação auditiva nova.
 - Entrada normal `npm run app -- --no-browser` confirmou o app já aberto; health HTTP respondeu `ready`. Os testes de interface são fixtures automatizadas, não uma sessão visual/manual do navegador.
 
 Não foram executados Voicebox, FaceFusion ou Kdenlive, nem instalações/downloads externos. A limitação anterior de validação ao abrir FaceFusion não foi contornada. Nenhum arquivo dos aplicativos removidos é exigido para as verificações acima.

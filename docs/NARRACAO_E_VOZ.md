@@ -72,7 +72,7 @@ Em **Minha voz → Falas reutilizáveis → Nova fala**, escolha **Gravar minha 
 
 `narrationBy` começa `null` ao criar o projeto. Na etapa Narração a pessoa escolhe:
 
-- **Voz de IA (sua voz clonada)**: só aparece habilitada quando existe ao menos um perfil em Minha voz. Sem perfil, o rádio fica desabilitado, a tela explica por quê e oferece o atalho para Minha voz; o servidor também recusa (`VOICE_PROFILE_REQUIRED`) tanto em `createProject` quanto em `project.update`, venha a chamada da interface, da CLI ou do MCP.
+- **Voz de IA (teste experimental)**: com OmniVoice selecionado, o preset Portuguese Explainer está disponível sem gravação. Para clonar, crie um perfil autorizado em Minha voz com trecho de 3–20 s e transcrição exata. No modo manual os recursos de voz sintética ficam indisponíveis.
 - **Eu gravo**: a pessoa grava ou importa os takes na própria etapa e a seção de voz clonada some da tela.
 
 O OmniVoice permite voz clonada com consentimento e preset Portuguese Explainer, exclusivamente para testes privados não comerciais.
