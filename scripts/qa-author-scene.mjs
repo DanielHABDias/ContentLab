@@ -21,6 +21,10 @@ const call = async(name,args) => {
 };
 try {
   await client.connect(new StdioClientTransport({command:process.execPath,args:['src/adapters/mcp-server.js'],env:{...process.env,CONTENTLAB_MCP_PROFILE:'compact',CONTENTLAB_PORT:String(server.address().port)}}));
+  const notes=await call('motion_knowledge',{action:'search',scope:'qa-motion',query:'3d'});
+  assert.ok(notes.items.some(n=>n.id==='global--cena-3d'));
+  const reference=await call('motion_knowledge',{action:'get',scope:'qa-motion',id:'global--cena-3d'});
+  assert.match(reference.note.body,/Three/);
   const {path:projectPath}=await call('project_create',{title:'Cena nova 2D e 3D',type:'long',aspectRatio:'16:9'});
   // Real authored source uses loops, React components, SVG, spring, Three and R3F/Remotion.
   const authored=`import React from 'react';
@@ -77,7 +81,12 @@ export default function Scene({title}) {
   assert.equal(result.status,'completed');
   const finalBlue=pixel(output,.4,356,131);
   assert.ok(finalBlue[2]>150 && finalBlue[1]>80 && finalBlue[0]<120,'Cena autoral não chegou ao MP4 final: '+Array.from(finalBlue));
-  console.log('OK MCP real: autor TSX local, SVG 2D, Three/R3F, render MP4, importação e composição final.');
+  const lesson=await call('motion_knowledge',{action:'save',scope:'qa-motion',id:'render-verificado',kind:'lesson',title:'Render verificado',body:'Amostra SVG e Three chegou ao vídeo final.',evidence:'QA conferiu pixels RGB e duração do MP4.',tags:['qa','render'],links:['global--cena-3d']});
+  const recalled=await call('motion_knowledge',{action:'get',scope:'qa-motion',id:lesson.id});
+  assert.match(recalled.note.body,/SVG e Three/);
+  const graph=await call('motion_knowledge',{action:'graph',scope:'qa-motion'});
+  assert.ok(graph.edges.some(edge=>edge.from===lesson.id&&edge.to==='global--cena-3d'));
+  console.log('OK MCP real: memória consultada e atualizada; autor TSX local, SVG 2D, Three/R3F, render MP4, importação e composição final.');
 } finally {
   await client.close();
   await new Promise(resolve=>server.close(resolve));
