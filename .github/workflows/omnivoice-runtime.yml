@@ -178,7 +178,19 @@ jobs:
           if gh release view omnivoice-runtime-040c8b3 >/dev/null 2>&1; then
             echo "Pinned release already exists, not overwriting published binaries."
             gh release view omnivoice-runtime-040c8b3 --json assets --jq '.assets[].name' > existing-assets
-            for file in *.tar.gz *.sha256 *.gguf; do grep -Fx "$file" existing-assets; done
+            for file in *.tar.gz *.sha256 *.gguf; do
+              if ! grep -Fxq "$file" existing-assets; then gh release upload omnivoice-runtime-040c8b3 "$file"; fi
+            done
           else
             gh release create omnivoice-runtime-040c8b3 *.tar.gz *.sha256 *.gguf --target "${{ github.sha }}" --title "Content Lab private offline OmniVoice 040c8b3" --notes "Pinned MIT runtime plus exact Q8 model files, accompanying licenses, and complete personal offline Linux package. Noncommercial private evaluation. Never make public; no personal audio or VoiceStudio code."
           fi
+
+          gh api "repos/$GH_REPO/releases/tags/omnivoice-runtime-040c8b3" > release-metadata.json
+          for file in *.tar.gz *.sha256 *.gguf; do
+            expected="$(sha256sum "$file" | cut -d ' ' -f1)"
+            actual="$(jq -r --arg name "$file" '.assets[] | select(.name==$name) | .digest' release-metadata.json)"
+            test "$actual" = "sha256:$expected"
+          done
+          mkdir verify-download
+          gh release download omnivoice-runtime-040c8b3 --pattern omnivoice-040c8b3-linux-x64.tar.gz --dir verify-download
+          cmp omnivoice-040c8b3-linux-x64.tar.gz verify-download/omnivoice-040c8b3-linux-x64.tar.gz
