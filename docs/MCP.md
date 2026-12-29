@@ -6,7 +6,7 @@ O Content Lab nunca publica nada sozinho: ele entrega o vídeo e o pacote, e voc
 
 ## Descoberta e edição pontual
 
-O plugin 1.3 inicia com `CONTENTLAB_MCP_PROFILE=compact`. Os 16 comandos principais e `contentlab_tools` ficam visíveis. Para localizar ferramentas adicionais use `{"query":"transcri","limit":4}`. Para registrar uma delas, envie `{"activate":"media_transcript"}` e atualize `tools/list`. A ativação é por sessão e não executa a ferramenta. Clientes sem suporte à atualização dinâmica podem iniciar o servidor diretamente sem o perfil compacto. Nesse caso todos os nomes anteriores continuam registrados.
+O plugin 1.3 inicia com `CONTENTLAB_MCP_PROFILE=compact`. Os comandos principais e `contentlab_tools` ficam visíveis. Para localizar ferramentas adicionais use `{"query":"transcri","limit":4}`. Para registrar uma delas, envie `{"activate":"media_transcript"}` e atualize `tools/list`. A ativação é por sessão e não executa a ferramenta. Clientes sem suporte à atualização dinâmica podem iniciar o servidor diretamente sem o perfil compacto. Nesse caso todos os nomes anteriores continuam registrados.
 
 No perfil compacto, `motion_plan_set` valida o plano integral com o mesmo contrato e devolve um resumo. Para ler o resultado, peça o beat desejado. Consulte [JSX e TSX](MOTION.md#autoria-em-jsx-e-tsx).
 
@@ -20,6 +20,10 @@ No perfil compacto, `motion_plan_set` valida o plano integral com o mesmo contra
 - `npm run doctor -- --only=ffmpeg,ffprobe` informa somente as dependências pedidas. O código 0 indica que a seleção está pronta, 1 indica pendências e 2 indica ID inválido. Para diagnóstico completo, omita o filtro.
 - `project_list` aceita `busca` por título, ID ou productionId, `offset` e `limit` até 50. Use a revisão retornada e confira o caminho antes de mudar um projeto.
 - Para localizar um beat, consulte `motion_plan_get` com `limit` até 24 ou `beatId`. Sem filtros o retorno continua integral. Para uma camada use `motion_layer_edit` e confira a revisão devolvida. [Contrato e exemplo](MOTION.md).
+
+### Memória de edição
+
+Use `motion_knowledge` com o escopo do canal/projeto antes de editar (preferências e técnicas, sem obrigar presets). A busca retorna resumos limitados; consulte `get` só nos IDs relevantes. O vault Markdown tem links e é editável no Obsidian, sem depender de instalação. [Contrato da memória](MOTION-KNOWLEDGE.md).
 
 ## Conectar
 
@@ -87,6 +91,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 | `media_import_files`, `media_import_url`, `media_generate_slides` | Mídias próprias ou licenciadas, ou um slide por cena do roteiro quando não há filmagem |
 | `voice_options`, `narration_generate`, `narration_assemble` | Perfis de voz clonada (gravados em Minha voz) e a geração e montagem tratada da narração. Lenta em CPU: ~30 s por segundo de fala |
 | `motion_components`, `motion_kit`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | [Camadas livres](MOTION.md), presets e prévia por segundos. `motion_plan_auto` opcional grava um plano. |
+| `motion_knowledge` | Busca, leitura, grafo e persistência local de conhecimento editorial; preferências por escopo. |
 | `motion_kit` (filtros) | Sem parâmetros: índice com nome e uso de cada cena. `cenas: ["evidencia"]`: props, exemplo, som e variantes. `grupo`: compara cenas de uma função. `partes`: regras, sons, fundos, poses, extras, transicoes, thumbnail, posts. `completo: true`: catálogo inteiro, só para manutenção |
 | `character_import` | Importa o personagem do projeto: pasta com PNGs de poses e `catalogo.json` (pose, gesto, tons), com direitos confirmados. Vira mídia com papel `character`. Sem personagem, o plano não tem aparte nem a cena `personagem`. `dryRun` confere sem gravar |
 | `narration_transcribe` | Transcreve a narração montada (Whisper local) para legenda palavra a palavra |

@@ -9,7 +9,7 @@ App local que produz vídeos: ideia, roteiro, mídia, narração, edição, rend
 | Área | Código | Documento | Teste |
 | --- | --- | --- | --- |
 | MCP e CLI | `src/adapters/` | `docs/MCP.md`, `docs/MCP-MEDIA.md` | `npx vitest run src/adapters` |
-| Kit de motion | `src/motion/` | `docs/MOTION.md`, `docs/MOTION-NARRATIVE.md`, `docs/MOTION-EDITORIAL.md`, `docs/ESTILO_HQ.md` | `npx vitest run src/motion` |
+| Kit de motion | `src/motion/` | `docs/MOTION.md`, `docs/MOTION-KNOWLEDGE.md`, `docs/MOTION-NARRATIVE.md`, `docs/MOTION-EDITORIAL.md`, `docs/ESTILO_HQ.md` | `npx vitest run src/motion` |
 | Render e prévia | `src/render/` | `docs/RENDER_E_PREVIEW.md` | `npx vitest run src/render` |
 | Voz e áudio | `src/audio/` | `docs/NARRACAO_E_VOZ.md` | `npx vitest run src/audio` |
 | Mídia e transcrição | `src/media/` | `docs/MIDIA_E_TRANSCRICAO.md` | `npx vitest run src/media` |

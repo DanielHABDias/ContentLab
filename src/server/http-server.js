@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalApplicationService } from './local-application-service.js';
 import { serverRoots } from './app-paths.js';
+import { MotionKnowledge } from '../motion/knowledge.js';
 import { UpdateService } from '../update/update-service.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -13,6 +14,7 @@ const repositoryRoot = path.resolve(here, '../..');
 const roots = serverRoots({ repositoryRoot });
 
 export function createContentLabServer({ dataDirectory = roots.dataDirectory, staticDirectory = path.join(repositoryRoot, 'dist'), toolsDirectory = roots.toolsDirectory, application = new LocalApplicationService({ dataDirectory, toolsDirectory, projectsDirectory: roots.projectsDirectory, renderCacheDirectory: roots.renderCacheDirectory, updater: UpdateService.fromEnvironment({ repositoryRoot }) }), onShutdown = () => {} } = {}) {
+  const motionKnowledge = new MotionKnowledge(application.dataDirectory ?? dataDirectory);
   const serveAudioOrMedia = async (request, response, item) => {
     if (new URL(request.url, 'http://127.0.0.1').searchParams.get('waveform') === '1') {
       if (!/^(audio|video)\//.test(item.contentType)) throw new Error('Arquivo sem áudio para visualizar');
@@ -27,6 +29,7 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
       applySecurityHeaders(response, url.pathname);
       const refusal = refuseRequest(request, url);
       if (refusal) return json(response, 403, { error: refusal, code: 'FORBIDDEN_ORIGIN' });
+      if (request.method === 'POST' && url.pathname === '/api/v1/motion/knowledge') return json(response, 200, await motionKnowledge.execute(await readJson(request)));
       if (request.method === 'GET' && url.pathname === '/api/v1/server/work') return json(response, 200, await application.activeWork());
       if (request.method === 'POST' && url.pathname === '/api/v1/server/shutdown') {
         const { force = false } = await readJson(request);
