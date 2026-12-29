@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
     paths: [.github/workflows/omnivoice-runtime.yml]
+  pull_request:
+    paths: [.github/workflows/omnivoice-runtime.yml]
   workflow_dispatch:
     inputs:
       publish:
@@ -36,7 +38,7 @@ jobs:
           test "$(git -C upstream/ggml rev-parse HEAD)" = d5152bf4348453068aa8de0d479caef40a613b9d
       - name: Install Vulkan build tools (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libvulkan-dev glslc
+        run: sudo apt-get update && sudo apt-get install -y libvulkan-dev glslc spirv-headers spirv-tools glslang-tools
       - name: Install Vulkan SDK (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -72,7 +74,7 @@ jobs:
             omnivoice-040c8b3-*.sha256
           if-no-files-found: error
   weights:
-    if: github.event.repository.private
+    if: github.event.repository.private && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
