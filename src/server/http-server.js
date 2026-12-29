@@ -24,17 +24,20 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
   };
   let closing = false;
   const server = createServer(async (request, response) => {
+    let releaseQueueRequest;
     try {
       const url = new URL(request.url, 'http://127.0.0.1');
       applySecurityHeaders(response, url.pathname);
       const refusal = refuseRequest(request, url);
       if (refusal) return json(response, 403, { error: refusal, code: 'FORBIDDEN_ORIGIN' });
+      if (url.pathname.startsWith('/api/v1/') && !SAFE_METHODS.has(request.method) && url.pathname !== '/api/v1/queue/shutdown') releaseQueueRequest = application.beginQueueRequest?.();
       if (request.method === 'POST' && url.pathname === '/api/v1/motion/knowledge') return json(response, 200, await motionKnowledge.execute(await readJson(request)));
       if (request.method === 'GET' && url.pathname === '/api/v1/server/work') return json(response, 200, await application.activeWork());
       if (request.method === 'POST' && url.pathname === '/api/v1/server/shutdown') {
         const { force = false } = await readJson(request);
         const { work } = await application.activeWork();
         if (work.length && !force) return json(response, 409, { error: 'Há trabalho em andamento; confirme para interromper', code: 'WORK_IN_PROGRESS', details: { work } });
+        application.queueShutdown?.cancel();
         json(response, 202, { shuttingDown: true, interrupted: work });
         if (!closing) { closing = true; setImmediate(() => shutdown(server, application, onShutdown)); }
         return;
@@ -115,6 +118,12 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
       const faceSwapMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/face-swap\/([a-z]+)$/);
       if (faceSwapMatch && faceSwapRoutes[faceSwapMatch[1]]) return json(response, 200, await application[faceSwapRoutes[faceSwapMatch[1]]](await readJson(request)));
       if (request.method === 'GET' && url.pathname === '/api/v1/queue') return json(response, 200, await application.processingQueue());
+      if (request.method === 'POST' && url.pathname === '/api/v1/queue/shutdown') {
+        // Recurso de segurança da interface: não é uma operação do MCP/CLI.
+        if (request.headers.origin !== `http://${request.headers.host}`) return json(response, 403, { error: 'Ative o desligamento pela interface local.', code: 'FORBIDDEN_ORIGIN' });
+        if (closing) return json(response, 409, { error: 'O Content Lab está fechando.', code: 'WORK_IN_PROGRESS' });
+        return json(response, 200, await application.setQueueShutdown(await readJson(request)));
+      }
       const queueRoutes = { cancel: 'cancelProcessingJob', 'cancel-all': 'cancelProcessingQueue', clear: 'clearProcessingHistory' };
       const queueMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/queue\/([a-z-]+)$/);
       if (queueMatch && queueRoutes[queueMatch[1]]) return json(response, 200, await application[queueRoutes[queueMatch[1]]](await readJson(request)));
@@ -144,8 +153,9 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
     } catch (error) {
       const status = ['PROJECT_BUSY', 'PROJECT_LOCKED', 'SETTINGS_CONFLICT', 'MIGRATION_RUNNING', 'NARRATION_CONFLICT', 'TRANSCRIPT_CONFLICT', 'VOICE_BUSY', 'HISTORY_STALE', 'REVISION_CONFLICT', 'WORK_IN_PROGRESS', 'NARRATION_MISSING', 'VISUAL_MISSING', 'RIGHTS_PENDING', 'POST_BUSY'].includes(error.code) || /Conflito de revisão/.test(error.message) ? 409 : 400;
       return json(response, status, { error: error.message, ...(typeof error.code === 'string' && /^[A-Z_]+$/.test(error.code) ? { code: error.code } : {}), ...(error.details ? { details: error.details } : {}) });
-    }
+    } finally { releaseQueueRequest?.(); }
   });
+  server.on('close', () => application.queueShutdown?.cancel());
   server.application = application;
   return server;
 }

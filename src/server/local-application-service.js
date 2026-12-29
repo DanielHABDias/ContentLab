@@ -35,13 +35,14 @@ import { ComponentRegistry } from '../timeline/component-registry.js';
 import { RemotionComponentRuntime } from '../render/remotion-component-runtime.js';
 import { fileURLToPath } from 'node:url';
 import { WorkScheduler } from './work-scheduler.js';
+import { QueueShutdown } from './queue-shutdown.js';
 import { RenderQueue } from '../render/render-queue.js';
 import { BUNDLED_COMPONENTS } from '../timeline/components/catalog.js';
 
 const bundledDirectory = import.meta.url.startsWith('file:') ? path.join(path.dirname(fileURLToPath(import.meta.url)), '../timeline/components') : path.join(process.cwd(), 'src/timeline/components');
 
 export class LocalApplicationService {
-  constructor({ dataDirectory, dialog = new NativeDialog({ dataDirectory: path.resolve(dataDirectory) }), packages = new PackageService(), media = null, renderer = null, trash = new SystemTrash(), opener = new SystemOpener(), activities = new ActivityTracker(), setup = null, toolsDirectory = null, projectsDirectory = null, renderCacheDirectory = null, transcriber = null, voice = null, voiceCleanup, updater = null, apps = new AppsService(), faceSwap = {} }) {
+  constructor({ dataDirectory, dialog = new NativeDialog({ dataDirectory: path.resolve(dataDirectory) }), packages = new PackageService(), media = null, renderer = null, trash = new SystemTrash(), opener = new SystemOpener(), activities = new ActivityTracker(), setup = null, toolsDirectory = null, projectsDirectory = null, renderCacheDirectory = null, transcriber = null, voice = null, voiceCleanup, updater = null, apps = new AppsService(), faceSwap = {}, shutdownOptions = {} }) {
     this.apps = apps;
     this.dataDirectory = path.resolve(dataDirectory);
     this.publishedCleanup = new PublishedCleanup(this);
@@ -77,6 +78,11 @@ export class LocalApplicationService {
     this.activities = activities;
     this.setup = setup || new SetupService({ toolsDirectory: toolsDirectory || path.join(this.dataDirectory, 'tools') });
     this.renderQueue = new RenderQueue(path.join(this.dataDirectory, 'render-jobs.json'), { render: (project, options) => this.#renderWithOwnedCache(project, options) }, { scheduler: this.workScheduler });
+    this.queueRequests = 0;
+    this.queueShutdown = new QueueShutdown({ ...shutdownOptions, scheduler: this.workScheduler,
+      isBusy: () => this.renderQueue.running || this.#activeWorkItems().length > 0, requestBusy: () => this.queueRequests > 0,
+      flush: () => Promise.all([this.mediaOps.jobs.flush(), this.renderQueue.flush()]),
+    });
   }
 
   /** Carrega as configurações uma vez e aplica as raízes aos serviços. */
@@ -611,6 +617,10 @@ export class LocalApplicationService {
   /** Trabalho em andamento que seria interrompido ao desligar. */
   async activeWork() {
     await this.ready();
+    return { work: this.#activeWorkItems() };
+  }
+
+  #activeWorkItems() {
     const running = state => ['running', 'queued', 'paused', 'downloading'].includes(state);
     const items = [
       ...(this.google.running ? [{ kind: 'google', label: 'sincronização Google em andamento' }] : []),
@@ -621,11 +631,12 @@ export class LocalApplicationService {
       ...this.activities.all().map(item => ({ kind: item.kind, label: item.kind })),
     ];
     const seen = new Set();
-    return { work: items.filter(item => { const key = `${item.kind}:${item.label}`; if (seen.has(key)) return false; seen.add(key); return true; }) };
+    return items.filter(item => { const key = `${item.kind}:${item.label}`; if (seen.has(key)) return false; seen.add(key); return true; });
   }
 
   /** Cancela o que está rodando para que os processos filhos (FFmpeg, voz, downloads) terminem junto. */
   async prepareShutdown() {
+    this.queueShutdown.dispose();
     clearInterval(this.optionalModelsTimer);
     this.google.close();
     for (const job of this.mediaOps.jobs.list()) if (['queued', 'running'].includes(job.state)) { try { this.mediaOps.jobs.cancel(job.id); } catch { /* já terminou */ } }
@@ -706,8 +717,13 @@ export class LocalApplicationService {
     const jobs = [...this.renderQueue.list(), ...this.mediaOps.jobs.list()].map(job => ({ ...job, label: job.label || `Render · ${titles.get(job.projectPath) || job.projectId}`, projectTitle: job.kind === 'face.swap' ? 'Troca de rosto' : titles.get(job.projectPath) || job.projectId || 'Minha voz', output: job.output || (job.kind === 'face.swap' ? job.result?.output : null), queuePosition: this.workScheduler.position(job.id) }));
     const rank = job => job.state === 'running' ? 0 : job.state === 'queued' ? 1 : 2;
     jobs.sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (a.queuePosition ?? Infinity) - (b.queuePosition ?? Infinity) : (b.createdAt || b.startedAt || '').localeCompare(a.createdAt || a.startedAt || '')));
-    return { jobs, concurrency: 1 };
+    return { jobs, concurrency: 1, shutdown: this.queueShutdown.status() };
   }
+
+  async setQueueShutdown({ enabled } = {}) { await this.ready(); return this.queueShutdown.setEnabled(enabled); }
+
+  // Requisições assíncronas podem começar um trabalho antes de entrar no scheduler.
+  beginQueueRequest() { this.queueRequests += 1; return () => { this.queueRequests -= 1; }; }
 
   async cancelProcessingJob({ jobId }) { await this.ready(); return jobId.startsWith('render_') ? this.renderQueue.cancel(jobId) : this.mediaOps.jobs.cancel(jobId); }
 
