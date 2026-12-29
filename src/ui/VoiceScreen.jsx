@@ -61,7 +61,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
         <h1>Minha voz</h1>
         <p>Grave sua referência, calibre o ruído do ambiente e salve falas prontas para reaproveitar nos vídeos.</p>
       </div>
-      <button className="button primary" disabled={Boolean(missing.length)} onClick={() => setRecording(true)}><Mic size={19} aria-hidden="true"/> Gravar nova voz</button>
+      <button className="button primary" disabled={Boolean(missing.length) && state.voiceMode !== 'omnivoice'} onClick={() => setRecording(true)}><Mic size={19} aria-hidden="true"/> Gravar nova voz</button>
     </header>
 
     <div aria-live="polite">{status && <div className="notice" role="status">{status}</div>}</div>
@@ -74,6 +74,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
     {resources.plan && <MemoryPanel plan={resources.plan} onChanged={resources.refresh} onRetry={retry} onUseEconomy={resources.useEconomy} busy={resources.busy}/>}
     <JobsPanel jobs={jobs} uploads={[]} onCancel={async jobId => { await localApi.cancelJob(jobId); refreshJobs(); }}/>
 
+    {state.voiceMode==='omnivoice' && <p className="notice">OmniVoice GGUF Q8_0: testes privados não comerciais. Grave ou importe até 120 s e selecione somente 3–20 s de referência limpa, com a transcrição exata.</p>}
     <VoiceClips profiles={state.profiles} recorded={state.recordedClips ?? []}
       recordingDisabled={Boolean(setup && featureBlock('narration.treatment', setup.items).length)}
       pauseDisabled={Boolean(setup && featureBlock('narration.pauses', setup.items).length)}
@@ -86,23 +87,25 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
           <span className="voice-avatar" aria-hidden="true"><AudioLines size={20}/></span>
           <div>
             <h3>{profile.name}</h3>
-            <small>Titular: {profile.consent.holder} · consentimento em {new Date(profile.consent.grantedAt).toLocaleDateString('pt-BR')} · amostra de {clock(profile.durationSeconds)}</small>
+            {profile.kind==='design' ? <small>Voz padrão criada por design; não clona o titular de uma gravação.</small> : <small>Titular: {profile.consent.holder} · consentimento em {new Date(profile.consent.grantedAt).toLocaleDateString('pt-BR')} · amostra de {clock(profile.durationSeconds)}</small>}
           </div>
-          <button className="icon-button danger-hover" aria-label={`Excluir perfil ${profile.name}`} onClick={() => askRemove(profile)}><Trash2 size={16} aria-hidden="true"/></button>
+          {profile.kind !== 'design' && <button className="icon-button danger-hover" aria-label={`Excluir perfil ${profile.name}`} onClick={() => askRemove(profile)}><Trash2 size={16} aria-hidden="true"/></button>}
         </div>
         <div className="voice-tracks">
-          <div className="voice-track">
+          {profile.kind !== 'design' && <div className="voice-track">
             <span className="voice-track-label"><Mic size={14} aria-hidden="true"/> Referência da voz</span>
-            <WaveAudioPlayer src={profileSampleUrl(profile.id)} label={`Ouvir a amostra gravada de ${profile.name}`} duration={profile.measures?.durationSeconds}/>
-          </div>
+            <WaveAudioPlayer src={profileSampleUrl(profile.id)} label={`Ouvir a amostra gravada de ${profile.name}`} duration={profile.durationSeconds}/>
+          </div>}
           <div className="voice-track">
             <span className="voice-track-label"><Headphones size={14} aria-hidden="true"/> Voz clonada</span>
             {profile.checkSample
               ? <><WaveAudioPlayer src={`${profileSampleUrl(profile.id, true)}&version=${encodeURIComponent(profile.checkSample.generatedAt)}`} label={`Ouvir a voz clonada de ${profile.name}`}/><small>Gerada em {new Date(profile.checkSample.generatedAt).toLocaleDateString('pt-BR')}</small></>
               : <small className="field-hint">Ainda sem amostra da voz clonada.</small>}
-            <button className="mini-button" disabled={resources.busy || running || Boolean(missing.length)} onClick={() => check(profile)}><Play size={15} aria-hidden="true"/> {profile.checkSample ? 'Gerar de novo' : 'Ouvir como ficou'}</button>
+            <button className="mini-button" disabled={resources.busy || running || Boolean(missing.length) || profile.available===false} onClick={() => check(profile)}><Play size={15} aria-hidden="true"/> {profile.checkSample ? 'Gerar de novo' : 'Ouvir como ficou'}</button>
           </div>
         </div>
+        {profile.available===false && <p className="field-hint">A referência excede a janela do OmniVoice. Crie um perfil com um trecho curto transcrito.</p>}
+        {profile.referenceSelection && <small>Trecho escolhido: {profile.referenceSelection.start.toFixed(1)}–{profile.referenceSelection.end.toFixed(1)} s da gravação de {profile.referenceSelection.durationSeconds.toFixed(1)} s.</small>}
       </li>)}</ul> : <div className="empty-state voice-empty">
         <strong>Nenhuma voz gravada ainda.</strong>
         <span>Grave uma amostra lendo um texto curto (cerca de 60 s). Depois disso a narração por voz de IA fica disponível nos seus projetos.</span>
@@ -111,12 +114,13 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
           <li><ShieldCheck size={16} aria-hidden="true"/><span><strong>Confira</strong> e registre o consentimento</span></li>
           <li><Headphones size={16} aria-hidden="true"/><span><strong>Use</strong> na etapa Narração</span></li>
         </ol>
-        <button className="button primary" disabled={Boolean(missing.length)} onClick={() => setRecording(true)}><Mic size={17} aria-hidden="true"/> Gravar a primeira voz</button>
+        <button className="button primary" disabled={Boolean(missing.length) && state.voiceMode !== 'omnivoice'} onClick={() => setRecording(true)}><Mic size={17} aria-hidden="true"/> Gravar a primeira voz</button>
       </div>}
       <p className="hint">Dá para ter mais de um perfil (voz calma, voz animada, outra pessoa com autorização) e escolher qual usar em cada projeto, na etapa Narração.</p>
     </section>
 
     {recording && <RecordProfileDialog
+      omni={state.voiceMode==='omnivoice'}
       sampleText={state.sampleText}
       limitSeconds={state.sampleLimitSeconds}
       onClose={() => setRecording(false)}
@@ -137,12 +141,15 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
  * Gravação guiada da amostra: o microfone só liga depois do clique, a gravação para sozinha
  * no limite do VoxCPM2 e a amostra fica fora de qualquer projeto até virar perfil.
  */
-function RecordProfileDialog({ sampleText, limitSeconds, onClose, onCreated }) {
+function RecordProfileDialog({ sampleText, limitSeconds, onClose, onCreated, omni=false }) {
   const [step,setStep]=useState('intro'),[error,setError]=useState(''),[sample,setSample]=useState(null);
   const [name,setName]=useState('Minha voz'),[holder,setHolder]=useState(''),[referenceText,setReferenceText]=useState(sampleText),[consent,setConsent]=useState(false);
+  const [selectionStart,setSelectionStart]=useState(0),[selectionEnd,setSelectionEnd]=useState(10),[uploading,setUploading]=useState(false);
+  const reviewSample=result=>{setSample(result);setStep('review');if(omni){setSelectionStart(0);setSelectionEnd(Math.min(10,result.measures.durationSeconds));setReferenceText('');}};
+  const importFile=async file=>{if(!file)return;setError('');setUploading(true);try{reviewSample(await localApi.uploadVoiceSample({blob:file,name:file.name,sampleId:crypto.randomUUID()}));}catch(e){setError(e.message);}finally{setUploading(false);}};
   const recorder=useAudioCapture({limitSeconds,onRecorded:async payload=>{
     const result=await localApi.uploadVoiceSample({...payload,name:'referencia.wav',sampleId:payload.metadata.recordingId});
-    setSample(result);setStep('review');
+    reviewSample(result);
   }});
   const phase=['review','creating'].includes(step)?step:recorder.phase==='idle'?'intro':recorder.phase;
   const seconds=Math.floor(recorder.seconds),preview=sample?'/api/v1/narration/file?sample='+encodeURIComponent(sample.sampleId):'';
@@ -152,15 +159,15 @@ function RecordProfileDialog({ sampleText, limitSeconds, onClose, onCreated }) {
   const again=async()=>{try{await discard();setSample(null);recorder.reset();setStep('intro');setError('');}catch(e){setError(e.message);}};
   const close=async()=>{try{await discard();onClose();}catch(e){setError(e.message);}};
   const create=async event=>{event.preventDefault();setError('');setStep('creating');try{
-    const {profile}=await localApi.createVoiceProfile({sampleId:sample.sampleId,name,holder,referenceText:referenceText.trim(),consent});
-    await onCreated(`Perfil “${profile.name}” criado com a referência limpa. Use “Ouvir como ficou” para conferir.`);
+    const {profile}=await localApi.createVoiceProfile({sampleId:sample.sampleId,name,holder,referenceText:referenceText.trim(),consent,...(omni?{referenceSelection:{start:selectionStart,end:selectionEnd}}:{})});
+    await onCreated(`Perfil “${profile.name}” criado com a referência selecionada. Use “Ouvir como ficou” para conferir.`);
   }catch(e){setError(e.message);setStep('review');}};
-  const short = sample && sample.measures.durationSeconds < 20;
+  const short = !omni && sample && sample.measures.durationSeconds < 20;
   const reviewing = phase === 'review' || phase === 'creating';
   return <div className="dialog-backdrop" role="presentation"><div ref={ref} className="dialog guided-voice" role="dialog" aria-modal="true" aria-labelledby="record-voice-title">
     <div className="voice-dialog-head">
-      <div><span className="eyebrow">Perfil de voz · cerca de 60 s</span><h2 id="record-voice-title">Gravar minha voz</h2></div>
-      <button type="button" className="icon-button" aria-label="Fechar" disabled={recorder.busy || phase === 'creating'} onClick={close}><X aria-hidden="true"/></button>
+      <div><span className="eyebrow">Perfil de voz · {omni ? 'referência selecionada' : 'cerca de 60 s'}</span><h2 id="record-voice-title">Gravar minha voz</h2></div>
+      <button type="button" className="icon-button" aria-label="Fechar" disabled={uploading || recorder.busy || phase === 'creating'} onClick={close}><X aria-hidden="true"/></button>
     </div>
     <ol className="voice-progress" aria-label="Etapas">
       <li className={reviewing ? 'done' : 'current'} aria-current={reviewing ? undefined : 'step'}>{reviewing ? <CheckCircle2 size={15} aria-hidden="true"/> : <span>1</span>} Gravar</li>
@@ -172,6 +179,7 @@ function RecordProfileDialog({ sampleText, limitSeconds, onClose, onCreated }) {
         <li><Mic size={15} aria-hidden="true"/> Microfone a um palmo da boca</li>
         <li><Volume2 size={15} aria-hidden="true"/> Ritmo normal de narração, com as pausas</li>
       </ul>
+      {omni && <label className="wide">Importar gravação local (até 120 s)<input type="file" accept="audio/*,video/mp4" disabled={uploading || recorder.busy} onChange={event=>void importFile(event.target.files?.[0])}/></label>}
       <blockquote className="reading-text" aria-label="Texto para ler">{sampleText}</blockquote>
       <div className="voice-record-bar" aria-live="polite">
         {phase === 'recording'
@@ -182,7 +190,7 @@ function RecordProfileDialog({ sampleText, limitSeconds, onClose, onCreated }) {
           </>
           : <>
             <span className="hint">A gravação para sozinha em {limitSeconds} s.</span>
-            <button className="button primary" onClick={record} disabled={recorder.busy}><Mic size={17} aria-hidden="true"/> {recorder.busy ? 'Preparando…' : 'Começar a gravar'}</button>
+            <button className="button primary" onClick={record} disabled={uploading || recorder.busy}><Mic size={17} aria-hidden="true"/> {recorder.busy ? 'Preparando…' : 'Começar a gravar'}</button>
           </>}
       </div>
     </>}
@@ -192,20 +200,26 @@ function RecordProfileDialog({ sampleText, limitSeconds, onClose, onCreated }) {
           <span><AudioLines size={16} aria-hidden="true"/> Referência da voz</span>
           <strong>{clock(sample.measures.durationSeconds)}</strong>
         </div>
-        <WaveAudioPlayer src={preview} label="Ouvir amostra gravada" duration={sample?.measures.durationSeconds}/>
+        <WaveAudioPlayer src={preview} label="Ouvir amostra gravada" duration={sample?.measures.durationSeconds} {...(omni?{selection:{start:selectionStart,end:selectionEnd},onSelect:range=>{setSelectionStart(Number(range.start.toFixed(2)));setSelectionEnd(Number(range.end.toFixed(2)));}}:{})}/>
         <small>Ouça antes de criar o perfil.</small>
       </div>
+      {omni && <div className="voice-fields">
+        <p className="wide field-hint">Ouça a gravação e marque início/fim de uma fala contínua. A amostra completa é preservada localmente, mas só o trecho selecionado vai ao motor. Ideal: 3–10 s; janela conservadora até 20 s.</p>
+        <label>Início (s)<input type="number" min="0" max={sample.measures.durationSeconds} step="0.01" value={selectionStart} onChange={event=>setSelectionStart(Number(event.target.value))}/></label>
+        <label>Fim (s)<input type="number" min="3" max={sample.measures.durationSeconds} step="0.01" value={selectionEnd} onChange={event=>setSelectionEnd(Number(event.target.value))}/></label>
+      </div>}
+      {omni && selectionStart>=0 && selectionEnd<=sample.measures.durationSeconds && selectionEnd-selectionStart>=3 && selectionEnd-selectionStart<=20 && <div className="voice-sample"><small>Prévia do trecho que será enviado ao motor</small><WaveAudioPlayer src={preview} label="Ouvir somente o trecho selecionado" duration={sample.measures.durationSeconds} segments={[{start:selectionStart,end:selectionEnd}]}/></div>}
       {short && <p className="notice error" role="status">Amostra curta: com menos de 20 s a voz clonada tende a soar mais robótica. Vale gravar de novo lendo o texto inteiro.</p>}
       <div className="voice-fields">
         <label>Nome do perfil<input required value={name} onChange={event => setName(event.target.value)} placeholder="Ex.: Minha voz calma"/></label>
         <label>Titular da voz<input required value={holder} onChange={event => setHolder(event.target.value)} placeholder="Nome de quem gravou"/></label>
-        <label className="wide">Texto lido na amostra<span className="field-hint">Corrija se você trocou alguma palavra.</span><textarea rows="4" required value={referenceText} onChange={event => setReferenceText(event.target.value)}/></label>
+        <label className="wide">Texto lido na amostra<span className="field-hint">{omni ? 'Transcreva exatamente somente o trecho demarcado.' : 'Corrija se você trocou alguma palavra.'}</span><textarea rows="4" required value={referenceText} onChange={event => setReferenceText(event.target.value)}/></label>
       </div>
       <label className={`voice-consent ${consent ? 'checked' : ''}`}><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)}/><span><ShieldCheck size={16} aria-hidden="true"/> Sou o titular desta voz (ou tenho autorização por escrito dele) e autorizo gerar narrações com ela neste computador.</span></label>
       {error && <p className="notice error" role="alert">{error}</p>}
       <div className="dialog-actions">
         <button type="button" className="button quiet" disabled={phase === 'creating'} onClick={again}><RotateCcw size={16} aria-hidden="true"/> Gravar de novo</button>
-        <button className="button primary" disabled={!consent || !holder.trim() || phase === 'creating'}>{phase === 'creating' ? 'Criando…' : 'Criar perfil'}</button>
+        <button className="button primary" disabled={!consent || !holder.trim() || phase === 'creating' || (omni && (!referenceText.trim() || selectionEnd-selectionStart<3 || selectionEnd-selectionStart>20))}>{phase === 'creating' ? 'Criando…' : 'Criar perfil'}</button>
       </div>
     </form>}
     {phase==='unsaved'&&<button className="button primary" onClick={recorder.retry}>Tentar salvar novamente</button>}

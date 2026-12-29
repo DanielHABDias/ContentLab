@@ -1,4 +1,5 @@
-import { voiceMode } from '../core/voice-modes.js';
+import { OmniVoiceConnection } from '../audio/omnivoice-voice.js';
+import { voiceMode, OMNIVOICE_MODEL } from '../core/voice-modes.js';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFile, chmod, mkdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
@@ -75,6 +76,12 @@ export class SetupService {
       if (inspected.ready && recorded?.torchBuild && recorded.torchBuild !== plan.torchBuild) return { ...withRuntime, ready: false, installable: true, problem: `Instalado para ${recorded.device}; reinstale para usar ${plan.device}` };
       return withRuntime;
     }));
+    if (this.voiceMode === 'omnivoice') {
+      const connected = this.voiceSettings?.privateTest === true
+        ? await new OmniVoiceConnection({ port: this.voiceSettings.port }).inspect()
+        : { ready:false, issues:['Confirme a finalidade de teste privado nas Configurações.'] };
+      items.push({ id:'omnivoice-gguf', label:'VoiceStudio local (OmniVoice GGUF Q8_0)', selected:true, ready:connected.ready, required:false, installable:false, kind:'external', detected:connected.version, problem:connected.issues?.join(' '), manualSteps:'Instale/inicie a versão oficial 0.6.3, selecione Q8_0 e complete os termos. Em Configurações → Voz de IA, teste a conexão.' });
+    }
     // Itens agrupados (ex.: Whisper = motor + modelo) aparecem como um só: o principal só fica
     // pronto quando todas as partes estão prontas, e o tamanho soma as partes.
     for (const item of items) {
@@ -356,6 +363,15 @@ export class SetupService {
   async hardware() { return await this.detectHardware(); }
 
   #plan(hardware, state, mode) {
+    if (mode === 'omnivoice') {
+      // Conservative initial CPU budget; backend manages its own Vulkan memory and fallback.
+      const GiB = 1024 ** 3, requiredBytes = 4 * GiB;
+      const {totalBytes, availableBytes} = hardware.memory;
+      const unsupported = totalBytes < requiredBytes + 1.5 * GiB;
+      const status = unsupported ? 'unsupported' : availableBytes < requiredBytes ? 'needs-free-memory' : 'ready';
+      const calibration = state.calibration?.[OMNIVOICE_MODEL];
+      return { engine:'omnivoice-gguf', mode, device:'auto', status, requiredBytes, availableBytes, memoryLimitBytes:Math.max(0, totalBytes - 1.5 * GiB), memoryGuard:'external', threads:Math.max(1, hardware.cpu.threads - 2), estimate:{ realtimeFactor:calibration?.realtimeFactor ?? null, source:calibration ? 'medido' : 'desconhecido até a primeira geração' }, reasons:status === 'ready' ? [] : ['OmniVoice GGUF: reserve inicialmente 4 GB de RAM livre, além do espaço para o sistema.'], warnings:['O backend local VoiceStudio controla CPU/Vulkan; não há teto rígido imposto pelo Content Lab.'] };
+    }
     if (mode !== 'economy') return { ...planVoiceRuntime(hardware, { calibration: state.calibration?.voxcpm2 || null }), mode: 'standard' };
     // Q8 roda em CPU; a margem inclui pesos, caches e decodificação acústica.
     const cpu = { ...hardware, gpus: [] };

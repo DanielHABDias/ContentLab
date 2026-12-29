@@ -190,6 +190,7 @@ export const localApi = {
   voicePlan: () => post('/narration/voice-plan', {}),
   systemApps: () => post('/system/apps', {}),
   closeApp: input => post('/system/close-app', input),
+  voiceConnect: input => post('/voice/connect', input),
   voiceStudio: () => request('/voice/studio'),
   generateVoiceClip: input => post('/voice/clip-generate', input),
   recordVoiceClip: input => postRecording('clip-record', input).then(response => response.json()),

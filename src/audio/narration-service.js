@@ -1,3 +1,4 @@
+import { OMNIVOICE_PRESET, OMNIVOICE_MODEL } from '../core/voice-modes.js';
 import { numberTakes } from './take-numbering.js';
 import { scriptChapters } from '../core/script.js';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -207,7 +208,7 @@ export function scriptLines(paragraph = '') {
 
 /** Chave de cache de uma cena gerada: muda se texto, perfil, amostra ou modelo mudarem. */
 export function generationKey({ model = 'voxcpm2', profile, text }) {
-  return createHash('sha256').update(JSON.stringify({ model, profile: profile.id, sample: profile.sampleSha256, reference: profile.referenceText, text: text.trim() })).digest('hex').slice(0, 32);
+  return createHash('sha256').update(JSON.stringify({ model, profile: profile.id, sample: profile.sampleSha256, reference: profile.referenceText, ...(profile.kind === 'design' ? { design: profile.instruct, seed: profile.seed } : {}), text: text.trim() })).digest('hex').slice(0, 32);
 }
 
 const EMPTY = () => ({ schema: 'contentlab-narration-v1', revision: 0, takes: [], treatment: { ...DEFAULT_TREATMENT }, assembled: null });
@@ -307,7 +308,7 @@ export class VoiceProfileStore {
 
   #dir(id) { if (!/^voice_[a-z0-9]{6,32}$/.test(id)) throw new Error('ID de perfil inválido'); return path.join(this.root, id); }
 
-  async create({ name, holder, consent, referenceText, samplePath, originalSamplePath, sourcePath, cleanup, ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' }) {
+  async create({ name, holder, consent, referenceText, samplePath, originalSamplePath, sourcePath, cleanup, referenceSelection, model = 'voxcpm2', ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' }) {
     if (consent !== true || !String(holder || '').trim()) throw Object.assign(new Error('Consentimento explícito do titular é obrigatório'), { code: 'CONSENT_REQUIRED' });
     if (!String(referenceText || '').trim()) throw Object.assign(new Error('Digite exatamente o texto lido na amostra'), { code: 'REFERENCE_TEXT_REQUIRED' });
     if (!String(name || '').trim()) throw new Error('Dê um nome ao perfil');
@@ -325,10 +326,19 @@ export class VoiceProfileStore {
       const measures = await measureAudio({ ffmpeg, ffprobe }, sample);
       if (measures.durationSeconds < 3 || measures.durationSeconds > 60) throw new Error(`A amostra deve ter de 3 a 60 segundos (tem ${measures.durationSeconds.toFixed(1)} s)`);
       if (measures.integratedLufs === null || measures.integratedLufs < -50) throw new Error('A amostra está silenciosa demais');
-      const value = { schema: 'contentlab-voice-profile-v1', id, name: String(name).trim().slice(0, 80), samplePath: sample, sampleSha256: await sha256File(sample), ...(originalSample?{originalSamplePath:originalSample,originalSampleSha256:await sha256File(originalSample)}:{}),...(sourceFile?{sourcePath:sourceFile,sourceSha256:await sha256File(sourceFile)}:{}),...(cleanup?{cleanup}:{}), referenceText: String(referenceText).trim(), consent: { granted: true, holder: String(holder).trim().slice(0, 120), grantedAt: new Date().toISOString(), statement: 'O titular autorizou o uso da própria voz para gerar narrações neste computador.' }, measures, model: 'voxcpm2', createdAt: new Date().toISOString() };
+      const value = { schema: 'contentlab-voice-profile-v1', id, name: String(name).trim().slice(0, 80), samplePath: sample, sampleSha256: await sha256File(sample), ...(originalSample?{originalSamplePath:originalSample,originalSampleSha256:await sha256File(originalSample)}:{}),...(sourceFile?{sourcePath:sourceFile,sourceSha256:await sha256File(sourceFile)}:{}),...(cleanup?{cleanup}:{}), referenceText: String(referenceText).trim(), consent: { granted: true, holder: String(holder).trim().slice(0, 120), grantedAt: new Date().toISOString(), statement: 'O titular autorizou o uso da própria voz para gerar narrações neste computador.' }, measures, model, ...(referenceSelection ? {referenceSelection} : {}), createdAt: new Date().toISOString() };
       await writeFile(path.join(directory, 'profile.json'), `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
       return value;
     } catch (error) { await rm(directory, { recursive: true, force: true }); throw error; }
+  }
+
+  /** Built-in voice design: no human recording, so never fabricate holder consent. */
+  async ensureOmniPreset() {
+    const directory = this.#dir(OMNIVOICE_PRESET.id);
+    await mkdir(directory, { recursive:true, mode:0o700 });
+    const value = { schema:'contentlab-voice-profile-v1', ...OMNIVOICE_PRESET, referenceText:null, model:OMNIVOICE_MODEL, createdAt:new Date().toISOString() };
+    await writeFile(path.join(directory,'profile.json'), JSON.stringify(value), {mode:0o600, flag:'wx'}).catch(error=>{if(error.code!=='EEXIST')throw error;});
+    return this.read(value.id);
   }
 
   async read(id) {

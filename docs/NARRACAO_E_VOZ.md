@@ -50,7 +50,7 @@ O [roteiro em capítulos e blocos](ROTEIRO.md) vira um take por bloco `narration
 
 ## Modelo escolhido: VoxCPM2
 
-`VoxCPM2` (OpenBMB, Apache-2.0, uso comercial permitido) é a única integração de voz clonada. Ele usa a amostra **e o texto exato lido nela** ("ultimate cloning"), por isso o perfil exige `referenceText`.
+`VoxCPM2` (OpenBMB, Apache-2.0, uso comercial permitido) é o motor padrão de voz clonada. Há também [OmniVoice GGUF Q8 experimental](OMNIVOICE.md), somente para testes privados não comerciais. Ele usa a amostra **e o texto exato lido nela** ("ultimate cloning"), por isso o perfil exige `referenceText`.
 
 ### Recursos dinâmicos
 
@@ -92,7 +92,7 @@ Em **Minha voz → Falas reutilizáveis → Nova fala**, escolha **Gravar minha 
 - **Voz de IA (sua voz clonada)**: só aparece habilitada quando existe ao menos um perfil em Minha voz. Sem perfil, o rádio fica desabilitado, a tela explica por quê e oferece o atalho para Minha voz; o servidor também recusa (`VOICE_PROFILE_REQUIRED`) tanto em `createProject` quanto em `project.update`, venha a chamada da interface, da CLI ou do MCP.
 - **Eu gravo**: a pessoa grava ou importa os takes na própria etapa e a seção de voz clonada some da tela.
 
-Não existe voz sintética genérica no Content Lab: a narração por IA é sempre a voz clonada da pessoa, com consentimento registrado.
+No VoxCPM2, a narração por IA é a voz clonada da pessoa com consentimento registrado. Em [OmniVoice GGUF Q8 experimental](OMNIVOICE.md), há também o preset Portuguese Explainer, exclusivamente para testes privados não comerciais.
 
 ## Liberar memória para a voz clonada
 

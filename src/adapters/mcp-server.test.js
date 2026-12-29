@@ -21,7 +21,7 @@ test('MCP expõe o fluxo completo e explica quando o app está fechado', async (
   const cloned = await client.callTool({ name: 'narration_generate', arguments: { path: '/x' } });
   expect(cloned.isError).toBe(true); expect(JSON.parse(cloned.content[0].text).code).toBe('APP_OFFLINE');
   const options = (await client.listTools()).tools.find(item => item.name === 'narration_generate');
-  expect(Object.keys(options.inputSchema.properties)).toEqual(['path', 'profileId']);
+  expect(Object.keys(options.inputSchema.properties)).toEqual(['path', 'profileId', 'privateTest']);
   await client.close();
 });
 
@@ -131,4 +131,29 @@ test('MCP compacto oferece autoria, render e resultado de mídia', async () => {
     expect(JSON.parse(result.content[0].text)).toMatchObject({jobId:'job_scene'});
     expect(calls[1].body).toMatchObject({path:'/project',componentId:id,durationSeconds:1.5,scale:1});
   } finally { await client.close(); fetcher.mockRestore(); }
+});
+
+test('voice_options apresenta preset e modo privado; MCP não inicia síntese experimental sem finalidade explícita', async () => {
+  const profiles=[{id:'voice_omnivoicepreset',name:'Portuguese Explainer',kind:'design',available:true},{id:'voice_badlong',name:'Referência longa',available:false}];
+  let generated=0;
+  vi.spyOn(globalThis,'fetch').mockImplementation(async (url,options)=>{
+    let data;
+    if(url.endsWith('/setup/status'))data={items:[{id:'voxcpm2',ready:true},{id:'omnivoice-gguf',selected:true,ready:true}]};
+    else if(url.endsWith('/narration/profiles-list'))data={profiles,voice:{mode:'omnivoice',language:'Portuguese',privateTest:true}};
+    else if(url.endsWith('/projects/open'))data={project:{narrationBy:'ai'}};
+    else if(url.endsWith('/narration/generate')){expect(JSON.parse(options.body)).toMatchObject({profileId:profiles[0].id,privateTest:true});generated++;data={id:'voice_job',label:'teste'};}
+    else throw new Error('Rota não prevista: '+url);
+    return {ok:true,json:async()=>data};
+  });
+  const [clientTransport,serverTransport]=InMemoryTransport.createLinkedPair();
+  const server=createMcpServer();await server.connect(serverTransport);
+  const client=new Client({name:'voice-test',version:'1'});await client.connect(clientTransport);
+  try{
+    const result=await client.callTool({name:'voice_options',arguments:{}});
+    expect(JSON.parse(result.content[0].text)).toMatchObject({ready:true,noncommercialTestOnly:true,profiles:[profiles[0]],language:'Portuguese'});
+    const rejected=await client.callTool({name:'narration_generate',arguments:{path:'/test'}});
+    expect(rejected.isError).toBe(true);expect(JSON.parse(rejected.content[0].text).code).toBe('OMNIVOICE_TEST_ONLY');expect(generated).toBe(0);
+    const accepted=await client.callTool({name:'narration_generate',arguments:{path:'/test',privateTest:true}});
+    expect(JSON.parse(accepted.content[0].text)).toMatchObject({jobId:'voice_job',profileId:profiles[0].id});expect(generated).toBe(1);
+  }finally{await client.close();}
 });

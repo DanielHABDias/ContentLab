@@ -34,7 +34,7 @@ export class VoiceClipStore {
     return clips.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   }
 
-  async create({ id = 'clip_' + randomUUID().replaceAll('-', '').slice(0, 16), name, text, origin = 'generated', writeAudio }) {
+  async create({ id = 'clip_' + randomUUID().replaceAll('-', '').slice(0, 16), name, text, origin = 'generated', usage, writeAudio }) {
     const fields = voiceClipInput(name, text, { requireText: origin !== 'recording' });
     const destination = this.#directory(id);
     await mkdir(this.root, { recursive: true, mode: 0o700 });
@@ -42,7 +42,7 @@ export class VoiceClipStore {
     try {
       const durationSeconds = await writeAudio(path.join(temporary, 'audio.wav'));
       if (!(durationSeconds > 0)) throw new Error('A fala não gerou áudio válido.');
-      const clip = { id, ...fields, origin, durationSeconds, createdAt: new Date().toISOString() };
+      const clip = { id, ...fields, origin, ...(usage === 'private-noncommercial-test' ? {usage} : {}), durationSeconds, createdAt: new Date().toISOString() };
       await writeFile(path.join(temporary, 'clip.json'), JSON.stringify(clip), { mode: 0o600 });
       try { await rename(temporary, destination); }
       catch (error) {

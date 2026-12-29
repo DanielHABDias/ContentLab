@@ -56,7 +56,7 @@ export function SettingsScreen({ onBack, onOpenSetup, onChanged }) {
     <GoogleSettings/>
 
     <OptionalModelsSettings onOpenSetup={onOpenSetup}/>
-    <VoiceModeSettings settings={settings} busy={busy} onOpenSetup={onOpenSetup} onSave={mode => act(async () => { await saveVoiceMode(settings, mode); await onChanged?.(); }, 'Modo de voz salvo.')}/>
+    <VoiceModeSettings onConnectionChanged={onChanged} settings={settings} busy={busy} onOpenSetup={onOpenSetup} onSave={mode => act(async () => { await saveVoiceMode(settings, mode); await onChanged?.(); }, 'Modo de voz salvo.')}/>
 
     <section className="workflow-card" aria-labelledby="roots-title">
       <div className="section-title"><h2 id="roots-title">Pastas</h2></div>

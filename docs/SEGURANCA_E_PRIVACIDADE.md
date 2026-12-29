@@ -53,3 +53,8 @@ Antes de distribuir (F23): incluir os textos das licenças em `licenses/` e mant
 ## Gravação com limpeza em tempo real
 
 DeepFilterNet3 roda no AudioWorklet do navegador. Motor e pesos são servidos do próprio Content Lab; não há API de áudio, CDN, telemetria nem alteração global de PipeWire. A CSP limita conexões à mesma origem e autoriza `wasm-unsafe-eval` para o módulo local; não permite eval JavaScript. Permissão de microfone só após clique. A preparação básica da narração usa os downloads oficiais e hashes do catálogo; face swap mantém seu fluxo opcional. Veja [licenças e integridade do motor](LICENCAS_AUDIO_TEMPO_REAL.md) e [evidência de QA](QA_VOZ_TEMPO_REAL.md).
+
+
+### OmniVoice experimental
+
+O adaptador se conecta exclusivamente ao VoiceStudio 0.6.3 em loopback, sem redirects. Antes de enviar a fala ou o trecho autorizado verifica sincronização na nuvem e telemetria desligadas, versão, Q8_0 instalado/fixo e termos aceitos. A referência curta e o texto passam somente ao backend local do VoiceStudio, que mantém seu próprio histórico local. Excluir um perfil no Content Lab não remove automaticamente esse histórico. O modo é de teste privado não comercial; saídas marcadas com direitos pendentes no fluxo de mídia. Veja [OMNIVOICE.md](OMNIVOICE.md).
