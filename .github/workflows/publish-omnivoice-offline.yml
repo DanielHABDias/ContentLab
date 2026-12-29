@@ -1,0 +1,132 @@
+name: Publish Content Lab offline OmniVoice packages
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-omnivoice-offline.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: omnivoice-offline-040c8b3-release
+  cancel-in-progress: false
+jobs:
+  build-and-release:
+    # Explicit authorized choice only for the official repo, never from forks.
+    if: github.repository == 'DanielHABDias/ContentLab' && github.ref == 'refs/heads/main' && github.event.repository.fork == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download already validated MIT runtimes (no rebuild)
+        run: |
+          mkdir -p runtimes
+          node --input-type=module -e "import {downloadPublicRuntimeArchive} from './src/audio/omnivoice-runtime.js'; for(const platform of ['linux','win32']) await downloadPublicRuntimeArchive({platform,arch:'x64',destination:'runtimes/omnivoice-040c8b3-'+platform+'-x64.tar.gz'});"
+          echo 'c06cf6075cf68091607ee74b146b96fc4ac2166e96768663620d31beaa3bb3d8  runtimes/omnivoice-040c8b3-linux-x64.tar.gz' | sha256sum -c -
+          echo '0018e7c9e41855bd34ebe2a310a765d260fb6b88fb3632768e2ede7c34f51711  runtimes/omnivoice-040c8b3-win32-x64.tar.gz' | sha256sum -c -
+      - name: Download the exact two Q8 models and required licenses
+        run: |
+          node scripts/package-omnivoice-models.mjs preserved-models
+          echo '2882d887921798aea13d45236556bdf8012842ab6f8cd2690943eead6289f298  preserved-models/omnivoice-base-Q8_0.gguf' | sha256sum -c -
+          echo '75204fa566a8e30984e7a1066da6557184c9fd099c8f1bc0cb5b9415edfec255  preserved-models/omnivoice-tokenizer-Q8_0.gguf' | sha256sum -c -
+          test -f preserved-models/licenses/HIGGS-AUDIO-2-LICENSE.txt
+          test -f preserved-models/licenses/META-LLAMA-3-LICENSE.txt
+          test -f preserved-models/licenses/CC-BY-NC-4.0-LICENSE.txt
+          test -f preserved-models/licenses/THIRD_PARTY_NOTICES.txt
+      - name: Prepare Linux build and offline synthesis tools
+        run: sudo apt-get update && sudo apt-get install -y libvulkan1 ffmpeg
+      - run: npm ci
+      - name: Build complete Linux installation package from current main
+        run: |
+          npm run package:linux -- --runtime-archive "$PWD/runtimes/omnivoice-040c8b3-linux-x64.tar.gz" --runtime-sha256 c06cf6075cf68091607ee74b146b96fc4ac2166e96768663620d31beaa3bb3d8 --models-directory "$PWD/preserved-models" --channel beta
+          cd release
+          sha256sum -c contentlab-*.sha256
+          test "$(stat -c %s contentlab-*.tar.gz)" -lt 2147483648
+      - name: Verify Linux package and synthesize a real CPU sample using bundled weights
+        run: |
+          mkdir -p installed
+          tar -xzf release/contentlab-*.tar.gz -C installed
+          root="$(find installed -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          echo '2882d887921798aea13d45236556bdf8012842ab6f8cd2690943eead6289f298  '"$root/app/tools/omnivoice/models/omnivoice-base-Q8_0.gguf" | sha256sum -c -
+          echo '75204fa566a8e30984e7a1066da6557184c9fd099c8f1bc0cb5b9415edfec255  '"$root/app/tools/omnivoice/models/omnivoice-tokenizer-Q8_0.gguf" | sha256sum -c -
+          "$root/app/tools/omnivoice/runtime/omnivoice-tts" --help 2>&1 | grep 040c8b3
+          test -f "$root/app/tools/omnivoice/models/licenses/THIRD_PARTY_NOTICES.txt"
+          cp scripts/qa-omnivoice-real.mjs "$root/app/scripts/qa-omnivoice-real.mjs"
+          CONTENTLAB_OMNIVOICE_PRIVATE_TEST=1 CONTENTLAB_OMNIVOICE_COMPUTE=cpu CONTENTLAB_OMNIVOICE_LANGUAGE=Portuguese "$root/runtime/node" "$root/app/scripts/qa-omnivoice-real.mjs"
+          rm -rf installed
+      - name: Assemble Windows runtime + exact weights bundle (no user data)
+        run: |
+          mkdir -p windows/omnivoice/runtime windows/omnivoice/models
+          tar -xzf runtimes/omnivoice-040c8b3-win32-x64.tar.gz -C windows/omnivoice/runtime
+          test -f windows/omnivoice/runtime/omnivoice-tts.exe
+          test -f windows/omnivoice/runtime/LICENSE
+          test -f windows/omnivoice/runtime/LICENSE-GGML
+          cp preserved-models/*.gguf windows/omnivoice/models/
+          cp -r preserved-models/licenses windows/omnivoice/models/
+          cat > windows/LEIA-ME.txt <<'TXT'
+          Content Lab — OmniVoice offline Windows x64
+          Copie a pasta omnivoice para a raiz das ferramentas do Content Lab.
+          O checkout Windows do Content Lab, Node e FFmpeg/FFprobe são separados; este é o bundle do motor, não um instalador completo do app.
+          Runtime MIT 040c8b3, dois pesos Q8 originais preservados, licenças e atribuições.
+          Para teste não comercial. Nenhum áudio, perfil ou dado pessoal incluído.
+          TXT
+          tar -C windows -czf release/contentlab-omnivoice-040c8b3-win32-x64-offline.tar.gz .
+          test "$(stat -c %s release/contentlab-omnivoice-040c8b3-win32-x64-offline.tar.gz)" -lt 2147483648
+          tar -tzf release/contentlab-omnivoice-040c8b3-win32-x64-offline.tar.gz | grep -F './omnivoice/models/licenses/THIRD_PARTY_NOTICES.txt'
+          rm -rf windows
+      - name: Assemble exact release asset allowlist and checksums
+        run: |
+          mkdir publish
+          cp runtimes/*.tar.gz publish/
+          cp preserved-models/*.gguf publish/
+          cp release/contentlab-*.tar.gz publish/
+          tar -C preserved-models -czf publish/omnivoice-model-licenses.tar.gz licenses
+          cp preserved-models/licenses/THIRD_PARTY_NOTICES.txt publish/
+          cd publish
+          for file in *.tar.gz *.gguf THIRD_PARTY_NOTICES.txt; do
+            test "$(stat -c %s "$file")" -lt 2147483648
+            sha256sum "$file" > "$file.sha256"
+          done
+          sha256sum -c *.sha256
+          test "$(ls *.gguf | wc -l)" = 2
+          test "$(ls *.tar.gz | wc -l)" = 5
+      - name: Publish explicitly authorized noncommercial assets on the official Content Lab repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$GH_REPO" = DanielHABDias/ContentLab
+          cd publish
+          tag=omnivoice-runtime-040c8b3
+          if gh release view "$tag" --json isDraft --jq '.isDraft' > ../draft-status 2>/dev/null; then
+            test "$(cat ../draft-status)" = true || { echo "Already published; cannot overwrite verified release"; exit 1; }
+          else
+            gh release create "$tag" --draft --target "${{ github.sha }}" --title "Content Lab offline · OmniVoice Q8_0 · 040c8b3" --notes-file THIRD_PARTY_NOTICES.txt
+          fi
+          gh release upload "$tag" *.tar.gz *.gguf THIRD_PARTY_NOTICES.txt *.sha256 --clobber
+          gh api "repos/$GH_REPO/releases" > ../releases.json
+          id="$(jq -r --arg tag "$tag" '.[] | select(.tag_name==$tag and .draft==true) | .id' ../releases.json)"
+          test -n "$id"
+          gh api "repos/$GH_REPO/releases/$id/assets?per_page=100" > ../assets.json
+          for file in *.tar.gz *.gguf THIRD_PARTY_NOTICES.txt *.sha256; do
+            expected="$(sha256sum "$file" | cut -d ' ' -f1)"
+            actual="$(jq -r --arg name "$file" '.[] | select(.name==$name) | .digest' ../assets.json)"
+            test "$actual" = "sha256:$expected"
+          done
+          gh release edit "$tag" --draft=false
+          gh api "repos/$GH_REPO/releases/tags/$tag" > ../published.json
+          jq -e '.draft==false' ../published.json
+          for file in *.tar.gz *.gguf THIRD_PARTY_NOTICES.txt *.sha256; do
+            expected="$(sha256sum "$file" | cut -d ' ' -f1)"
+            actual="$(jq -r --arg name "$file" '.assets[] | select(.name==$name) | .digest' ../published.json)"
+            test "$actual" = "sha256:$expected"
+          done
+          mkdir downloaded-check
+          gh release download "$tag" --pattern '*.sha256' --dir downloaded-check
+          for sum in *.sha256; do cmp "$sum" "downloaded-check/$sum"; done
