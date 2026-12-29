@@ -35,11 +35,15 @@ Quem narra **não** se decide aqui; fica para a etapa Narração.
 - **Conflito de revisão:** reler, recalcular, tentar de novo. Nunca sobrescrever o que a pessoa mudou.
 - Trabalho longo devolve `jobId`: `job_wait`, menos no render.
 
+## Lote semanal
+
+Prepare roteiro, metadados, thumbnails, voz, mídias e código de cada projeto. Enfileire dez vídeos, um `pipeline_start` por projeto, sem aguardar. Use [âncoras de frase/palavra](references/pipeline.md): o app sintetiza trechos, junta WAV, transcreve PT/EN, resolve tempos e renderiza cenas/MP4/kit. Erro ou revisão pausa a cadeia; informe jobId e encerre. `job_status` ao retomar; assinatura MCP opcional.
+
 ## Render
 
 `render_start` só põe na fila. Avisar e **encerrar o turno**, mesmo no automático. Sem acompanhar porcentagem, criar monitor ou prometer avisar. Quando a pessoa voltar, um `job_status`: se terminou, assistir ao MP4; senão, informar e encerrar.
 
-A fila é global e roda um trabalho por vez: `queue_list`, `queue_cancel`, `queue_cancel_all`, `queue_clear_history` (preserva ativos e arquivos).
+A fila é global e roda um trabalho por vez: `queue_list`, `queue_cancel`, `queue_cancel_all`, `queue_clear_history` (preserva ativos).
 
 `queue_shutdown` controla desligar o PC 5 min após concluir toda a fila. Só arme (`action: arm, userApproved: true`) se a pessoa pedir expressamente; jamais por inferência ou em fluxo automático. `status` consulta e `disarm` cancela. Começa OFF a cada sessão; falha, cancelamento ou fechamento desarmam. Novo trabalho reinicia a espera.
 

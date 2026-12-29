@@ -93,8 +93,9 @@ export class PortugueseTranscriber {
     return { ready: issues.length === 0, model: PortugueseTranscriber.model, issues };
   }
 
-  /** Transcreve em PT-BR. Retorna trechos em segundos e o SRT do Whisper. */
-  async transcribe(mediaPath, { signal, onProgress = () => {} } = {}) {
+  /** Transcreve em PT-BR ou inglês. Retorna trechos em segundos e SRT. */
+  async transcribe(mediaPath, { signal, onProgress = () => {}, language = 'pt' } = {}) {
+    if (!['pt', 'en'].includes(language)) throw new Error('Idioma da transcrição inválido');
     const status = await this.diagnose();
     if (!status.ready) throw Object.assign(new Error(status.issues.join('; ')), { code: 'DEPENDENCY_MISSING', details: { missing: ['whisper-cli', 'whisper-large-v3'] } });
     const work = await mkdtemp(path.join(os.tmpdir(), 'contentlab-whisper-'));
@@ -113,7 +114,7 @@ export class PortugueseTranscriber {
         await this.execute(this.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-ss', String(from), '-i', wav, '-t', String(to - from), '-c:a', 'pcm_s16le', '-y', chunk], { signal });
         const progress = percent => onProgress({ phase: 'Transcrevendo', percent: Math.min(100, Math.round(100 * (start + (end - start) * percent / 100) / duration)) });
         progress(0);
-        await this.execute(this.binary, ['-m', this.modelPath, '-f', chunk, '-l', 'pt', '-mc', '0', '-t', String(this.threads), '-pp', '-ml', '1', '-sow', '-ojf', '-of', prefix], { signal, onStderr: text => { const match = [...text.matchAll(/progress\s*=\s*(\d+)%/g)].at(-1); if (match) progress(Number(match[1])); } });
+        await this.execute(this.binary, ['-m', this.modelPath, '-f', chunk, '-l', language, '-mc', '0', '-t', String(this.threads), '-pp', '-ml', '1', '-sow', '-ojf', '-of', prefix], { signal, onStderr: text => { const match = [...text.matchAll(/progress\s*=\s*(\d+)%/g)].at(-1); if (match) progress(Number(match[1])); } });
         const json = JSON.parse(await readFile(`${prefix}.json`, 'utf8'));
         const local = wordsFromWhisper(json);
         if (hasRunawayRepetition(local)) throw Object.assign(new Error('O reconhecimento repetiu uma frase de forma suspeita. O áudio foi preservado; tente transcrever novamente.'), { code: 'TRANSCRIPTION_REPETITION' });
@@ -129,7 +130,7 @@ export class PortugueseTranscriber {
         progress(100);
       }
       const transcription = words.map(word => ({ text: word.text, offsets: { from: Math.round(word.start * 1000), to: Math.round(word.end * 1000) }, tokens: [{ text: ` ${word.text}`, offsets: { from: Math.round(word.start * 1000), to: Math.round(word.end * 1000) } }] }));
-      return { model: PortugueseTranscriber.model, language: 'pt', json: { transcription }, srt: toSrt(words) };
+      return { model: PortugueseTranscriber.model, language, json: { transcription }, srt: toSrt(words) };
     } finally { await rm(work, { recursive: true, force: true }); }
   }
 }

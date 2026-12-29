@@ -159,3 +159,9 @@ Se o Whisper falhar ou faltar dependência, a montagem de áudio permanece salva
 ## Google Drive
 
 `google_status`, `google_inspect`, `google_prepare`, `google_sync` e `google_archive` operam a integração configurada na interface, sem expor credenciais. Veja [Google Drive e planilha](GOOGLE-DRIVE.md).
+
+## Produção ancorada e assíncrona
+
+`pipeline_start` recebe o projeto/revisão, perfil de voz ou narração já montada, idioma PT/EN, plano motion com tempos ancorados em frases/palavras e cenas TSX registradas (opcionais). Veja [referência do plugin](../plugin/skills/operar/references/pipeline.md) para os marcadores `$time`/`$duration`, como alinhar SFX e música, e retomar em revisão. O trabalho pai ocupa a fila global durante toda a cadeia (geração, montagem, Whisper com tempos reais, resolução de âncoras, cenas autorais, render, kit de entrega). Ausência/ambiguidade de palavras interrompe com erro acionável; não estima sincronização. A entrega é local, nunca publicação.
+
+`job_status` informa os checkpoints persistidos e o resultado final. Clientes MCP conectados que suportam `resources/subscribe` podem assinar `contentlab://pipeline/jobs` e receber `notifications/resources/updated` (releitura do recurso); não há garantia de iniciar uma nova conversa automaticamente. O app executa a cadeia independentemente do cliente MCP.

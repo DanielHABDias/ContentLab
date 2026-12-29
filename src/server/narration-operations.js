@@ -7,7 +7,7 @@ import { createWriteStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { NarrationStore, VOICE_CHECK_PHRASE, VOICE_SAMPLE_TEXT, VoiceProfileStore, generationKey, measureAudio, normalizeTreatment, renderParts, scenesFromScript, toWav, treatParts } from '../audio/narration-service.js';
+import { NarrationStore, VOICE_CHECK_PHRASE, VOICE_SAMPLE_TEXT, VoiceProfileStore, generationKey, measureAudio, normalizeTreatment, renderParts, scenesFromScript, splitSpeech, toWav, treatParts } from '../audio/narration-service.js';
 import os from 'node:os';
 import { processAlive, readLock, withProjectLock } from '../core/project-lock.js';
 import { LifecycleError } from './project-lifecycle.js';
@@ -34,9 +34,9 @@ export class NarrationOperations {
   constructor(app, { voice = null, voiceCleanup = cleanAutomatically } = {}) {
     this.app = app;
     this.cleanVoice=voiceCleanup;this.noiseQueue=Promise.resolve();
-    this.voiceFactory = voice || (async () => {
-      const mode = voiceMode(app.settings.voice?.mode);
-      if (mode.id === 'omnivoice') return new OmniVoiceVoice({ settings:{...app.settings.voice}, toolsDirectory:app.setup.toolsDirectory, tools:this.tools, planner:() => app.setup.voicePlan({mode:mode.id}), onMeasured:value => app.setup.recordCalibration(OMNIVOICE_MODEL, value) });
+    this.voiceFactory = voice || (async (settings = app.settings.voice) => {
+      const mode = voiceMode(settings?.mode);
+      if (mode.id === 'omnivoice') return new OmniVoiceVoice({ settings:{...settings}, toolsDirectory:app.setup.toolsDirectory, tools:this.tools, planner:() => app.setup.voicePlan({mode:mode.id}), onMeasured:value => app.setup.recordCalibration(OMNIVOICE_MODEL, value) });
       throw new LifecycleError('OMNIVOICE_TEST_ONLY','Ative o OmniVoice somente para testes privados nas Configurações.');
     });
   }
@@ -553,7 +553,7 @@ export class NarrationOperations {
    * Gera a narração das cenas do roteiro com a voz clonada do perfil (OmniVoice, consentimento
    * obrigatório). Retorna um job; cenas já geradas com o mesmo texto e perfil vêm do cache.
    */
-  async generate({ path: directory, profileId, sceneIds, privateTest }) {
+  async generate({ path: directory, profileId, sceneIds, privateTest, language }) {
     await this.app.requireFeature('voice.synthetic');
     if (!this.omni || privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY','Confirme que esta geração é para teste privado não comercial.');
     if (this.jobs.list({ projectPath: directory }).some(job => job.kind === 'voice.generate' && ['queued', 'running'].includes(job.state))) throw new LifecycleError('VOICE_BUSY', 'Este projeto já tem uma geração de voz na fila; aguarde ou cancele');
@@ -569,7 +569,9 @@ export class NarrationOperations {
     const owner = await readLock(lockDirectory);
     if (owner && !owner.corrupt && owner.pid !== process.pid && (owner.hostname !== os.hostname() || processAlive(owner.pid))) throw voiceBusy(owner);
     const store = new NarrationStore(directory);
-    const voice = await this.voiceFactory();
+    if (language !== undefined && !['pt','en'].includes(language)) throw new LifecycleError('INVALID_VOICE_MODE', 'Use pt ou en.');
+    const voiceSettings = { ...this.app.settings.voice, ...(language ? { language: language === 'en' ? 'English' : 'Portuguese' } : {}) };
+    const voice = await this.voiceFactory(voiceSettings);
     const plan = await this.app.setup.voicePlan();
     const factor = plan.estimate?.realtimeFactor || null;
     return this.jobs.start({ kind: 'voice.generate', projectPath: directory, label: `Gerar voz: ${scenes.length} cena${scenes.length === 1 ? '' : 's'}`, run: ({ signal, progress }) => this.app.activities.track(directory, 'geração de voz', activitySignal => withProjectLock(lockDirectory, 'geração de voz', async () => {
@@ -577,11 +579,11 @@ export class NarrationOperations {
       const results = [];
       for (const [index, scene] of scenes.entries()) {
         if (combined.aborted) throw Object.assign(new Error('Cancelado'), { code: 'CANCELLED' });
-        const cacheKey = generationKey({ model: voice.model || voiceIdentity(this.app.settings.voice), profile, text: scene.voiceText || scene.text, voiceStyle:scene.voiceStyle });
+        const cacheKey = generationKey({ model: voice.model || voiceIdentity(voiceSettings), profile, text: scene.voiceText || scene.text, voiceStyle:scene.voiceStyle });
         const sameKey = (await store.read()).takes.filter(take => take.origin === 'generated' && take.cacheKey === cacheKey);
         const existing = sameKey.find(take => take.sceneId === scene.id);
         if (existing) { results.push({ sceneId: scene.id, status: 'cached', takeId: existing.id }); continue; }
-        const extra = { sceneId: scene.id, profileId: profile.id, cacheKey, model: voice.model || voiceIdentity(this.app.settings.voice), ...(voice instanceof OmniVoiceVoice ? { usage:'private-noncommercial-test', sourceEngine:'OmniVoice.cpp 040c8b3 GGUF Q8_0' } : {}) };
+        const extra = { sceneId: scene.id, profileId: profile.id, cacheKey, model: voice.model || voiceIdentity(voiceSettings), ...(voice instanceof OmniVoiceVoice ? { usage:'private-noncommercial-test', sourceEngine:'OmniVoice.cpp 040c8b3 GGUF Q8_0' } : {}) };
         // Mesmo texto já gerado em outra cena: reaproveita o áudio, mas a cena ganha o próprio take.
         const twin = sameKey.find(take => take.original || take.file);
         if (twin) {
@@ -593,7 +595,27 @@ export class NarrationOperations {
         const estimateSeconds = factor ? Math.round(estimateSpeech(scene.text) * factor) : null;
         progress({ done: index, total: scenes.length, sceneId: scene.id, sceneStartedAt: new Date().toISOString(), estimateSeconds, phase: `${scene.label}${estimateSeconds ? ` · cerca de ${minutes(estimateSeconds)}` : ''}` });
         const cacheFile = path.join(store.root, 'generated', `${cacheKey}.wav`);
-        if (!(await stat(cacheFile).catch(() => null))) { await mkdir(path.dirname(cacheFile), { recursive: true }); await voice.generate({ text: scene.voiceText || scene.text, voiceStyle:scene.voiceStyle, profile, output: cacheFile, signal: combined }); }
+        if (!(await stat(cacheFile).catch(() => null))) {
+          await mkdir(path.dirname(cacheFile), { recursive: true });
+          const chunks = splitSpeech(scene.voiceText || scene.text);
+          if (chunks.length === 1) await voice.generate({ text: chunks[0], voiceStyle: scene.voiceStyle, profile, output: cacheFile, signal: combined });
+          else {
+            const staging = await mkdtemp(path.join(path.dirname(cacheFile), '.blocks-'));
+            try {
+              const parts = [];
+              for (const [part, text] of chunks.entries()) {
+                combined.throwIfAborted();
+                progress({ part: part + 1, parts: chunks.length, phase: scene.label + ' · trecho ' + (part + 1) + '/' + chunks.length });
+                const file = path.join(staging, 'part-' + part + '.wav');
+                await voice.generate({ text, voiceStyle: scene.voiceStyle, profile, output: file, signal: combined });
+                parts.push({ file });
+              }
+              const joined = path.join(staging, 'joined.wav');
+              await renderParts(this.tools.ffmpeg, parts, joined, { signal: combined });
+              combined.throwIfAborted(); await rename(joined, cacheFile);
+            } finally { await rm(staging, { recursive: true, force: true }); }
+          }
+        }
         const take = await store.createTake({ source: cacheFile, name: `Voz · ${scene.label}`, origin: 'generated', signal: combined, extra, ...this.tools });
         await store.mutate(undefined, value => { value.takes.push(take); });
         await rm(cacheFile, { force: true });

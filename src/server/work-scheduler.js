@@ -1,13 +1,32 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 /** One FIFO execution slot shared by all projects and processing types. */
 export class WorkScheduler {
-  constructor() { this.pending = []; this.active = null; this.paused = 0; this.listeners = new Set(); }
+  constructor() { this.pending = []; this.active = null; this.paused = 0; this.listeners = new Set(); this.slotContext = new AsyncLocalStorage(); }
 
   subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
   #notify(event) {
     for (const listener of this.listeners) { try { listener(event); } catch (error) { console.error("Observador da fila:", error.message); } }
   }
 
+  /** Reuse the active FIFO slot for an explicit composite job's sequential child
+   * operations. Async context is local to this process, never an HTTP input. */
+  ownsChildSlot() { return this.slotContext.getStore()?.task === this.active && Boolean(this.active); }
+
+  within(id, run) {
+    if (this.active?.id !== id) throw new Error('A cadeia não possui o slot da fila');
+    return this.slotContext.run({ task: this.active, child: null }, run);
+  }
+
   run({ id, signal, run, onStart = () => {} }) {
+    const scope = this.slotContext.getStore();
+    if (scope?.task === this.active) {
+      if (scope.child) return Promise.reject(new Error('As etapas de uma cadeia devem ser sequenciais'));
+      scope.child = id;
+      return Promise.resolve().then(() => { if (signal?.aborted) throw aborted(); return onStart(); })
+        .then(() => { if (signal?.aborted) throw aborted(); return run(); })
+        .finally(() => { scope.child = null; });
+    }
     return new Promise((resolve, reject) => {
       const task = { id, signal, run, onStart, resolve, reject };
       task.abort = () => {

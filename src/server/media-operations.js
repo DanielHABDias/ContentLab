@@ -157,13 +157,14 @@ export class MediaOperations {
     return { file: target, size: info.size, contentType };
   }
 
-  async transcribe({ path: directory, mediaId, force = false, requireWords = false }) {
+  async transcribe({ path: directory, mediaId, force = false, requireWords = false, language = 'pt' }) {
+    if (!['pt', 'en'].includes(language)) throw new LifecycleError('INVALID_TRANSCRIPT_LANGUAGE', 'Use pt ou en');
     await this.app.requireFeature('transcription');
     const project = await readProjectDirectory(directory);
     const media = mediaOf(project, mediaId);
     if (!['video', 'audio'].includes(media.kind)) throw new Error('Só vídeo e áudio podem ser transcritos');
     const store = new TranscriptStore(directory);
-    const key = { sha256: media.sha256, model: PortugueseTranscriber.model, language: 'pt' };
+    const key = { sha256: media.sha256, model: PortugueseTranscriber.model, language };
     const meta = await store.meta(mediaId);
     const cachedWords = meta ? (await store.read(mediaId))?.words : null;
     if (!force && !hasRunawayRepetition(cachedWords || []) && meta && meta.sha256 === key.sha256 && meta.model === key.model && meta.language === key.language && (!requireWords || (meta.words > 0 && validWordTimings(cachedWords)))) {
@@ -176,7 +177,7 @@ export class MediaOperations {
     if (!source) throw new Error('Arquivo da mídia não encontrado');
     const transcriber = await this.transcriberFactory();
     return this.jobs.start({ kind: 'transcription', projectPath: directory, label: `Transcrever ${mediaId}`, run: ({ signal, progress }) => this.app.activities.track(directory, 'transcrição', async activitySignal => {
-      const output = await transcriber.transcribe(source, { signal: AbortSignal.any([signal, activitySignal]), onProgress: value => progress({ phase: value.phase, done: value.percent, total: 100 }) });
+      const output = await transcriber.transcribe(source, { language, signal: AbortSignal.any([signal, activitySignal]), onProgress: value => progress({ phase: value.phase, done: value.percent, total: 100 }) });
       const segments = segmentsFromWhisper(output.json);
       const words = wordsFromWhisper(output.json);
       if (hasRunawayRepetition(words)) throw new LifecycleError('TRANSCRIPTION_REPETITION', 'O reconhecimento repetiu uma frase de forma suspeita. O áudio foi preservado; tente transcrever novamente.');
