@@ -171,6 +171,12 @@ export async function measureAudio({ ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' }, f
 }
 
 /** Cenas narráveis do roteiro: parágrafos da abertura, desenvolvimento e payoff (direção visual e fontes não são narradas). */
+export const OMNIVOICE_REACTIONS = Object.freeze(["laughter","sigh","confirmation-en","question-en","question-ah","question-oh","question-ei","question-yi","surprise-ah","surprise-oh","surprise-wa","surprise-yo","dissatisfaction-hnn"]);
+const nativeReaction = tag => OMNIVOICE_REACTIONS.includes(tag);
+function voiceSceneFields(lines,text){
+ const voiceText=lines.map(line=>line.voiceText||line.text).join(" ");
+ return {...(voiceText!==text?{voiceText}:{}),...(lines.some(line=>line.voiceStyle==="whisper")?{voiceStyle:"whisper"}:{})};
+}
 export const SCENE_SECTIONS = { hook: 'Abertura', development: 'Desenvolvimento', payoff: 'Payoff' };
 export function scenesFromScript(script = {}) {
   const scenes = [];
@@ -179,7 +185,7 @@ export function scenesFromScript(script = {}) {
       if (block.type !== 'narration') continue;
       const lines = scriptLines(block.text);
       const text = lines.map(line => line.text).join(' ');
-      if (text) scenes.push({ id: block.id, section: chapter.id, chapterId: chapter.id, chapterTitle: chapter.title, label: [chapter.title, block.title || 'Narração'].filter(Boolean).join(' · '), text, characters: text.length, lines });
+      if (text) scenes.push({ id: block.id, section: chapter.id, chapterId: chapter.id, chapterTitle: chapter.title, label: [chapter.title, block.title || 'Narração'].filter(Boolean).join(' · '), text, characters: text.length, lines, ...voiceSceneFields(lines,text) });
     }
     return scenes;
   }
@@ -187,7 +193,7 @@ export function scenesFromScript(script = {}) {
     const paragraphs = String(script[section] || '').split(/\n\s*\n/).map(scriptLines).filter(lines => lines.length);
     for (const [index, lines] of paragraphs.entries()) {
       const text = lines.map(line => line.text).join(' ');
-      scenes.push({ id: `${section}-${index + 1}`, section, label: `${label} ${index + 1}`, text, characters: text.length, lines });
+      scenes.push({ id: `${section}-${index + 1}`, section, label: `${label} ${index + 1}`, text, characters: text.length, lines, ...voiceSceneFields(lines,text) });
     }
   }
   return scenes;
@@ -199,15 +205,17 @@ export function scenesFromScript(script = {}) {
  */
 export function scriptLines(paragraph = '') {
   return String(paragraph).split(/\n/).map(raw => {
-    const direction = [...raw.matchAll(/\[([^\]]*)\]/g)].map(match => match[1].trim()).filter(Boolean);
-    const text = raw.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
-    return { text, direction: direction.join('; ') || null };
+    const tags=[...raw.matchAll(/\[([^\]]*)\]/g)].map(match=>match[1].trim()).filter(Boolean);
+    const direction=tags.filter(tag=>!nativeReaction(tag)&&tag!=="voice: whisper");
+    const text=raw.replace(/\[[^\]]*\]/g,' ').replace(/\s+/g,' ').trim();
+    const voiceText=raw.replace(/\[([^\]]*)\]/g,(match,tag)=>nativeReaction(tag.trim())?' '+match+' ':' ').replace(/\s+/g,' ').trim();
+    return {text,direction:direction.join('; ')||null,...(voiceText!==text?{voiceText}:{}),...(tags.includes("voice: whisper")?{voiceStyle:"whisper"}:{})};
   }).filter(line => line.text);
 }
 
 /** Chave de cache de uma cena gerada: muda se texto, perfil, amostra ou modelo mudarem. */
-export function generationKey({ model = OMNIVOICE_MODEL, profile, text }) {
-  return createHash('sha256').update(JSON.stringify({ model, profile: profile.id, sample: profile.sampleSha256, reference: profile.referenceText, ...(profile.kind === 'design' ? { design: profile.instruct, seed: profile.seed } : {}), text: text.trim() })).digest('hex').slice(0, 32);
+export function generationKey({ model = OMNIVOICE_MODEL, profile, text, voiceStyle }) {
+  return createHash('sha256').update(JSON.stringify({ model, profile: profile.id, sample: profile.sampleSha256, reference: profile.referenceText, ...(profile.kind === 'design' ? { design: profile.instruct, seed: profile.seed } : {}), ...(voiceStyle?{voiceStyle}:{}), text: text.trim() })).digest('hex').slice(0, 32);
 }
 
 const EMPTY = () => ({ schema: 'contentlab-narration-v1', revision: 0, takes: [], treatment: { ...DEFAULT_TREATMENT }, assembled: null });

@@ -32,7 +32,7 @@ export class OmniVoiceVoice{
   Object.assign(this,{settings,runtime,tools,planner,onMeasured,run,convert});this.model=voiceIdentity(settings);
  }
  diagnose(){return this.runtime.inspect();}
- async generate({text,profile,output,signal}){
+ async generate({text,profile,output,signal,voiceStyle}){
   if(this.settings?.privateTest!==true)throw fail('Confirme teste privado não comercial.','OMNIVOICE_TEST_ONLY');
   if(!String(text||'').trim())throw fail('Texto vazio');
   const design=profile?.id===OMNIVOICE_PRESET.id&&profile.kind==='design';
@@ -49,8 +49,8 @@ export class OmniVoiceVoice{
   const dir=await mkdtemp(path.join(path.dirname(target),'.omnivoice-'));
   const raw=path.join(dir,'raw.wav'),final=path.join(dir,'final.wav');
   const args=['--model',this.runtime.models[0],'--codec',this.runtime.models[1],'-o',raw,'--lang',this.settings.language==='English'?'English':'Portuguese','--seed','42','--steps','32','--format','wav16'];
-  if(design)args.push('--instruct',OMNIVOICE_PRESET.instruct);
-  else{const transcript=path.join(dir,'reference.txt');await writeFile(transcript,profile.referenceText,{mode:0o600});args.push('--ref-wav',profile.samplePath,'--ref-text',transcript);}
+  if(design)args.push('--instruct',OMNIVOICE_PRESET.instruct+(voiceStyle==='whisper'?', whisper':''));
+  else{const transcript=path.join(dir,'reference.txt');await writeFile(transcript,profile.referenceText,{mode:0o600});args.push('--ref-wav',profile.samplePath,'--ref-text',transcript);if(voiceStyle==='whisper')args.push('--instruct','whisper');}
   let device=this.settings.compute==='cpu'?'cpu':'auto',fallback=false;const started=Date.now();
   try{
    try{await this.run(this.runtime.binary,args,{text,signal,device,threads:plan.threads});}

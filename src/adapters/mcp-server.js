@@ -225,7 +225,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     const experimental = options.voice?.mode === 'omnivoice';
     return {
       ready: Boolean(selected?.ready) && profiles.length > 0, profiles, mode:options.voice?.mode || 'manual',
-      ...(experimental ? { language:options.voice.language, noncommercialTestOnly:true, quant:'Q8_0', seed:42, install:selected?.ready ? null : 'Instale o runtime nativo OmniVoice pelas Dependências após aceitar termos; Q8_0 e commit fixos.', note:'Somente teste privado não comercial. Confirme intenção de teste antes de gerar; referência 3–20 s (ideal 3–10 s), transcrição exata. Use privateTest=true.' } : {
+      ...(experimental ? { language:options.voice.language, noncommercialTestOnly:true, quant:'Q8_0', seed:42, install:selected?.ready ? null : 'Instale o runtime nativo OmniVoice pelas Dependências após aceitar termos; Q8_0 e commit fixos.', note:'Referência 3–20 s (ideal 3–10 s), transcrição exata. Use privateTest=true. No texto de cada bloco, pontuação e reações nativas [laughter], [sigh], [confirmation-en], [question-en], [question-ah], [question-oh], [question-ei], [question-yi], [surprise-ah], [surprise-oh], [surprise-wa], [surprise-yo], [dissatisfaction-hnn]; [voice: whisper] pede estilo sussurrado (experimental). Não há emoção livre por prompt.' } : {
         install:null,
         note:'Gravação manual selecionada. Para testes privados, habilite OmniVoice nas Configurações.'
       }),

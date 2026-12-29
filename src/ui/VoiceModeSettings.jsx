@@ -31,7 +31,7 @@ export function VoiceModeSettings({ settings, busy, onSave, onOpenSetup, onConne
       </label>)}
     </fieldset>
     {omni && <div className="voice-fields">
-      <p className="wide notice">O motor nativo OmniVoice GGUF Q8_0 com licença CC-BY-NC-4.0, termos do Higgs Audio 2 e Meta Llama 3. Disponível somente para experimentação privada não comercial; não utilize as amostras em conteúdo monetizado ou de finalidade comercial. Pesos e runtime ficam em ferramentas locais do Content Lab.</p>
+      <p className="wide notice">Modo experimental local. Consulte as licenças e notas do modelo na documentação.</p>
       <label>Dispositivo<select value={compute} onChange={event=>setCompute(event.target.value)}><option value="auto">Automático (Vulkan/CPU)</option><option value="cpu">CPU</option></select></label>
       <label>Idioma da geração<select value={language} onChange={event=>setLanguage(event.target.value)}><option value="Portuguese">Português</option><option value="English">English</option></select></label>
       <label className="wide"><input type="checkbox" checked={privateTest} onChange={event=>setPrivateTest(event.target.checked)}/> Confirmo que este motor e suas amostras serão usados apenas em testes privados não comerciais.</label>

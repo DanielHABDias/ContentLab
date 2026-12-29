@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { downloadVerified } from '../setup/downloader.js';
 export const RUNTIME_COMMIT='040c8b344d8c670ce1475194751d119b5ef82c78';
 export const WEIGHT_COMMIT='361609388ae572a820d085185bbbe2a2aac4b30e';
@@ -25,11 +26,14 @@ async function verified(file,expected){
  return hashes.get(key)===expected.sha256;
 }
 export class OmniVoiceRuntime {
- constructor({toolsDirectory,platform=process.platform,run=exec,download=downloadVerified}={}){
+ constructor({toolsDirectory,platform=process.platform,run=exec,download=downloadVerified,bundledDirectory=fileURLToPath(new URL('../../tools/omnivoice/runtime/',import.meta.url))}={}){
   this.root=path.join(path.resolve(toolsDirectory),'omnivoice');
   this.runtime=path.join(this.root,'runtime');
-  this.binary=path.join(this.runtime,platform==='win32'?'omnivoice-tts.exe':'omnivoice-tts');
-  this.models=WEIGHTS.map(item=>path.join(this.root,'models',item.name));
+  const name=platform==='win32'?'omnivoice-tts.exe':'omnivoice-tts';
+  this.bundledBinary=path.join(bundledDirectory,name);
+  this.binary=existsSync(this.bundledBinary)?this.bundledBinary:path.join(this.runtime,name);
+  const bundledModels=WEIGHTS.map(item=>path.join(bundledDirectory,'..','models',item.name));
+  this.models=bundledModels.every(file=>existsSync(file))?bundledModels:WEIGHTS.map(item=>path.join(this.root,'models',item.name));
   this.platform=platform;this.run=run;this.download=download;
  }
  async inspect(){
@@ -49,6 +53,7 @@ export class OmniVoiceRuntime {
    try{const r=await this.run(this.binary,['--help'],{signal,timeout:10000});existing=/omnivoice\.cpp 040c8b3\b/.test(r.stdout+r.stderr);}catch{}
    // Optional authenticated release in the user's private Content Lab repository.
    // GitHub CLI credentials remain in gh; never embed a token or expose it to synthesis.
+   if(!existing && this.binary===this.bundledBinary)throw Error('Runtime embutido não executável ou corrompido. Reinstale o pacote Content Lab verificado.');
    if(!existing && process.arch==='x64' && ['linux','win32'].includes(this.platform)){
     const filename='omnivoice-040c8b3-'+this.platform+'-x64.tar.gz';
     const release='omnivoice-runtime-040c8b3';
@@ -105,7 +110,18 @@ export class OmniVoiceRuntime {
    for(let i=0;i<WEIGHTS.length;i++){
     const item=WEIGHTS[i],destination=this.models[i];
     onPhase('Baixando/verificando '+item.name);
-    if(!await verified(destination,item))await this.download({...item,url:'https://huggingface.co/Serveurperso/OmniVoice-GGUF/resolve/'+WEIGHT_COMMIT+'/'+item.name,destination,signal,onProgress:p=>onProgress({received:completed+p.received,total})});
+    if(!await verified(destination,item)){
+     if(this.binary===this.bundledBinary && destination.includes(path.join('tools','omnivoice','models')) && !destination.startsWith(this.root+path.sep))throw Error('Peso embutido corrompido; reinstale o pacote verificado.');
+     const backup=path.join(staging,item.name);
+     try{
+      await this.run('gh',['release','download','omnivoice-runtime-040c8b3','--repo','DanielHABDias/ContentLab','--pattern',item.name,'--dir',staging],{signal,timeout:30*60_000,maxBuffer:1024*1024});
+      if(!await verified(backup,item))throw Error('Checksum da cópia privada incorreto.');
+      await mkdir(path.dirname(destination),{recursive:true});await copyFile(backup,destination);
+     }catch(error){
+      if(signal?.aborted)throw error;
+      await this.download({...item,url:'https://huggingface.co/Serveurperso/OmniVoice-GGUF/resolve/'+WEIGHT_COMMIT+'/'+item.name,destination,signal,onProgress:p=>onProgress({received:completed+p.received,total})});
+     }
+    }
     completed+=item.size;onProgress({received:completed,total});
    }
    const status=await this.inspect();

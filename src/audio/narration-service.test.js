@@ -134,3 +134,11 @@ test('corta silêncio confirmado mas preserva voz ou som acima do limiar mesmo f
   expect(results[2]).toBeGreaterThan(1.75);
   expect(results[2]).toBeLessThan(1.87);
 });
+
+test('tags nativas orientam somente a voz, sem virar legenda ou direção visual',()=>{
+ const [scene]=scenesFromScript({hook:'Sério? [question-en] [evidencia: foto.jpg] [voice: whisper]'});
+ expect(scene.text).toBe('Sério?');
+ expect(scene.voiceText).toBe('Sério? [question-en]');
+ expect(scene.voiceStyle).toBe('whisper');
+ expect(scene.lines[0].direction).toBe('evidencia: foto.jpg');
+});

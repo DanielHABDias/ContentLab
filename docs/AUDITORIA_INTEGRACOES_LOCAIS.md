@@ -18,7 +18,7 @@ A auditoria do histórico APT também encontrou bibliotecas trazidas nas instala
 
 Referência inspecionada: Voicebox commit `8af7efe` (manifesto desktop 0.6.0). Foram comparados os backends Qwen3-TTS e Chatterbox, a fragmentação de texto, a normalização de áudio e os recursos presentes no checkout. Oferecer mais motores não demonstra maior fidelidade para uma voz específica. O módulo `qwen_llm_backend.py` trata de LLM, não de síntese de voz.
 
-Historicamente, o Content Lab tinha implementação independente de clonagem VoxCPM2 (retirada em favor do OmniVoice nativo), pacote 2.0.3 e pesos `openbmb/VoxCPM2` na revisão `7936080b41163874f38610f46f438e2c0757f9fd`. O adaptador fornece a mesma amostra como `prompt_wav_path` e `reference_wav_path`, junto da transcrição em `prompt_text`: o caminho que a documentação do modelo chama de **Ultimate Cloning**, recomendado para maior similaridade. Os defaults efetivos do pacote instalado são CFG 2, dez passos de inferência, normalização/denoise desativados e retry de casos ruins habilitado (até três tentativas, razão 6). A saída é 48 kHz. O modelo carrega com `local_files_only=True`; a geração não depende do checkout Voicebox.
+Historicamente, o Content Lab tinha implementação independente de clonagem VoxCPM2 (retirada em favor do OmniVoice nativo), pacote 2.0.3 e pesos `openbmb/VoxCPM2` na revisão `7936080b41163874f38610f46f438e2c0757f9fd`. O adaptador da época fornecia a mesma amostra como `prompt_wav_path` e `reference_wav_path`, junto da transcrição em `prompt_text`: o caminho que a documentação do modelo chama de **Ultimate Cloning**, recomendado para maior similaridade. Os defaults efetivos do pacote instalado são CFG 2, dez passos de inferência, normalização/denoise desativados e retry de casos ruins habilitado (até três tentativas, razão 6). A saída é 48 kHz. O modelo antigo carregava com `local_files_only=True`; a geração não depende do checkout Voicebox.
 
 Fontes e pontos de implementação:
 
@@ -30,7 +30,7 @@ Fontes e pontos de implementação:
 
 O resultado histórico local de três frases curtas PT-BR registrou similaridade média VoxCPM 0,805, Chatterbox 0,806 e Qwen 0,792, todos com WER 0. Esse conjunto pequeno não estabelece um vencedor universal; tempo de execução depende do ambiente. A escolha atual também registra preferência auditiva anterior do usuário. Não foi feita nova avaliação auditiva nem geração com sua voz nesta limpeza.
 
-Não foi identificada correção comprovada de qualidade que justificasse copiar código ou adicionar motores do Voicebox. A normalização RMS com clipping desse aplicativo e suas heurísticas específicas de outros motores não foram transplantadas sem evidência de benefício. Portanto, o motor de voz e seus parâmetros não foram alterados. Isso sustenta que o Padrão utiliza o caminho de maior fidelidade recomendado pelo VoxCPM2; não prova que seja a melhor voz possível entre todos os modelos, textos e referências.
+Não foi identificada correção comprovada de qualidade que justificasse copiar código ou adicionar motores do Voicebox. A normalização RMS com clipping desse aplicativo e suas heurísticas específicas de outros motores não foram transplantadas sem evidência de benefício. Naquela auditoria, o motor e seus parâmetros não haviam sido alterados. Isso sustentava historicamente a escolha do caminho recomendado pelo VoxCPM2; não prova que seja a melhor voz possível entre todos os modelos, textos e referências.
 
 ### Econômico preservado
 
@@ -41,7 +41,7 @@ Mantidos o Padrão original e o Econômico, incluindo a preferência atual do us
 - 66 testes de backend: voz, operações de narração, instalação, adaptador/motor/serviço de troca de rosto e fila.
 - 52 testes de interface com API simulada: Minha voz, Narração, Troca de rosto e Fila, incluindo seleção do modo e apresentação de estados.
 - `npm run qa:face-swap`: inferência neural real em CPU, rede isolada com bubblewrap, apenas ilustrações procedurais. Passou pelo HTTP usado pela interface e pela fila; cinco frames, timestamps/duração preservados, pacotes AAC idênticos e HTTP Range no resultado. Artefatos locais: `.contentlab/qa-neural-GnEdij/verification.json`.
-- `contentlab-voice --check` em isolamento de rede: importação real de VoxCPM2/PyTorch e presença dos pesos, com CPU disponível. Não carrega o modelo completo nem sintetiza áudio.
+- Verificação histórica (motor já retirado): `contentlab-voice --check` em isolamento de rede: importação real de VoxCPM2/PyTorch e presença dos pesos, com CPU disponível. Não carrega o modelo completo nem sintetiza áudio.
 - CLI Econômico responde ao comando de ajuda; pesos Q8/F16 conferidos. Não houve nova inferência de voz em nenhum modo, nem comparação auditiva nova.
 - Entrada normal `npm run app -- --no-browser` confirmou o app já aberto; health HTTP respondeu `ready`. Os testes de interface são fixtures automatizadas, não uma sessão visual/manual do navegador.
 

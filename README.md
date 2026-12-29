@@ -16,7 +16,7 @@ Conexão pessoal por JSON em **Configurações → Google Drive**: pasta com o n
 
 - Node.js 22 ou superior
 - FFmpeg/FFprobe 6 ou superior e, no Linux, `zenity` (seletores nativos)
-- `yt-dlp` opcional. DeepFilterNet e Whisper/Silero preparam a narração manual; OmniVoice GGUF Q8 é opcional, somente teste privado.
+- `yt-dlp` opcional. DeepFilterNet e Whisper/Silero preparam a narração manual; OmniVoice GGUF Q8 vem no pacote Linux offline.
 
 ```bash
 npm install
@@ -61,7 +61,7 @@ Em **Configurações**: pastas de projetos, cache de mídia, cache de render, fe
 
 - Toda pasta nova passa por teste de escrita antes de ser aceita. Nada é movido automaticamente.
 - Mudar a pasta de **projetos** só afeta projetos novos; os existentes continuam onde estão.
-- Para cache de mídia, cache de render e ferramentas com conteúdo, escolha **Migrar dados** (cópia verificada por SHA-256, troca da pasta e, opcionalmente, remoção da origem; falha reverte o destino) ou **Começar vazia** (os dados antigos ficam onde estão). O ambiente Python da voz clonada não é relocável e é reinstalado após migrar ferramentas (os pesos são copiados).
+- Para cache de mídia, cache de render e ferramentas com conteúdo, escolha **Migrar dados** (cópia verificada por SHA-256, troca da pasta e, opcionalmente, remoção da origem; falha reverte o destino) ou **Começar vazia** (os dados antigos ficam onde estão). O runtime e os pesos distribuídos com o pacote ficam no aplicativo; ferramentas e dados personalizados preservam a migração.
 - Mídias são localizadas pelo hash: após migrar o cache, os projetos continuam funcionando sem reescrita.
 - **Limpar derivados** remove cortes, downloads temporários, cache de render e código-fonte de compilação. Mídias sem uso só são removidas por seleção explícita e são reconferidas antes (projetos ausentes impedem garantir que algo é órfão).
 - Projeto movido aparece como “Pasta não encontrada”; use **Localizar pasta…** no menu do cartão.
@@ -81,7 +81,7 @@ A aba **Documentação**, na barra lateral, mostra o que todo projeto traz do ki
 
 
 
-O único motor de voz IA é **OmniVoice GGUF Q8 nativo**, sem VoiceStudio separado. Voz Portuguese Explainer ou clonagem autorizada, PT/EN, somente testes privados não comerciais. [Instalação, limites e licenças](docs/OMNIVOICE.md).
+O único motor de voz IA é **OmniVoice GGUF Q8 nativo**, sem VoiceStudio separado. Voz Portuguese Explainer ou clonagem autorizada, PT/EN, em modo experimental. [Instalação e notas do modelo](docs/OMNIVOICE.md).
 
 ### Personagem do projeto
 

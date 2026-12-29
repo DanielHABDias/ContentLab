@@ -96,13 +96,13 @@ export class NarrationOperations {
       if (take.origin !== 'generated') return take;
       const scene = scenes.find(item => item.id === take.sceneId);
       const profile = profiles.find(item => item.id === take.profileId);
-      return { ...take, stale: !scene || !profile || generationKey({ model: voiceIdentity(this.app.settings.voice) || take.model, profile, text: scene.text }) !== take.cacheKey };
+      return { ...take, stale: !scene || !profile || generationKey({ model: voiceIdentity(this.app.settings.voice) || take.model, profile, text: scene.voiceText || scene.text, voiceStyle:scene.voiceStyle }) !== take.cacheKey };
     });
     return {
       narration: { ...session, takes },
       transcription: await this.transcriptionState(directory, project, session),
       // Por cena: duas cenas com o mesmo texto têm a mesma chave, mas cada uma precisa do próprio take.
-      scenes: scenes.map(scene => ({ ...scene, generated: Object.fromEntries(profiles.map(profile => [profile.id, takes.find(take => take.origin === 'generated' && take.sceneId === scene.id && take.cacheKey === generationKey({ model: voiceIdentity(this.app.settings.voice) || take.model, profile, text: scene.text }))?.id || null])) })),
+      scenes: scenes.map(scene => ({ ...scene, generated: Object.fromEntries(profiles.map(profile => [profile.id, takes.find(take => take.origin === 'generated' && take.sceneId === scene.id && take.cacheKey === generationKey({ model: voiceIdentity(this.app.settings.voice) || take.model, profile, text: scene.voiceText || scene.text, voiceStyle:scene.voiceStyle }))?.id || null])) })),
       profiles: profiles.map(profile => this.publicProfile(profile)),
       previewSeconds: PREVIEW_SECONDS,
     };
@@ -577,7 +577,7 @@ export class NarrationOperations {
       const results = [];
       for (const [index, scene] of scenes.entries()) {
         if (combined.aborted) throw Object.assign(new Error('Cancelado'), { code: 'CANCELLED' });
-        const cacheKey = generationKey({ model: voice.model || voiceIdentity(this.app.settings.voice), profile, text: scene.text });
+        const cacheKey = generationKey({ model: voice.model || voiceIdentity(this.app.settings.voice), profile, text: scene.voiceText || scene.text, voiceStyle:scene.voiceStyle });
         const sameKey = (await store.read()).takes.filter(take => take.origin === 'generated' && take.cacheKey === cacheKey);
         const existing = sameKey.find(take => take.sceneId === scene.id);
         if (existing) { results.push({ sceneId: scene.id, status: 'cached', takeId: existing.id }); continue; }
@@ -593,7 +593,7 @@ export class NarrationOperations {
         const estimateSeconds = factor ? Math.round(estimateSpeech(scene.text) * factor) : null;
         progress({ done: index, total: scenes.length, sceneId: scene.id, sceneStartedAt: new Date().toISOString(), estimateSeconds, phase: `${scene.label}${estimateSeconds ? ` · cerca de ${minutes(estimateSeconds)}` : ''}` });
         const cacheFile = path.join(store.root, 'generated', `${cacheKey}.wav`);
-        if (!(await stat(cacheFile).catch(() => null))) { await mkdir(path.dirname(cacheFile), { recursive: true }); await voice.generate({ text: scene.text, profile, output: cacheFile, signal: combined }); }
+        if (!(await stat(cacheFile).catch(() => null))) { await mkdir(path.dirname(cacheFile), { recursive: true }); await voice.generate({ text: scene.voiceText || scene.text, voiceStyle:scene.voiceStyle, profile, output: cacheFile, signal: combined }); }
         const take = await store.createTake({ source: cacheFile, name: `Voz · ${scene.label}`, origin: 'generated', signal: combined, extra, ...this.tools });
         await store.mutate(undefined, value => { value.takes.push(take); });
         await rm(cacheFile, { force: true });
