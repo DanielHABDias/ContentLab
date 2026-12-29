@@ -4,7 +4,13 @@ on:
     branches: [main]
     paths: &composition_paths
       - 'src/motion/**'
+      - 'src/ui/MotionKnowledgePanel.jsx'
+      - 'src/ui/DocsScreen.jsx'
+      - 'src/ui/local-api.js'
       - 'src/core/contracts.js'
+      - 'src/core/custom-scenes.js'
+      - 'src/timeline/**'
+      - 'scripts/qa-author-scene.mjs'
       - 'src/core/agent-service.js'
       - 'src/server/**'
       - 'src/render/**'
@@ -32,7 +38,7 @@ jobs:
           node-version: 22
       - run: python3 plugin/scripts/validar.py
       - run: npm ci
-      - run: npm test -- src/motion src/adapters/mcp-server.test.js src/core/contracts.test.js src/core/agent-service.test.js
+      - run: npm test -- src/motion src/ui/DocsScreen.test.jsx src/adapters/mcp-server.test.js src/timeline/component-registry.test.js src/server/custom-scene-operations.test.js src/core/contracts.test.js src/core/agent-service.test.js
       - run: npm run build
   integracao:
     runs-on: ubuntu-latest
@@ -57,6 +63,8 @@ jobs:
       - name: Registro, gravação, armazenamento e cache
         id: storage
         run: npm test -- src/server/published-cleanup.test.js src/server/narration-operations.test.js src/server/storage.test.js src/server/local-application-service.test.js src/render/render-queue.test.js src/render/motion-incremental.test.js --testTimeout=30000
+      - name: Cena autoral real via MCP (SVG + Three + MP4)
+        run: node scripts/qa-author-scene.mjs
       - name: MCP real, revisão, pacote, PNG e MP4
         if: success() || steps.storage.outcome == 'failure'
         run: node scripts/qa-livre.mjs

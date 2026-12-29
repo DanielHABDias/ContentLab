@@ -4,9 +4,13 @@ O MCP do Content Lab permite que um chat (Claude ou outro cliente MCP) **opere o
 
 O Content Lab nunca publica nada sozinho: ele entrega o vídeo e o pacote, e você decide.
 
+## Cenas autorais 2D, 2.5D e 3D
+
+`scene_register` registra JSX/TSX React/Remotion completo; `scene_render` gera o MP4 pelo motor e devolve um job para importação. Use `job_wait`, depois `mediaRef` no beat livre; presets são opcionais. [Fluxo e exemplo com Three.js](CENAS_AUTORAIS.md).
+
 ## Descoberta e edição pontual
 
-O plugin 1.3 inicia com `CONTENTLAB_MCP_PROFILE=compact`. Os comandos principais e `contentlab_tools` ficam visíveis. Para localizar ferramentas adicionais use `{"query":"transcri","limit":4}`. Para registrar uma delas, envie `{"activate":"media_transcript"}` e atualize `tools/list`. A ativação é por sessão e não executa a ferramenta. Clientes sem suporte à atualização dinâmica podem iniciar o servidor diretamente sem o perfil compacto. Nesse caso todos os nomes anteriores continuam registrados.
+O plugin 1.4 inicia com `CONTENTLAB_MCP_PROFILE=compact`. Os comandos principais e `contentlab_tools` ficam visíveis. Para localizar ferramentas adicionais use `{"query":"transcri","limit":4}`. Para registrar uma delas, envie `{"activate":"media_transcript"}` e atualize `tools/list`. A ativação é por sessão e não executa a ferramenta. Clientes sem suporte à atualização dinâmica podem iniciar o servidor diretamente sem o perfil compacto. Nesse caso todos os nomes anteriores continuam registrados.
 
 No perfil compacto, `motion_plan_set` valida o plano integral com o mesmo contrato e devolve um resumo. Para ler o resultado, peça o beat desejado. Consulte [JSX e TSX](MOTION.md#autoria-em-jsx-e-tsx).
 

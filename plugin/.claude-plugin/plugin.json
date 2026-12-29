@@ -1,7 +1,7 @@
 {
   "name": "contentlab",
-  "version": "1.3.0",
-  "description": "Opera projetos locais e compõe vídeos por camadas no Content Lab via MCP.",
+  "version": "1.4.0",
+  "description": "Motor de vídeos locais: memória de edição, cenas autorais e biblioteca opcional via MCP.",
   "author": {
     "name": "Daniel Dias"
   },

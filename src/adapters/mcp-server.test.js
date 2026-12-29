@@ -108,3 +108,27 @@ test('motion_kit devolve o índice por padrão e só a cena pedida', async () =>
     expect(client.getInstructions().length).toBeLessThan(2800);
   } finally { await client.close(); fetcher.mockRestore(); }
 });
+
+test('MCP compacto oferece autoria, render e resultado de mídia', async () => {
+  const calls = [];
+  const fetcher = vi.spyOn(globalThis,'fetch').mockImplementation(async (url,options) => {
+    const body = JSON.parse(options.body);
+    calls.push({url,body});
+    if (url.endsWith('/edit/register-scene')) return {ok:true,json:async()=>({id:'custom_'+'a'.repeat(48)})};
+    if (url.endsWith('/edit/render-scene')) return {ok:true,json:async()=>({id:'job_scene'})};
+    throw new Error('Rota inesperada');
+  });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  const server = createMcpServer({compact:true}); await server.connect(serverSide);
+  const client = new Client({name:'authored',version:'1'}); await client.connect(clientSide);
+  try {
+    expect((await client.listTools()).tools.map(item=>item.name)).toEqual(expect.arrayContaining(['scene_register','scene_render']));
+    const register = await client.callTool({name:'scene_register',arguments:{label:'Original',source:'export default function Scene(){return <svg/>}'}});
+    expect(register.isError).not.toBe(true);
+    const {id} = JSON.parse(register.content[0].text);
+    const result = await client.callTool({name:'scene_render',arguments:{path:'/project',componentId:id,durationSeconds:1.5}});
+    expect(result.isError).not.toBe(true);
+    expect(JSON.parse(result.content[0].text)).toMatchObject({jobId:'job_scene'});
+    expect(calls[1].body).toMatchObject({path:'/project',componentId:id,durationSeconds:1.5,scale:1});
+  } finally { await client.close(); fetcher.mockRestore(); }
+});
