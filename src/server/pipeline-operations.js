@@ -1,3 +1,4 @@
+import { workEstimate } from './job-timing.js';
 import path from 'node:path';
 import { z } from 'zod';
 import { scenesFromScript } from '../audio/narration-service.js';
@@ -55,10 +56,17 @@ export class PipelineOperations {
       const current = await this.app.narrationOps.profileList();
       if (!current.some(profile => profile.id === args.profileId && this.app.narrationOps.profileAvailable(profile))) throw fail('Perfil indisponível.', 'UNKNOWN_PROFILE');
     }
+    const measured = args.narrationSource === 'assembled' ? project.media.find(item => item.id === project.narrationMediaId)?.metadata?.durationSeconds : null;
+    const basis = measured || Math.max(1, speechOf(project).length / 15);
+    const voiceFactor = args.narrationSource === 'generate' ? ((await Promise.resolve().then(()=>this.app.setup.voicePlan()).catch(()=>null))?.estimate?.realtimeFactor || 8) : 0;
+    const sceneSeconds = args.authoredScenes.reduce((sum,scene)=>sum+(typeof scene.durationSeconds === 'number' ? scene.durationSeconds : basis/Math.max(1,args.plan.beats.length)),0);
+    const willRender = args.stopAfter === 'delivery';
+    const factor = voiceFactor + 3 + .5 + (willRender ? (args.preset==='hd' ? 6 : 10) : 0) + sceneSeconds/basis*10;
+    const estimate = workEstimate(basis, factor, ['pipeline',args.narrationSource,args.language,args.preset,args.stopAfter,project.mode,args.authoredScenes.length?'author':'kit'].join(':'), 45+args.authoredScenes.length*25);
     const occupied = job => ['queued', 'running'].includes(job.state);
     if (this.jobs.list({ projectPath: directory }).some(occupied) || this.app.renderQueue.list({ projectPath: directory }).some(occupied))
       throw fail('Este projeto já tem trabalhos em andamento.', 'PROJECT_BUSY');
-    return this.jobs.start({ kind: 'production.pipeline', projectPath: directory, label: 'Produção completa · ' + project.title,
+    return this.jobs.start({ kind: 'production.pipeline', projectPath: directory, estimate, label: 'Produção completa · ' + project.title,
       run: ({ id, signal, progress }) => this.app.workScheduler.within(id, () => this.app.activities.track(directory, 'produção encadeada', activitySignal =>
         this.#run(args, project, AbortSignal.any([signal, activitySignal]), progress), { cancellable: true })) });
   }

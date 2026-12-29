@@ -37,3 +37,19 @@ test('checkbox is off by default, shows the countdown, and offers an explicit ca
   await waitFor(() => expect(checkbox).not.toBeChecked());
   expect(localApi.setQueueShutdown).toHaveBeenLastCalledWith(false);
 });
+
+test('mostra estimativa do pipeline, tempo decorrido, duração final e timestamps sem inventar medidas', async () => {
+  localApi.processingQueue.mockResolvedValue({ jobs: [
+    {id:'p',kind:'production.pipeline',label:'Lote do canal',projectTitle:'Produção',projectPath:'/p',state:'queued',queuePosition:1,estimatedSeconds:125,estimateSource:'heuristica'},
+    {id:'r',kind:'render',label:'Render',projectTitle:'Em execução',projectPath:'/r',state:'running',estimatedSeconds:120,remainingSeconds:65,elapsedSeconds:55,startedAt:'2026-12-29T12:00:00Z'},
+    {id:'c',kind:'voice.generate',label:'Voz',projectTitle:'Finalizado',projectPath:'/c',state:'completed',durationSeconds:94,startedAt:'2026-12-29T12:00:00Z',finishedAt:'2026-12-29T12:01:34Z'},
+    {id:'f',kind:'production.pipeline',label:'Interrompido',projectTitle:'Sem medição',projectPath:'/f',state:'failed',code:'INTERRUPTED',interruptedAt:'2026-12-29T12:05:00Z'}
+  ]});
+  render(<QueueScreen onOpenProject={vi.fn()}/>);
+  expect((await screen.findAllByText('Produção completa',{selector:'.muted'})).length).toBe(2);
+  expect(screen.getByText('≈ 3 min')).toBeInTheDocument();
+  expect(screen.getByText('55 s')).toBeInTheDocument();
+  expect(screen.getByText('1 min 34 s')).toBeInTheDocument();
+  expect(screen.getByText('Interrupção detectada')).toBeInTheDocument();
+  expect(screen.getByText('Não registrada')).toBeInTheDocument();
+});

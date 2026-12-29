@@ -1,3 +1,4 @@
+import { workEstimate } from './job-timing.js';
 import { mkdir, rm, stat } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -176,7 +177,7 @@ export class MediaOperations {
     const source = await this.app.resolveMediaPath(media);
     if (!source) throw new Error('Arquivo da mídia não encontrado');
     const transcriber = await this.transcriberFactory();
-    return this.jobs.start({ kind: 'transcription', projectPath: directory, label: `Transcrever ${mediaId}`, run: ({ signal, progress }) => this.app.activities.track(directory, 'transcrição', async activitySignal => {
+    return this.jobs.start({ kind: 'transcription', projectPath: directory, estimate: workEstimate(media.metadata?.durationSeconds, 3, 'transcribe:'+language, 15), label: `Transcrever ${mediaId}`, run: ({ signal, progress }) => this.app.activities.track(directory, 'transcrição', async activitySignal => {
       const output = await transcriber.transcribe(source, { language, signal: AbortSignal.any([signal, activitySignal]), onProgress: value => progress({ phase: value.phase, done: value.percent, total: 100 }) });
       const segments = segmentsFromWhisper(output.json);
       const words = wordsFromWhisper(output.json);

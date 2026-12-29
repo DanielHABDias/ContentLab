@@ -48,10 +48,11 @@ async function summary(path) { return api('/production/summary', { path }); }
 async function currentStage(path, wanted) { const value = await summary(path); const stage = wanted ? value.stages.find(item => item.id === wanted) : value.currentStage; if (!stage) throw new AppError('Não há etapa ativa: o projeto está concluído', 'NO_ACTIVE_STAGE'); return { value, stageId: stage.id }; }
 async function openProject(path) { return api('/projects/open', { path }); }
 
+const jobTimes = job => Object.fromEntries(['createdAt','startedAt','finishedAt','interruptedAt','durationSeconds','elapsedSeconds','estimatedSeconds','remainingSeconds','estimateSource'].map(key => [key, job[key] ?? null]));
 async function findJob(path, jobId) {
-  if (jobId.startsWith('render_')) { const job = (await api('/render/jobs', { path })).jobs.find(item => item.id === jobId); return job && { id: job.id, kind: 'render', state: job.state, progress: job.progress, phase: job.phase, error: job.error, output: job.output }; }
+  if (jobId.startsWith('render_')) { const job = (await api('/render/jobs', { path })).jobs.find(item => item.id === jobId); return job && { id: job.id, kind: 'render', state: job.state, progress: job.progress, phase: job.phase, error: job.error, output: job.output, ...jobTimes(job) }; }
   const job = (await api(`/jobs?path=${encodeURIComponent(path)}`)).jobs.find(item => item.id === jobId);
-  return job && { id: job.id, kind: job.kind, state: job.state, progress: job.progress, phase: job.progress?.phase, error: job.error, code: job.code, result: job.result };
+  return job && { id: job.id, kind: job.kind, state: job.state, progress: job.progress, phase: job.progress?.phase, error: job.error, code: job.code, result: job.result, ...jobTimes(job) };
 }
 
 export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE === 'compact' } = {}) {
@@ -377,7 +378,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     return { jobId: job.id, state: job.state, queued: true, nextAction: 'end_turn', hint: 'Vídeo enviado à fila de renderização do Content Lab. Avise a pessoa e encerre a resposta agora. O app renderiza em segundo plano; quando ela voltar ao chat, consulte job_status uma vez e retome se concluído.' };
   });
 
-  tool(server, 'queue_list', 'Lista a fila de processamento de todos os projetos e o histórico. Render, transcrição, montagem WAV e voz de IA executam um de cada vez, na ordem de envio.', {}, async () => api('/queue'));
+  tool(server, 'queue_list', 'Lista a fila de todos os projetos, estimativas aproximadas, início/fim e duração real de cada trabalho, e histórico. Render, transcrição, montagem WAV e voz de IA executam um de cada vez, na ordem de envio.', {}, async () => api('/queue'));
   tool(server, 'queue_shutdown', 'Consulta, ativa ou desativa o desligamento normal do computador 5 minutos após toda a fila concluir. Ative somente se a pessoa pedir explicitamente; não é uma etapa automática. A opção retorna OFF ao reiniciar o app, após disparar, se houver falha ou cancelamento.', {
     action: z.enum(['status', 'arm', 'disarm']).describe('status consulta; arm ativa após autorização explícita; disarm cancela a opção e a contagem'),
     userApproved: z.boolean().optional().describe('true somente se a pessoa solicitou explicitamente desligar o computador ao terminar toda a fila; obrigatório para arm'),
@@ -390,7 +391,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
   tool(server, 'queue_cancel_all', 'Cancela todos os trabalhos em execução ou aguardando na fila global, quando a pessoa pedir.', {}, async () => api('/queue/cancel-all', {}));
   tool(server, 'queue_clear_history', 'Limpa somente o histórico encerrado da fila. Preserva trabalhos em execução/aguardando e todos os arquivos produzidos.', {}, async () => api('/queue/clear', {}));
 
-  tool(server, 'job_status', 'Consulta o estado atual de um job uma única vez, sem esperar. Para render, use quando a pessoa voltar ao chat; se ainda estiver rodando, informe e encerre, sem acompanhamento automático.', { path: projectPath, jobId: z.string() }, async ({ path, jobId }) => {
+  tool(server, 'job_status', 'Consulta estado, estimativa aproximada, timestamps e duração real de um job uma única vez, sem esperar. Para render, use quando a pessoa voltar ao chat; se ainda estiver rodando, informe e encerre, sem acompanhamento automático.', { path: projectPath, jobId: z.string() }, async ({ path, jobId }) => {
     const job = await findJob(path, jobId);
     if (!job) throw new AppError(`Job desconhecido: ${jobId}`, 'UNKNOWN_JOB');
     return job;
