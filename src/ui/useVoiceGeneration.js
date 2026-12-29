@@ -4,7 +4,7 @@ import { localApi } from './local-api.js';
 const memoryError = issue => ['NEEDS_FREE_MEMORY', 'MEMORY_LIMIT'].includes(issue?.code);
 
 /** O painel só nasce de uma tentativa; uma nova tentativa o remove antes de conferir a RAM. */
-export function useVoiceGeneration(jobs = [], onModeChanged) {
+export function useVoiceGeneration(jobs = []) {
   const [plan, setPlan] = useState(null); const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null); const [status, setStatus] = useState('');
   const lastTask = useRef(null); const watched = useRef(new Set()); const handled = useRef(new Set());
@@ -42,17 +42,5 @@ export function useVoiceGeneration(jobs = [], onModeChanged) {
       return next;
     } catch (issue) { setError(issue); }
   };
-  const useEconomy = async () => {
-    setBusy(true); setError(null);
-    try {
-      const settings = await localApi.getSettings();
-      await localApi.updateSettings({ baseRevision: settings.revision, voice: { mode: 'economy' } });
-      setPlan(null); setStatus('Modo econômico selecionado. Tente gerar novamente.');
-      await onModeChanged?.();
-      const setup = await localApi.setupStatus();
-      if (!setup.items.find(item => item.id === 'voxcpm2-q8')?.ready) setError(Object.assign(new Error('Instale o modo econômico para gerar a voz.'), { code: 'DEPENDENCY_MISSING', details: { missing: ['voxcpm2-q8'] } }));
-    } catch (issue) { setError(issue); }
-    finally { setBusy(false); }
-  };
-  return { plan, busy, error, status, attempt, refresh, retry: () => attempt(lastTask.current), useEconomy };
+  return { plan, busy, error, status, attempt, refresh, retry: () => attempt(lastTask.current) };
 }

@@ -179,13 +179,25 @@ test('projeto movido é relocalizado; pasta de outro projeto é recusada', async
 
 test('modo de voz persiste, mantém outras configurações e rejeita opções desconhecidas', async () => {
   const { service, make } = await setup();
-  expect((await service.getSettings()).voice).toEqual({ mode: 'standard' });
-  const selected = await service.updateSettings({ baseRevision: 0, voice: { mode: 'economy' } });
-  expect(selected.voice).toEqual({ mode: 'economy' });
-  await expect(service.updateSettings({ baseRevision: 0, voice: { mode: 'standard' } })).rejects.toMatchObject({ code: 'SETTINGS_CONFLICT' });
+  expect((await service.getSettings()).voice).toEqual({ mode: 'manual' });
+  const selected = await service.updateSettings({ baseRevision: 0, voice: { mode: 'omnivoice', privateTest:true, language:'Portuguese', compute:'auto' } });
+  expect(selected.voice).toEqual({ mode: 'omnivoice', privateTest:true, language:'Portuguese', compute:'auto' });
+  await expect(service.updateSettings({ baseRevision: 0, voice: { mode: 'manual' } })).rejects.toMatchObject({ code: 'SETTINGS_CONFLICT' });
   await expect(service.updateSettings({ baseRevision: 1, voice: { mode: 'unknown' } })).rejects.toMatchObject({ code: 'INVALID_VOICE_MODE' });
   await service.updateSettings({ baseRevision: 1, limits: { minFreeBytes: 42 } });
   const restarted = make();
-  expect((await restarted.getSettings()).voice).toEqual({ mode: 'economy' });
-  expect(restarted.setup.voiceMode).toBe('economy');
+  expect((await restarted.getSettings()).voice).toEqual({ mode: 'omnivoice', privateTest:true, language:'Portuguese', compute:'auto' });
+  expect(restarted.setup.voiceMode).toBe('omnivoice');
+});
+
+test('configuração legada do motor retirado migra para manual sem remover arquivos',async()=>{
+ const {root,make}=await setup();
+ const file=path.join(root,'data','settings.json');
+ const old=JSON.parse(await readFile(file,'utf8').catch(()=>'{"revision":0}'));
+ await writeFile(file,JSON.stringify({...old,voice:{mode:'economy'}}));
+ const retained=path.join(root,'tools','models','voxcpm2','legacy.marker');
+ await mkdir(path.dirname(retained),{recursive:true});await writeFile(retained,'preserve');
+ const restarted=make();expect((await restarted.getSettings()).voice).toEqual({mode:'manual'});
+ expect(await readFile(retained,'utf8')).toBe('preserve');
+ await expect(restarted.updateSettings({baseRevision:(await restarted.getSettings()).revision,voice:{mode:'economy'}})).rejects.toMatchObject({code:'INVALID_VOICE_MODE'});
 });

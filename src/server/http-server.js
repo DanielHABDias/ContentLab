@@ -91,7 +91,7 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
         response.end(audio);
         return;
       }
-      const voiceRoutes = { 'clip-generate': 'voiceGenerateClip', 'clip-adopt': 'voiceAdoptClip', 'clip-use': 'voiceUseClip', 'clip-delete': 'voiceDeleteClip', 'sample-discard': 'voiceSampleDiscard', 'profile-check': 'voiceProfileCheck','noise-clear':'voiceNoiseClear' };
+      const voiceRoutes = { 'clip-generate': 'voiceGenerateClip', 'clip-adopt': 'voiceAdoptClip', 'clip-use': 'voiceUseClip', 'clip-delete': 'voiceDeleteClip', 'sample-discard': 'voiceSampleDiscard', 'profile-check': 'voiceProfileCheck','connect':'voiceConnect','noise-clear':'voiceNoiseClear' };
       const voiceMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/voice\/([a-z-]+)$/);
       if (voiceMatch && voiceRoutes[voiceMatch[1]]) return json(response, 200, await application[voiceRoutes[voiceMatch[1]]](await readJson(request)));
       if (request.method === 'POST' && url.pathname === '/api/v1/narration/upload') return json(response, 201, await application.narrationUpload({ path: url.searchParams.get('path'), name: url.searchParams.get('name'), origin: url.searchParams.get('origin') || 'recording', capture: url.searchParams.get('capture'),metadata:JSON.parse(url.searchParams.get('metadata')||'null'), size: Number(request.headers['content-length']), stream: request }));

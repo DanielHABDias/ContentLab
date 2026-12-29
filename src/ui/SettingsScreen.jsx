@@ -12,7 +12,7 @@ const ROOT_LABELS = {
   projects: ['Projetos', 'Onde novos projetos são criados. Projetos existentes continuam onde estão.'],
   media: ['Cache de mídia', 'Cópias deduplicadas por hash, cortes e índices.'],
   renderCache: ['Cache de render', 'Intermediários reaproveitáveis do render.'],
-  tools: ['Ferramentas e modelos', 'yt-dlp, whisper.cpp, pesos e ambiente da voz clonada (VoxCPM2).'],
+  tools: ['Ferramentas e modelos', 'yt-dlp, whisper.cpp, e conexão local VoiceStudio para testes privados.'],
   renderOutput: ['Saída padrão de render', 'Vazio = pasta output/ de cada projeto.'],
 };
 const USAGE_LABELS = { projects: 'Projetos', renders: 'Renders nos projetos', objects: 'Mídias originais (cache)', cuts: 'Cortes', staging: 'Downloads temporários', renderCache: 'Cache de render', models: 'Modelos de IA', tools: 'Ferramentas' };
@@ -56,7 +56,7 @@ export function SettingsScreen({ onBack, onOpenSetup, onChanged }) {
     <GoogleSettings/>
 
     <OptionalModelsSettings onOpenSetup={onOpenSetup}/>
-    <VoiceModeSettings settings={settings} busy={busy} onOpenSetup={onOpenSetup} onSave={mode => act(async () => { await saveVoiceMode(settings, mode); await onChanged?.(); }, 'Modo de voz salvo.')}/>
+    <VoiceModeSettings onConnectionChanged={onChanged} settings={settings} busy={busy} onOpenSetup={onOpenSetup} onSave={mode => act(async () => { await saveVoiceMode(settings, mode); await onChanged?.(); }, 'Modo de voz salvo.')}/>
 
     <section className="workflow-card" aria-labelledby="roots-title">
       <div className="section-title"><h2 id="roots-title">Pastas</h2></div>

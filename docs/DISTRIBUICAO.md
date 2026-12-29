@@ -18,9 +18,11 @@ CONTENTLAB_SIGNING_KEY=~/.config/contentlab-release/update-signing-key.pem \
   node scripts/package-linux.mjs --channel stable --base-url https://SEU-HOST/contentlab/stable/ --notes "O que mudou"
 ```
 
+Na máquina que empacota, o script baixa a release privada do runtime OmniVoice pelo `gh` autenticado, ou aceita `--runtime-archive <arquivo.tar.gz> --runtime-sha256 <digest>` de um build verificado. Falha se o executável/versão/licença não conferir. Quem instala não precisa de Git, CMake, Python ou VoiceStudio. O pacote pessoal offline inclui os dois pesos Q8 (~945 MB), verificados. Os arquivos ficam em release privada; não publique o repositório.
+
 A pasta `release/` fica com três arquivos:
 
-- `contentlab-<v>-linux-x64.tar.gz`: o app, as dependências de produção, o Node embutido, o launcher, `install.sh` e `licenses/`;
+- `contentlab-<v>-linux-x64.tar.gz`: o app, as dependências de produção, o Node e runtime MIT OmniVoice e pesos Q8 embutidos, o launcher, `install.sh` e `licenses/`;
 - `.sha256`;
 - `stable.json`: o manifesto assinado com Ed25519.
 
@@ -80,7 +82,7 @@ Máquina de referência: Ryzen 5 5500 (12 threads), 15,5 GB de RAM e GPU AMD int
 | Uso | Mínimo | Observado |
 | --- | --- | --- |
 | Editar, transcrever e renderizar | 4 núcleos, 8 GB de RAM, cerca de 5 GB livres (app de 0,4 GB instalado + whisper large-v3 de 3 GB + cache) | Render de 1080p30 abaixo do tempo real em clipes curtos |
-| Voz clonada VoxCPM2 (CPU) | 12 GB de RAM livre para o limite de memória, mais 7,5 GB de disco | Cerca de 30 s de processamento por segundo de fala, com 9 threads |
+| OmniVoice Q8 nativo (teste privado) | ~4 GB livres e ~945 MB de pesos | Varia conforme CPU/Vulkan |
 | GPU | Opcional; ainda não usada no render nem na voz | — |
 
 ## Ainda falta

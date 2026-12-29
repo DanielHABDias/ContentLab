@@ -1,7 +1,8 @@
-import { appendFile, lstat, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseProject } from './contracts.js';
+import { writeSyncedTemp } from './durable-write.js';
 import { LOCK_FILE, withProjectLock } from './project-lock.js';
 
 export class ProjectStore {
@@ -73,10 +74,7 @@ export class ProjectStore {
     await mkdir(path.join(directory, 'versions'), { recursive: true });
     const serialized = `${JSON.stringify(project, null, 2)}\n`;
     const temporary = path.join(directory, `.project-${randomUUID()}.tmp`);
-    await writeFile(temporary, serialized, { mode: 0o600 });
-    const handle = await open(temporary, 'r');
-    await handle.sync();
-    await handle.close();
+    await writeSyncedTemp(temporary, serialized);
     await rename(temporary, path.join(directory, 'project.json'));
     await writeFile(path.join(directory, 'versions', `${String(project.revision).padStart(6, '0')}.json`), serialized, { flag: 'wx', mode: 0o600 });
     await appendFile(path.join(directory, 'history.ndjson'), `${JSON.stringify({ id: randomUUID(), at: new Date().toISOString(), revision: project.revision, ...event })}\n`, { mode: 0o600 });

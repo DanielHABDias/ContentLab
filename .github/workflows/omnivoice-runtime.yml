@@ -1,0 +1,196 @@
+name: Build OmniVoice native runtime
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/omnivoice-runtime.yml]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish verified private offline package and pinned runtime/models"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x64
+          - os: windows-2025
+            platform: win32-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch pinned MIT runtime
+        run: |
+          git init upstream
+          git -C upstream fetch --depth 1 https://github.com/ServeurpersoCom/omnivoice.cpp.git 040c8b344d8c670ce1475194751d119b5ef82c78
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = 040c8b344d8c670ce1475194751d119b5ef82c78
+          git -C upstream submodule update --init --recursive
+          test "$(git -C upstream/ggml rev-parse HEAD)" = d5152bf4348453068aa8de0d479caef40a613b9d
+      - name: Install Vulkan build tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libvulkan-dev glslc
+      - name: Install Vulkan SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install vulkan-sdk --yes --no-progress
+          $sdk = Get-ChildItem C:\VulkanSDK -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $sdk) { throw "Vulkan SDK not installed" }
+          "VULKAN_SDK=$($sdk.FullName)" >> $env:GITHUB_ENV
+          "$($sdk.FullName)\Bin" >> $env:GITHUB_PATH
+      - name: Configure and build
+        run: |
+          cmake -S upstream -B upstream/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_VULKAN=ON -DGGML_BLAS=OFF
+          cmake --build upstream/build --config Release --target omnivoice-tts -j 3
+      - name: Package runtime and verify version
+        run: |
+          mkdir runtime
+          if [ "${{ runner.os }}" = Windows ]; then
+            cp upstream/build/Release/omnivoice-tts.exe runtime/
+            runtime/omnivoice-tts.exe --help 2>&1 | grep 040c8b3
+          else
+            cp upstream/build/omnivoice-tts runtime/
+            runtime/omnivoice-tts --help 2>&1 | grep 040c8b3
+          fi
+          cp upstream/LICENSE runtime/LICENSE
+          cp upstream/ggml/LICENSE runtime/LICENSE-GGML
+          tar -C runtime -czf omnivoice-040c8b3-${{ matrix.platform }}.tar.gz .
+          sha256sum omnivoice-040c8b3-${{ matrix.platform }}.tar.gz > omnivoice-040c8b3-${{ matrix.platform }}.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-${{ matrix.platform }}
+          path: |
+            omnivoice-040c8b3-*.tar.gz
+            omnivoice-040c8b3-*.sha256
+          if-no-files-found: error
+  weights:
+    if: github.event.repository.private
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Preserve verified Q8 assets and required licenses
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/package-omnivoice-models.mjs preserved-models
+      - uses: actions/upload-artifact@v4
+        with:
+          name: private-models
+          path: preserved-models/
+          compression-level: 0
+          if-no-files-found: error
+  linux-package:
+    needs: [runtime, weights]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: runtime-linux-x64
+          path: runtime-archive
+      - uses: actions/download-artifact@v4
+        with:
+          name: private-models
+          path: preserved-models
+      - name: Install Vulkan loader for package validation
+        run: sudo apt-get update && sudo apt-get install -y libvulkan1
+      - run: npm ci
+      - name: Build complete private offline Linux package
+        run: |
+          cd runtime-archive
+          sha256sum -c *.sha256
+          cd ..
+          npm run package:linux -- --runtime-archive "$PWD/runtime-archive/omnivoice-040c8b3-linux-x64.tar.gz" --runtime-sha256 "$(cut -d ' ' -f1 runtime-archive/*.sha256)" --models-directory "$PWD/preserved-models" --channel beta
+      - name: Validate packaged runtime and exact model weights
+        run: |
+          cd release
+          sha256sum -c contentlab-*.sha256
+          test $(stat -c %s contentlab-*.tar.gz) -lt 2147483648
+          mkdir installed
+          tar -xzf contentlab-*.tar.gz -C installed
+          cd installed/contentlab-*/app
+          tools/omnivoice/runtime/omnivoice-tts --help 2>&1 | grep 040c8b3
+          test -f tools/omnivoice/runtime/LICENSE
+          test -f tools/omnivoice/runtime/LICENSE-GGML
+          echo '2882d887921798aea13d45236556bdf8012842ab6f8cd2690943eead6289f298  tools/omnivoice/models/omnivoice-base-Q8_0.gguf' | sha256sum -c -
+          echo '75204fa566a8e30984e7a1066da6557184c9fd099c8f1bc0cb5b9415edfec255  tools/omnivoice/models/omnivoice-tokenizer-Q8_0.gguf' | sha256sum -c -
+          test -f tools/omnivoice/models/licenses/THIRD_PARTY_NOTICES.txt
+          node --input-type=module -e "import {OmniVoiceRuntime} from './src/audio/omnivoice-runtime.js'; const r=new OmniVoiceRuntime({toolsDirectory:'/tmp/contentlab-empty-tools'}); if(!r.binary.includes('/app/tools/omnivoice/runtime/'))process.exit(1);"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: contentlab-linux-x64
+          compression-level: 0
+          path: |
+            release/contentlab-*.tar.gz
+            release/contentlab-*.sha256
+            release/beta.json
+          if-no-files-found: error
+  release:
+    if: github.event.repository.private && (github.event_name == 'push' || inputs.publish)
+    needs: [runtime, weights, linux-package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: runtime-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: private-models
+          path: preserved-models
+      - uses: actions/download-artifact@v4
+        with:
+          name: contentlab-linux-x64
+          compression-level: 0
+          path: private-package
+      - name: Verify archives and publish release to this private repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$(gh repo view --json isPrivate --jq .isPrivate)" = true
+          sha256sum -c *.sha256
+          cp preserved-models/*.gguf .
+          echo '2882d887921798aea13d45236556bdf8012842ab6f8cd2690943eead6289f298  omnivoice-base-Q8_0.gguf' | sha256sum -c -
+          echo '75204fa566a8e30984e7a1066da6557184c9fd099c8f1bc0cb5b9415edfec255  omnivoice-tokenizer-Q8_0.gguf' | sha256sum -c -
+          tar -C preserved-models -czf omnivoice-model-licenses.tar.gz licenses
+          (cd private-package && sha256sum -c contentlab-*.sha256)
+          cp private-package/contentlab-*.tar.gz private-package/contentlab-*.sha256 .
+          if gh release view omnivoice-runtime-040c8b3 >/dev/null 2>&1; then
+            echo "Pinned release already exists, not overwriting published binaries."
+            gh release view omnivoice-runtime-040c8b3 --json assets --jq '.assets[].name' > existing-assets
+            for file in *.tar.gz *.sha256 *.gguf; do
+              if ! grep -Fxq "$file" existing-assets; then gh release upload omnivoice-runtime-040c8b3 "$file"; fi
+            done
+          else
+            gh release create omnivoice-runtime-040c8b3 *.tar.gz *.sha256 *.gguf --target "${{ github.sha }}" --title "Content Lab private offline OmniVoice 040c8b3" --notes "Pinned MIT runtime plus exact Q8 model files, accompanying licenses, and complete personal offline Linux package. Noncommercial private evaluation. Never make public; no personal audio or VoiceStudio code."
+          fi
+
+          gh api "repos/$GH_REPO/releases/tags/omnivoice-runtime-040c8b3" > release-metadata.json
+          for file in *.tar.gz *.sha256 *.gguf; do
+            expected="$(sha256sum "$file" | cut -d ' ' -f1)"
+            actual="$(jq -r --arg name "$file" '.assets[] | select(.name==$name) | .digest' release-metadata.json)"
+            test "$actual" = "sha256:$expected"
+          done
+          mkdir verify-download
+          gh release download omnivoice-runtime-040c8b3 --pattern omnivoice-040c8b3-linux-x64.tar.gz --dir verify-download
+          cmp omnivoice-040c8b3-linux-x64.tar.gz verify-download/omnivoice-040c8b3-linux-x64.tar.gz

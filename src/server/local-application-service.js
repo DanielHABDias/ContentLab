@@ -3,7 +3,7 @@ import { PublishedCleanup } from './published-cleanup.js';
 import { segmentCacheRoot, withProjectCacheLease } from '../render/project-cache-lease.js';
 import { FaceSwapService } from '../face-swap/service.js';
 import { GoogleSync } from '../integrations/google-sync.js';
-import { VOICE_MODES } from '../core/voice-modes.js';
+import { VOICE_MODES, normalizeVoiceSettings } from '../core/voice-modes.js';
 import { lstat, mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { MIGRATABLE, ROOT_KINDS, SettingsStore, StorageService, sizeOf, validateFolder } from './storage-service.js';
 import os from 'node:os';
@@ -110,13 +110,14 @@ export class LocalApplicationService {
   }
 
   #apply(settings) {
-    this.settings = { revision: settings.revision, roots: settings.roots, limits: settings.limits, voice: settings.voice || { mode: 'standard' } };
+    this.settings = { revision: settings.revision, roots: settings.roots, limits: settings.limits, voice: settings.voice || { mode: 'manual' } };
     this.settingsRecovered = settings.recoveredFrom || null;
     this.projectsDirectory = settings.roots.projects;
     if (!this.injected.media) this.media = new MediaService(settings.roots.media);
     if (!this.injected.renderer) { this.componentRuntime = new RemotionComponentRuntime(settings.roots.renderCache, this.components); this.renderer = new FfmpegRenderer(settings.roots.renderCache, { componentRuntime: this.componentRuntime }); }
     if (!this.injected.setup && this.setup.toolsDirectory !== settings.roots.tools) this.setup = new SetupService({ toolsDirectory: settings.roots.tools });
     this.setup.voiceMode = this.settings.voice.mode;
+    this.setup.voiceSettings = this.settings.voice;
     this.setup.faceModelsDirectory = async () => (await this.faceSwap.config()).modelsDirectory;
     this.setup.beforeModelPublish = item => { if (item.runtime === 'face-model') this.faceSwap.assertIdle(); };
     this.setup.afterModelInstall = item => this.faceSwap.verifyInstalled(item);
@@ -158,7 +159,10 @@ export class LocalApplicationService {
     const next = { revision: this.settings.revision + 1, roots: { ...this.settings.roots }, limits: { ...this.settings.limits }, voice: { ...this.settings.voice } };
     if (voice !== undefined) {
       if (!VOICE_MODES.some(mode => mode.id === voice?.mode)) throw new LifecycleError('INVALID_VOICE_MODE', 'Escolha um modo de voz válido');
-      next.voice = { mode: voice.mode };
+      if (voice.mode === 'omnivoice' && voice.privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY', 'Confirme explicitamente que usará o OmniVoice Q8 somente para testes privados não comerciais.');
+      if (voice.mode === 'omnivoice' && voice.compute !== undefined && !['auto','cpu'].includes(voice.compute)) throw new LifecycleError('INVALID_VOICE_MODE', 'Escolha Auto ou CPU.');
+      if (voice.mode === 'omnivoice' && voice.language !== undefined && !['Portuguese','English'].includes(voice.language)) throw new LifecycleError('INVALID_VOICE_MODE', 'Escolha português ou inglês.');
+      next.voice = normalizeVoiceSettings(voice);
     }
     for (const [kind, value] of Object.entries(roots)) {
       if (!ROOT_KINDS.includes(kind)) throw new Error(`Raiz desconhecida: ${kind}`);
@@ -307,8 +311,8 @@ export class LocalApplicationService {
    */
   async #requireNarrationChoice(narrationBy) {
     if (narrationBy !== 'ai') return;
-    const profiles = await this.narrationOps.profiles.list();
-    if (!profiles.length) throw new LifecycleError('VOICE_PROFILE_REQUIRED', 'Grave a sua voz em “Minha voz” antes de escolher a narração por voz de IA');
+    const profiles = await this.narrationOps.profileList();
+    if (!profiles.some(profile => this.narrationOps.profileAvailable(profile))) throw new LifecycleError('VOICE_PROFILE_REQUIRED', 'Grave a sua voz em “Minha voz” antes de escolher a narração por voz de IA');
   }
 
   async runProjectAction({ path: directory, baseRevision, action, actions }) {
@@ -522,7 +526,11 @@ export class LocalApplicationService {
   voiceProfileReport(input) { return this.narrationOps.profileReport(input); }
   voiceProfileDelete(input) { return this.narrationOps.deleteProfile(input); }
   voiceGenerate(input) { return this.narrationOps.generate(input); }
-  async voiceProfiles() { return { profiles: (await this.narrationOps.profiles.list()).map(profile => ({ id: profile.id, name: profile.name, holder: profile.consent?.holder, sampleSeconds: profile.durationSeconds })) }; }
+  async voiceProfiles() {
+    await this.ready();
+    const state = await this.narrationOps.voiceStudio();
+    return { profiles: state.profiles.map(profile => ({ id: profile.id, name: profile.name, kind:profile.kind || 'clone', holder: profile.consent?.holder, sampleSeconds: profile.durationSeconds, available:profile.available !== false })), voice: this.settings.voice };
+  }
   productionSlides(input) { return this.productionOps.slides(input); }
   productionThumbnails(input) { return this.productionOps.thumbnails(input); }
   postList() { return this.postOps.list(); }
@@ -559,6 +567,7 @@ export class LocalApplicationService {
   productionOutputFile(input) { return this.productionOps.outputFile(input); }
   productionRevealOutput(input) { return this.productionOps.revealOutput(input); }
   voicePlan() { return this.narrationOps.voicePlan(); }
+  voiceConnect(input) { return this.narrationOps.connect(input); }
   /** Programas abertos que mais usam RAM, para liberar memória antes da voz clonada. */
   async systemApps() { return this.apps.list(); }
   /** Fecha um programa do usuário (pede confirmação na interface). */

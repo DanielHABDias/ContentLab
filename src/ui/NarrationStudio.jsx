@@ -93,7 +93,7 @@ function NarratorChoice({ project, profiles, path, onUpdated, onOpenVoice }) {
     catch (issue) { setError(issue.message); }
     finally { setBusy(false); }
   };
-  const aiLocked = !profiles.length;
+  const aiLocked = !profiles.some(profile=>profile.available!==false);
   const options = [
     { id: 'ai', icon: Sparkles, title: 'Voz de IA', subtitle: 'Sua voz clonada', disabled: aiLocked,
       text: aiLocked ? 'Indisponível: nenhum perfil de voz gravado ainda.' : `Gerada cena a cena com o perfil gravado em “Minha voz” (${profiles.length} ${profiles.length === 1 ? 'perfil' : 'perfis'}).` },
@@ -224,22 +224,23 @@ function FinalNarration({ projectPath, narration }) {
 
 function VoiceSection({ hideFinal = false, projectPath, narration, finalTakeIds, base, state, setup, onOpenSetup, act, startJob, reload, jobs, running, assembly, onOpenVoice }) {
   const missing = setup ? featureBlock('voice.synthetic', setup.items) : [];
-  const [profileId, setProfileId] = useState(state.profiles[0]?.id || '');
+  const profiles=state.profiles.filter(profile=>profile.available!==false);
+  const [profileId, setProfileId] = useState(profiles[0]?.id || '');
   const resources = useVoiceGeneration(jobs, reload);
   const generating = running || resources.busy;
-  useEffect(() => { if (!state.profiles.some(profile => profile.id === profileId)) setProfileId(state.profiles[0]?.id || ''); }, [state.profiles]);
+  useEffect(() => { if (!profiles.some(profile => profile.id === profileId)) setProfileId(profiles[0]?.id || ''); }, [state.profiles]);
   const pending = state.scenes.filter(scene => !scene.generated[profileId]);
   const voiceJob = jobs.find(job => job.kind === 'voice.generate' && ['queued', 'running'].includes(job.state));
-  const generate = sceneIds => startJob(() => resources.attempt(() => localApi.generateVoice({ path: projectPath, profileId, sceneIds })));
+  const generate = sceneIds => startJob(() => resources.attempt(() => localApi.generateVoice({ path: projectPath, profileId, sceneIds, privateTest:true })));
   return <section className="workflow-card" aria-labelledby="voice-title">
-    <div className="section-title"><div><span className="eyebrow">Voz clonada · VoxCPM2</span><h2 id="voice-title">Narração com a sua voz</h2></div>{onOpenVoice && <span className="header-actions"><button className="button quiet" onClick={onOpenVoice}><Mic size={17} aria-hidden="true"/> Minha voz</button></span>}</div>
+    <div className="section-title"><div><span className="eyebrow">{setup?.items?.some(item=>item.id==='omnivoice-gguf' && item.selected) ? 'OmniVoice · somente testes privados' : 'Gravação manual · IA desativada'}</span><h2 id="voice-title">Narração com a sua voz</h2></div>{onOpenVoice && <span className="header-actions"><button className="button quiet" onClick={onOpenVoice}><Mic size={17} aria-hidden="true"/> Minha voz</button></span>}</div>
     {missing.length > 0 ? <div className="notice error" role="alert"><span>Para gerar voz, instale: {missing.map(item => item.label).join(', ')}.</span><button className="mini-button" onClick={() => onOpenSetup(missing.map(item => item.id))}>Instalar dependências</button></div> : <>
-      {!state.profiles.length && <div className="empty-state"><strong>Nenhum perfil de voz.</strong><span>Grave uma amostra da sua voz em “Minha voz” (barra lateral): o Content Lab mostra um texto de cerca de 60 s, grava e cria o perfil. A narração por voz de IA só fica disponível depois disso.</span>{onOpenVoice && <button className="button primary" onClick={onOpenVoice}><Mic size={17} aria-hidden="true"/> Abrir Minha voz</button>}</div>}
-      {state.profiles.length > 0 && <>
-        <div className="generate-bar"><label>Perfil<select value={profileId} onChange={event => setProfileId(event.target.value)}>{state.profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></label><button className="button primary" disabled={!pending.length || generating} onClick={() => generate(pending.map(scene => scene.id))}>Gerar {pending.length} cena{pending.length === 1 ? '' : 's'} pendente{pending.length === 1 ? '' : 's'}</button></div>
+      {!profiles.length && <div className="empty-state"><strong>Nenhum perfil de voz.</strong><span>Grave uma amostra da sua voz em “Minha voz” (barra lateral): o Content Lab mostra um texto de cerca de 60 s, grava e cria o perfil. A narração por voz de IA só fica disponível depois disso.</span>{onOpenVoice && <button className="button primary" onClick={onOpenVoice}><Mic size={17} aria-hidden="true"/> Abrir Minha voz</button>}</div>}
+      {profiles.length > 0 && <>
+        <div className="generate-bar"><label>Perfil<select value={profileId} onChange={event => setProfileId(event.target.value)}>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></label><button className="button primary" disabled={!pending.length || generating} onClick={() => generate(pending.map(scene => scene.id))}>Gerar {pending.length} cena{pending.length === 1 ? '' : 's'} pendente{pending.length === 1 ? '' : 's'}</button></div>
         <DependencyNotice error={resources.error} onOpenSetup={onOpenSetup}/>
         {resources.status && <p className="notice" role="status">{resources.status}</p>}
-        {resources.plan && <MemoryPanel plan={resources.plan} onChanged={resources.refresh} onRetry={() => startJob(resources.retry)} onUseEconomy={resources.useEconomy} busy={resources.busy}/>}
+        {resources.plan && <MemoryPanel plan={resources.plan} onChanged={resources.refresh} onRetry={() => startJob(resources.retry)} busy={resources.busy}/>}
         {voiceJob && <VoiceProgress job={voiceJob} scenes={state.scenes}/>}
         {state.scenes.length ? <ol className="media-list">{state.scenes.map(scene => <li key={scene.id} className={voiceJob?.progress.sceneId === scene.id ? 'scene-generating' : undefined}><span><strong>{scene.label}</strong><small>{scene.text.length > 140 ? `${scene.text.slice(0, 140)}…` : scene.text}</small></span>{voiceJob?.progress.sceneId === scene.id ? <span className="scene-status"><Loader2 size={14} className="spin" aria-hidden="true"/> Criando…</span> : scene.generated[profileId] ? <span className="available">Gerada</span> : <button className="mini-button" disabled={generating} onClick={() => generate([scene.id])}>Gerar</button>}</li>)}</ol> : <div className="empty-state"><span>Escreva abertura, desenvolvimento ou payoff no roteiro para gerar cenas.</span></div>}
         <TreatmentSection hideFinal={hideFinal} takeIds={finalTakeIds} projectPath={projectPath} narration={narration} previewSeconds={state.previewSeconds} act={act} startJob={startJob} assembly={assembly} running={running} base={base}/>

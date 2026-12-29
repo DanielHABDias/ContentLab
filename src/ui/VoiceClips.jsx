@@ -20,7 +20,8 @@ export function VoiceClips({ profiles, recorded, recordingDisabled, pauseDisable
   const [pending, setPending] = useState(false);
   const [draft, setDraft] = useState(null);
   useEffect(() => () => { if (draft) URL.revokeObjectURL(draft.url); }, [draft]);
-  const profileId = profiles.find(profile => profile.id === selected)?.id ?? profiles[0]?.id;
+  const usable = profiles.filter(profile=>profile.available!==false);
+  const profileId = usable.find(profile => profile.id === selected)?.id ?? usable[0]?.id;
   const clips = [...recorded, ...profiles.flatMap(profile => (profile.clips ?? []).map(clip => ({
     ...clip, profileId: profile.id, profileName: profile.name,
   })))].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
@@ -85,9 +86,9 @@ export function VoiceClips({ profiles, recorded, recordingDisabled, pauseDisable
       </div>
       <label className="wide">Nome da fala<input required disabled={captureLocked || pending} maxLength={VOICE_CLIP_NAME_LIMIT} placeholder="Ex.: CTA dos Shorts" value={name} onChange={event => setName(event.target.value)}/></label>
       {generating ? <>
-        {profiles.length > 0 ? <>
+        {usable.length > 0 ? <>
           <label className="wide">Perfil de voz<select value={profileId} disabled={pending} onChange={event => setSelected(event.target.value)}>
-            {profiles.map(profile => <option value={profile.id} key={profile.id}>{profile.name}</option>)}
+            {usable.map(profile => <option value={profile.id} key={profile.id}>{profile.name}</option>)}
           </select></label>
           <label className="wide">O que a voz vai falar<textarea required rows={3} maxLength={VOICE_CLIP_TEXT_LIMIT} placeholder="Digite exatamente o que quer ouvir." value={text} onChange={event => setText(event.target.value)}/></label>
           <div className="voice-clip-submit wide"><small>{text.length}/{VOICE_CLIP_TEXT_LIMIT}</small><button className="button primary" disabled={pending || generationDisabled || !name.trim() || !text.trim()}>Gerar na fila</button></div>

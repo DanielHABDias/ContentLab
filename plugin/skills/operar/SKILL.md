@@ -30,7 +30,7 @@ Quem narra **não** se decide aqui; fica para a etapa Narração.
 | Entrega | `deliverable_build`, `project_export` | MP4 assistido |
 
 - **Aprovação:** em `review`, `stage_wait_decision`; usar `stage_approve` com `userApproved: true` só quando a pessoa aprovar no chat. Em `autonomous`, `stage_approve` direto. Silêncio não aprova.
-- **Voz de IA:** só a voz clonada da pessoa, com perfil gravado. Sem perfil, ela grava no app.
+- **Voz de IA:** confira `voice_options`. OmniVoice GGUF Q8 nativo oferece preset e clone curto, somente teste privado não comercial; confirme essa finalidade antes de `narration_generate privateTest: true`. Em cada bloco narrado, use pontuação e reações nativas (ex.: [laughter], [sigh], [surprise-ah], [question-en]); [voice: whisper] é experimental. Veja voice_options para tokens aceitos. Colchetes visuais não são narrados; emoção livre não é suportada. Sem perfil disponível, gravação manual.
 - **Transcrição:** montar não transcreve. O áudio final precisa de Whisper `large-v3` completo antes de aprovar Narração ou editar. Falha preserva o áudio: corrigir e repetir.
 - **Conflito de revisão:** reler, recalcular, tentar de novo. Nunca sobrescrever o que a pessoa mudou.
 - Trabalho longo devolve `jobId`: `job_wait`, menos no render.

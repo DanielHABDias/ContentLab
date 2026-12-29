@@ -5,7 +5,7 @@ const execFileAsync = promisify(execFile);
 
 /**
  * Programas que nunca aparecem para fechar: sistema, sessão gráfica, terminais e o próprio
- * Content Lab (node, python do VoxCPM2, ferramentas em .tools) e o Claude Code, que pode estar
+ * Content Lab (node, ferramentas em .tools) e o Claude Code, que pode estar
  * operando o Content Lab.
  */
 export const PROTECTED_PROCESSES = /^(node|npm|claude|systemd.*|init|gnome-shell|gnome-session.*|gdm.*|Xorg|Xwayland|mutter|kwin.*|plasmashell|pipewire.*|wireplumber|pulseaudio|dbus.*|gvfs.*|gsd-.*|xdg-.*|at-spi.*|ibus.*|tracker.*|evolution-.*|bash|zsh|fish|sh|dash|sshd|ssh-agent|gnome-terminal.*|tilix|kgx|ptyxis|konsole|python.*|contentlab.*|deep-filter|whisper.*|ffmpeg|ffprobe|WindowServer|kernel_task|launchd)$/i;

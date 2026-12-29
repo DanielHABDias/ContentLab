@@ -19,7 +19,7 @@ const fakeCaptureEngine = async () => {
   };
 };
 
-const setup = (voice = true) => ({ items: [{ id: 'ffmpeg', label: 'FFmpeg', ready: true }, { id: 'ffprobe', label: 'FFprobe', ready: true }, { id: 'voxcpm2', label: 'VoxCPM2 (voz clonada)', ready: voice }] });
+const setup = (voice = true) => ({ items: [{ id: 'ffmpeg', label: 'FFmpeg', ready: true }, { id: 'ffprobe', label: 'FFprobe', ready: true }, { id: 'omnivoice-gguf', label: 'OmniVoice (voz clonada)', ready: voice }] });
 const measures = (lufs) => ({ durationSeconds: 20, integratedLufs: lufs, truePeakDb: -1.5, sampleRate: 48000, channels: 1, wav48kMono: true });
 const take = (id, name, extra = {}) => ({ id, name, origin: 'recording', durationSeconds: 12.5, trim: null, file: `takes/${id}/take.wav`, ...extra });
 const details = (narrationBy = 'ai') => ({ path: '/p', project: { id: 'projeto', title: 'Projeto', revision: 7, narrationBy } });
@@ -34,11 +34,11 @@ function state(overrides = {}) {
 
 beforeEach(() => { vi.resetAllMocks(); createLiveRecording.mockImplementation(fakeCaptureEngine); globalThis.AudioWorkletNode = class {}; localApi.voicePlan.mockResolvedValue({ plan: { status: 'ready' } }); localApi.narration.mockResolvedValue(state()); localApi.jobs.mockResolvedValue({ jobs: [] }); localApi.voiceNoise.mockResolvedValue({profiles:[]}); });
 
-test('voz clonada bloqueada sem VoxCPM2 leva às dependências', async () => {
+test('voz clonada bloqueada sem OmniVoice leva às dependências', async () => {
   const onOpenSetup = vi.fn();
   render(<NarrationStudio details={details()} setup={setup(false)} onOpenSetup={onOpenSetup}/>);
   fireEvent.click(within(await screen.findByRole('region', { name: /narração com a sua voz/i })).getByRole('button', { name: /instalar dependências/i }));
-  expect(onOpenSetup).toHaveBeenCalledWith(['voxcpm2']);
+  expect(onOpenSetup).toHaveBeenCalledWith(['omnivoice-gguf']);
 });
 
 test('sem perfil de voz a opção de voz de IA fica bloqueada e aponta para Minha voz', async () => {
@@ -109,7 +109,7 @@ test('geração pede só as cenas pendentes do perfil escolhido', async () => {
   localApi.generateVoice.mockResolvedValue({ id: 'job_1', kind: 'voice.generate', label: 'Gerar voz: 1 cena', state: 'running', progress: { phase: 'Abertura', done: 0, total: 1 } });
   render(<NarrationStudio details={details()} setup={setup()} onOpenSetup={vi.fn()}/>);
   fireEvent.click(await screen.findByRole('button', { name: /gerar 1 cena pendente/i }));
-  await waitFor(() => expect(localApi.generateVoice).toHaveBeenCalledWith({ path: '/p', profileId: 'voice_abc123', sceneIds: ['development-1'] }));
+  await waitFor(() => expect(localApi.generateVoice).toHaveBeenCalledWith({ path: '/p', profileId: 'voice_abc123', sceneIds: ['development-1'], privateTest:true }));
 });
 
 test('mostra a voz sendo criada: cena atual, tempo e estimativa', async () => {
@@ -194,13 +194,13 @@ test('projeto só mostra o painel após tentar gerar e a nova tentativa executa 
   expect(screen.queryByRole('region', { name: /libere/i })).not.toBeInTheDocument();
   fireEvent.click(generate);
   const panel = await screen.findByRole('region', { name: /libere/i });
-  expect(within(panel).getByRole('button', { name: /trocar para modo econômico/i })).toBeInTheDocument();
+  expect(within(panel).queryByRole('button', { name: /trocar para modo econômico/i })).not.toBeInTheDocument();
   let resolvePlan;
   localApi.voicePlan.mockImplementationOnce(() => new Promise(resolve => { resolvePlan = resolve; }));
   fireEvent.click(within(panel).getByRole('button', { name: /tentar de novo/i }));
   expect(screen.queryByRole('region', { name: /libere/i })).not.toBeInTheDocument();
   resolvePlan({ plan: { status: 'ready' } });
-  await waitFor(() => expect(localApi.generateVoice).toHaveBeenCalledWith({ path: '/p', profileId: 'voice_abc123', sceneIds: ['development-1'] }));
+  await waitFor(() => expect(localApi.generateVoice).toHaveBeenCalledWith({ path: '/p', profileId: 'voice_abc123', sceneIds: ['development-1'], privateTest:true }));
 });
 
 test('quem grava vê o roteiro falado, uma frase por linha, sem a direção visual', async () => {

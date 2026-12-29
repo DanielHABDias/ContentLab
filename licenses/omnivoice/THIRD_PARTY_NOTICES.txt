@@ -1,0 +1,12 @@
+OmniVoice — Han Zhu and coauthors, Xiaomi / k2-fsa.
+Upstream model: https://huggingface.co/k2-fsa/OmniVoice
+GGUF quantization / conversion by Serveurperso: https://huggingface.co/Serveurperso/OmniVoice-GGUF/tree/361609388ae572a820d085185bbbe2a2aac4b30e
+Model weights: Creative Commons Attribution-NonCommercial 4.0 International.
+Corrected license metadata: https://huggingface.co/Serveurperso/OmniVoice-GGUF/blob/017094167b5c9ed565a5076ac9b3b93c5ecf5c73/README.md
+GGUF files are conversions, not original training weights. Content Lab does not modify the GGUF bytes.
+Built with Higgs Materials licensed from Boson AI USA, Inc., Copyright Boson AI USA, Inc., All Rights Reserved and Meta Llama 3 licensed under the Meta Llama 3 Community License, Copyright Meta Platforms, Inc., All Right Reserved. based on Meta Llama 3
+Meta Llama 3 is licensed under the Meta Llama 3 Community License, Copyright © Meta Platforms, Inc. All Rights Reserved.
+Tokenizer source and agreement: https://huggingface.co/bosonai/higgs-audio-v2-tokenizer/blob/main/LICENSE
+Meta license source: https://github.com/meta-llama/llama3/blob/main/LICENSE
+Meta acceptable use policy: https://llama.meta.com/llama3/use-policy/
+Private, noncommercial evaluation only. Keep this repository/release private. Do not use for commercial production or improve other LLMs in violation of component terms.

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, statfs, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { voiceMode } from '../core/voice-modes.js';
+import { normalizeVoiceSettings } from '../core/voice-modes.js';
 import { LifecycleError } from './project-lifecycle.js';
 
 const SETTINGS_SCHEMA = 'contentlab-settings-v1';
@@ -47,7 +47,7 @@ function normalize(value, defaults) {
   if (value.roots && value.roots.renderOutput === null) roots.renderOutput = null;
   const limits = { ...defaults.limits };
   for (const key of Object.keys(defaults.limits)) { const number = value.limits?.[key]; if (number === null || (Number.isInteger(number) && number >= 0)) limits[key] = number; }
-  return { revision: Number.isInteger(value.revision) ? value.revision : 0, roots, limits, voice: { mode: voiceMode(value.voice?.mode).id } };
+  return { revision: Number.isInteger(value.revision) ? value.revision : 0, roots, limits, voice: normalizeVoiceSettings(value.voice) };
 }
 
 /** Testa uma pasta antes de aceitá-la: absoluta, criável, gravável e legível. */

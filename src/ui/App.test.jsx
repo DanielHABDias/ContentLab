@@ -12,7 +12,7 @@ function setupStatus(overrides = {}) {
     { id: 'ffmpeg', label: 'FFmpeg', group: 'essential', kind: 'system', required: true, ready: true, detected: 'ffmpeg 6' },
     { id: 'zenity', label: 'Diálogo nativo (zenity)', group: 'essential', kind: 'system', required: true, ready: true, detected: '4.0' },
     { id: 'whisper-large-v3', label: 'Pesos Whisper large-v3', group: 'ai', kind: 'download', required: false, ready: false, installable: true, consent: true, downloadBytes: 3095033483, license: 'MIT', origin: 'https://huggingface.co/ggerganov/whisper.cpp', version: 'ggml-large-v3' },
-    { id: 'voxcpm2', label: 'VoxCPM2 (voz clonada)', group: 'ai', kind: 'python', required: false, ready: false, installable: true, consent: true, downloadBytes: 7.5 * 1024 ** 3, license: 'Apache-2.0', runtime: { status: 'ready', device: 'cpu', torchBuild: 'cpu', threads: 9, memoryLimitBytes: 12.4 * 1024 ** 3, estimate: { realtimeFactor: 25.4, source: 'referência' }, reasons: [], warnings: ['Radeon RX 580 não tem suporte do ROCm. Usando CPU.'] } },
+    { id: 'omnivoice-gguf', label: 'OmniVoice (voz clonada)', group: 'ai', kind: 'python', required: false, ready: false, installable: true, consent: true, downloadBytes: 7.5 * 1024 ** 3, license: 'Apache-2.0', runtime: { status: 'ready', device: 'cpu', torchBuild: 'cpu', threads: 9, memoryLimitBytes: 12.4 * 1024 ** 3, estimate: { realtimeFactor: 25.4, source: 'referência' }, reasons: [], warnings: ['Radeon RX 580 não tem suporte do ROCm. Usando CPU.'] } },
   ];
   return { platform: { os: 'linux', arch: 'x64', distro: 'Zorin OS 18', packageManager: 'apt' }, hardware: { cpu: { model: 'AMD Ryzen 5 5500', threads: 12 }, memory: { totalBytes: 15.5 * 1024 ** 3, availableBytes: 13 * 1024 ** 3 }, gpus: [{ name: 'Radeon RX 580' }] }, toolsDirectory: '/app/.tools', freeBytes: 80 * 1024 ** 3, essentialsReady: true, onboarding: { completedAt: null, dismissedAt: null }, items, jobs: [], ...overrides };
 }
@@ -454,10 +454,10 @@ test('projeto movido pode ser relocalizado pelo menu', async () => {
 
 test('voz clonada em computador sem RAM suficiente não pode ser marcada e explica o motivo', async () => {
   const status = setupStatus();
-  status.items = status.items.map(item => item.id === 'voxcpm2' ? { ...item, installable: false, problem: 'Este computador não comporta o modelo', runtime: { ...item.runtime, status: 'unsupported', reasons: ['São necessários cerca de 13 GB de RAM no total; este computador tem 8 GB.'] } } : item);
+  status.items = status.items.map(item => item.id === 'omnivoice-gguf' ? { ...item, installable: false, problem: 'Este computador não comporta o modelo', runtime: { ...item.runtime, status: 'unsupported', reasons: ['São necessários cerca de 13 GB de RAM no total; este computador tem 8 GB.'] } } : item);
   localApi.setupStatus.mockResolvedValue(status);
   render(<App/>); await screen.findByRole('heading', { name: /prepare seu computador/i });
-  expect(screen.queryByLabelText(/voxcpm2/i)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/omnivoice-gguf/i)).not.toBeInTheDocument();
   expect(screen.getByText(/este computador tem 8 GB/)).toBeInTheDocument();
 });
 
@@ -663,14 +663,15 @@ test('mostra quando a IA espera a decisão e recarrega o que ela mudou', async (
 
 test('configurações escolhem e persistem o modo de voz usado nas duas telas', async () => {
   mockSettings();
-  localApi.updateSettings.mockResolvedValue({ ...settingsFixture(), revision: 4, voice: { mode: 'economy' } });
+  localApi.updateSettings.mockResolvedValue({ ...settingsFixture(), revision: 4, voice: { mode: 'omnivoice', compute:'auto', language:'Portuguese', privateTest:true } });
   render(<App/>);
   fireEvent.click(await screen.findByRole('button', { name: /configurações/i }));
-  expect(await screen.findByRole('radio', { name: /padrão/i })).toBeChecked();
-  expect(screen.getByText(/serve para os dois modos/i)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('radio', { name: /econômico/i }));
+  expect(await screen.findByRole('radio', { name: /gravação manual/i })).toBeChecked();
+
+  fireEvent.click(screen.getByRole('radio', { name: /OmniVoice GGUF Q8/i }));
+  fireEvent.click(screen.getByRole('checkbox',{name:/confirmo que este motor/i}));
   fireEvent.click(screen.getByRole('button', { name: /salvar modo de voz/i }));
-  await waitFor(() => expect(localApi.updateSettings).toHaveBeenCalledWith({ baseRevision: 3, voice: { mode: 'economy' } }));
+  await waitFor(() => expect(localApi.updateSettings).toHaveBeenCalledWith({ baseRevision: 3, voice: { mode: 'omnivoice', compute:'auto', language:'Portuguese', privateTest:true } }));
   expect(await screen.findByText('Modo de voz salvo.')).toBeInTheDocument();
 });
 

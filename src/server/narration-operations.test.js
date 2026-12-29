@@ -12,7 +12,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 const roots = [];
 afterEach(async () => Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))));
 const exists = target => stat(target).then(() => true, () => false);
-const ALL = ['ffmpeg', 'ffprobe', 'zenity', 'yt-dlp', 'whisper-cli', 'whisper-large-v3', 'voxcpm2', 'deepfilternet', 'silero-vad'];
+const ALL = ['ffmpeg', 'ffprobe', 'zenity', 'yt-dlp', 'whisper-cli', 'whisper-large-v3', 'omnivoice-gguf', 'deepfilternet', 'silero-vad'];
 const plan = { status: 'ready', device: 'cpu', threads: 4, memoryLimitBytes: 8 * 1024 ** 3, memoryGuard: 'none', reasons: [], estimate: { realtimeFactor: 30, source: 'medido' } };
 function fakeSetup({ ready = ALL } = {}) {
   return { toolsDirectory: '/x', status: async () => ({ items: ALL.map(id => ({ id, label: id, ready: ready.includes(id) })) }), toolPath: async name => name, modelPath: () => '/x/model', jobs: () => [], voicePlan: async () => plan, recordCalibration: async () => {} };
@@ -31,6 +31,7 @@ async function setup({ ready, voice, transcriber = fakeWordTranscriber } = {}) {
   const calls = [], cleaned = [];
   const voiceCleanup = async ({source,target}) => { cleaned.push(source); await copyFile(source,target); return {recipe:'automatic-voice-v1'}; };
   const service = new LocalApplicationService({ dataDirectory: path.join(root, 'data'), setup: fakeSetup({ ready }), transcriber, voice: voice || fakeVoice(calls), voiceCleanup });
+  await service.updateSettings({baseRevision:0,voice:{mode:'omnivoice',privateTest:true}});
   const project = await service.createProject({ title: 'Narração', type: 'long', aspectRatio: '16:9' });
   return { root, service, project, calls, cleaned };
 }
@@ -107,19 +108,19 @@ test('gravação enviada pelo navegador vira take; perfil exige consentimento, t
     await expect(service.voiceProfileCreate({ ...base, consent: false })).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' });
     await expect(service.voiceProfileCreate({ ...base, consent: true, referenceText: ' ' })).rejects.toMatchObject({ code: 'REFERENCE_TEXT_REQUIRED' });
     const { profile } = await service.voiceProfileCreate({ ...base, consent: true });
-    expect(profile).toMatchObject({ name: 'Minha voz', consent: { granted: true, holder: 'Daniel' }, durationSeconds: expect.closeTo(5, 0), model: 'voxcpm2' });
+    expect(profile).toMatchObject({ name: 'Minha voz', consent: { granted: true, holder: 'Daniel' }, durationSeconds: expect.closeTo(5, 0), model: expect.stringMatching(/^omnivoice-gguf/) });
     expect(profile.samplePath).toBeUndefined();
     await service.narrationImport({ path: project.path, sources: [tone(root, 'curto.wav', { duration: 1 })] });
     const short = (await service.narrationState({ path: project.path })).narration.takes.at(-1);
-    await expect(service.voiceProfileCreate({ ...base, takeId: short.id, consent: true })).rejects.toThrow(/3 a 60 segundos/);
+    await expect(service.voiceProfileCreate({ ...base, takeId: short.id, consent: true })).rejects.toThrow(/3 a 20 s/);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
 
-test('voz clonada fica bloqueada sem VoxCPM2 instalado', async () => {
-  const { root, service, project } = await setup({ ready: ALL.filter(id => id !== 'voxcpm2') });
+test('voz clonada fica bloqueada sem OmniVoice instalado', async () => {
+  const { root, service, project } = await setup({ ready: ALL.filter(id => id !== 'omnivoice-gguf') });
   await writeScript(service, project, { hook: 'Olá.' });
   const profile = await makeProfile(service, project, root);
-  await expect(service.voiceGenerate({ path: project.path, profileId: profile.id })).rejects.toMatchObject({ code: 'DEPENDENCY_MISSING' });
+  await expect(service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).rejects.toMatchObject({ code: 'DEPENDENCY_MISSING' });
 });
 
 test('gera por cena em fila, reaproveita cache e só refaz cenas cujo texto mudou', async () => {
@@ -127,9 +128,9 @@ test('gera por cena em fila, reaproveita cache e só refaz cenas cujo texto mudo
   await writeScript(service, project, { hook: 'Você já reparou nisso?', development: 'Primeiro ponto do vídeo.\n\nSegundo ponto do vídeo.', payoff: '', visual: 'Não narrar isto.' });
   expect(scenesFromScript((await service.inspectProject(project.path)).project.creative.script).map(scene => scene.id)).toEqual(['hook-1', 'development-1', 'development-2']);
   const profile = await makeProfile(service, project, root);
-  let done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id })).id);
+  let done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).id);
   expect(done).toMatchObject({ state: 'completed', result: { generated: 3, cached: 0 }, progress: { done: 3, total: 3 } });
-  done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id })).id);
+  done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).id);
   expect(done.result).toMatchObject({ generated: 0, cached: 3 });
   expect(calls).toHaveLength(3);
 
@@ -137,7 +138,7 @@ test('gera por cena em fila, reaproveita cache e só refaz cenas cujo texto mudo
   let state = await service.narrationState({ path: project.path });
   expect(state.narration.takes.filter(take => take.stale).map(take => take.sceneId)).toEqual(['development-2']);
   expect(state.scenes.find(scene => scene.id === 'development-2').generated[profile.id]).toBeNull();
-  done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id })).id);
+  done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).id);
   expect(done.result).toMatchObject({ generated: 1, cached: 2 });
   expect(calls.at(-1).text).toBe('Segundo ponto, reescrito.');
   state = await service.narrationState({ path: project.path });
@@ -149,10 +150,10 @@ test('cenas com o mesmo texto: gerar uma não marca as outras e o áudio é reap
   const { root, service, project, calls } = await setup();
   await writeScript(service, project, { hook: 'Teste.', development: 'Teste.', payoff: 'Teste.' });
   const profile = await makeProfile(service, project, root);
-  await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id, sceneIds: ['hook-1'] })).id);
+  await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id, sceneIds: ['hook-1'] })).id);
   let state = await service.narrationState({ path: project.path });
   expect(state.scenes.map(scene => Boolean(scene.generated[profile.id]))).toEqual([true, false, false]);
-  const done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id })).id);
+  const done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).id);
   expect(done.result).toMatchObject({ generated: 0, cached: 3 });
   expect(done.progress).toMatchObject({ done: 3, total: 3, sceneId: null });
   expect(calls).toHaveLength(1);
@@ -167,8 +168,8 @@ test('geração pode ser cancelada e não roda duas ao mesmo tempo', async () =>
   const { root, service, project } = await setup({ voice: fakeVoice(calls, { delay: 2000 }) });
   await writeScript(service, project, { hook: 'Uma cena longa o bastante.' });
   const profile = await makeProfile(service, project, root);
-  const job = await service.voiceGenerate({ path: project.path, profileId: profile.id });
-  await expect(service.voiceGenerate({ path: project.path, profileId: profile.id })).rejects.toMatchObject({ code: 'VOICE_BUSY' });
+  const job = await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id });
+  await expect(service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).rejects.toMatchObject({ code: 'VOICE_BUSY' });
   await new Promise(resolve => setTimeout(resolve, 100));
   service.cancelJob({ jobId: job.id });
   expect((await service.mediaOps.jobs.waitFor(job.id)).state).toBe('cancelled');
@@ -179,7 +180,7 @@ test('excluir perfil mostra relatório e remove takes gerados e a montagem que o
   const { root, service, project } = await setup();
   await writeScript(service, project, { hook: 'Cena para apagar.' });
   const profile = await makeProfile(service, project, root);
-  await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id })).id);
+  await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).id);
   const state = await service.narrationState({ path: project.path });
   const generated = state.narration.takes.find(take => take.origin === 'generated');
   const assembled = await service.mediaOps.jobs.waitFor((await service.narrationAssemble({ path: project.path, takeIds: [generated.id], treatment: { aiDenoise: false, removeBreaths: false, trimPauses: false } })).id);
@@ -192,7 +193,7 @@ test('excluir perfil mostra relatório e remove takes gerados e a montagem que o
   const result = await service.voiceProfileDelete({ profileId: profile.id, confirm: true });
   expect(result).toMatchObject({ deleted: true, failures: [] });
   const after = await service.narrationState({ path: project.path });
-  expect(after.profiles).toEqual([]);
+  expect(after.profiles.map(p=>p.kind)).toEqual(['design']);
   expect(after.narration.takes.map(take => take.origin)).toEqual(['import']);
   expect(after.narration.assembled).toBeNull();
   expect((await service.inspectProject(project.path)).project.media).toEqual([]);
@@ -215,38 +216,36 @@ test('outra geração de voz em outro processo vivo bloqueia a nova', async () =
   const lock = path.join(root, 'data', 'voices', '.generation');
   await mkdir(lock, { recursive: true });
   await writeFile(path.join(lock, '.contentlab.lock'), JSON.stringify({ pid: process.ppid, hostname: os.hostname(), operation: 'geração de voz', startedAt: '2026-11-11T00:00:00Z' }));
-  await expect(service.voiceGenerate({ path: project.path, profileId: profile.id })).rejects.toMatchObject({ code: 'VOICE_BUSY' });
+  await expect(service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).rejects.toMatchObject({ code: 'VOICE_BUSY' });
   await writeFile(path.join(lock, '.contentlab.lock'), JSON.stringify({ pid: 999999, hostname: os.hostname(), operation: 'geração de voz', startedAt: '2026-11-11T00:00:00Z' }));
-  expect((await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id })).id)).state).toBe('completed');
+  expect((await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).id)).state).toBe('completed');
   expect(await exists(path.join(lock, '.contentlab.lock'))).toBe(false);
 });
 
 test('trocar o modo distingue os caches de voz e voltar ao padrão reaproveita seus takes', async () => {
   const { root, service, project } = await setup();
-  const original = service.narrationOps.voiceFactory;
-  service.narrationOps.voiceFactory = async () => ({ ...(await original()), model: service.settings.voice?.mode === 'economy' ? 'voxcpm2-q8-v1' : 'voxcpm2' });
   await writeScript(service, project, { hook: 'Uma fala de teste.' });
   const profile = await makeProfile(service, project, root);
-  const generate = async () => service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id })).id);
+  const generate = async () => service.mediaOps.jobs.waitFor((await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).id);
   expect((await generate()).result.generated).toBe(1);
-  await service.updateSettings({ baseRevision: 0, voice: { mode: 'economy' } });
+  await service.updateSettings({ baseRevision: 1, voice: { mode: 'omnivoice',privateTest:true,language:'English' } });
   let state = await service.narrationState({ path: project.path });
   expect(state.scenes[0].generated[profile.id]).toBeNull();
   expect(state.narration.takes.find(take => take.origin === 'generated').stale).toBe(true);
   expect((await generate()).result.generated).toBe(1);
   state = await service.narrationState({ path: project.path });
   expect(state.narration.takes.filter(take => take.origin === 'generated' && !take.stale)).toHaveLength(1);
-  expect(state.narration.takes.find(take => take.origin === 'generated' && !take.stale).model).toBe('voxcpm2-q8-v1');
-  await service.updateSettings({ baseRevision: 1, voice: { mode: 'standard' } });
+  expect(state.narration.takes.find(take => take.origin === 'generated' && !take.stale).model).toMatch(/:en$/);
+  await service.updateSettings({ baseRevision: 2, voice: { mode: 'omnivoice',privateTest:true,language:'Portuguese' } });
   expect((await generate()).result.cached).toBe(1);
   expect((await service.narrationState({ path: project.path })).narration.takes.filter(take => take.origin === 'generated')).toHaveLength(2);
 });
 
-test('modo econômico selecionado exige sua instalação mesmo quando o padrão está pronto', async () => {
+test('motor único exige conexão local pronta', async () => {
   const { service } = await setup();
-  await service.updateSettings({ baseRevision: 0, voice: { mode: 'economy' } });
-  service.setup.status = async () => ({ items: [...ALL.map(id => ({ id, label: id, ready: true })), { id: 'voxcpm2-q8', ready: false, selected: true }] });
-  await expect(service.requireFeature('voice.synthetic')).rejects.toMatchObject({ code: 'DEPENDENCY_MISSING', details: { missing: ['voxcpm2-q8'] } });
+  await service.updateSettings({ baseRevision: 1, voice: { mode: 'omnivoice',privateTest:true,language:'English' } });
+  service.setup.status = async () => ({ items: [...ALL.map(id => ({ id, label: id, ready: true })), { id: 'omnivoice-gguf', ready: false, selected: true }] });
+  await expect(service.requireFeature('voice.synthetic')).rejects.toMatchObject({ code: 'DEPENDENCY_MISSING', details: { missing: ['omnivoice-gguf'] } });
 });
 
 
@@ -259,12 +258,12 @@ test('roteiro em capítulos persiste e entrega só a fala ao gerador de voz, man
   ] };
   await writeScript(service, project, { hook: 'Legado não deve vazar.', chapters: [chapter], sources: 'Fonte não narrada.' });
   const profile = await makeProfile(service, project, root);
-  let done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id })).id);
+  let done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).id);
   expect(done.state).toBe('completed');
   expect(calls.map(call => call.text)).toEqual(['Só esta fala.']);
   chapter.blocks.reverse(); chapter.title = 'Outro título';
   await writeScript(service, project, { chapters: [chapter] });
-  done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id })).id);
+  done = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).id);
   expect(done.result).toMatchObject({ generated: 0, cached: 1 });
   const reopened = await service.inspectProject(project.path);
   expect(reopened.project.creative.script.chapters[0].blocks[2].id).toBe('speech');
@@ -441,7 +440,7 @@ test('migração do CTA mantém o WAV idêntico e não duplica nem regenera', as
   const profile = await makeProfile(service, project, root);
   const text = 'Quer ver o vídeo completo? Falou!';
   await writeScript(service, project, { hook: text });
-  const generated = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ path: project.path, profileId: profile.id })).id);
+  const generated = await service.mediaOps.jobs.waitFor((await service.voiceGenerate({ privateTest:true, path: project.path, profileId: profile.id })).id);
   const takeId = generated.result.results[0].takeId;
   const job = await service.narrationAssemble({ path: project.path, takeIds: [takeId], treatment: { pauseStyle: 'original', volumePercent: 100 } });
   expect((await service.mediaOps.jobs.waitFor(job.id)).state).toBe('completed');
@@ -493,7 +492,7 @@ test('biblioteca grava o áudio já filtrado pelo microfone sem criar perfil, jo
     const { clip } = await saved.json();
     expect(clip).toMatchObject({ origin: 'recording', name: 'CTA gravada', durationSeconds: 1 });
     expect(await (await upload(id, body)).json()).toEqual({ clip });
-    expect(await service.voiceStudio()).toMatchObject({ profiles: [], recordedClips: [clip] });
+    expect(await service.voiceStudio()).toMatchObject({ profiles: [expect.objectContaining({kind:"design"})], recordedClips: [clip] });
     const downloaded = await fetch(api + 'clip-file?clip=' + clip.id);
     expect(downloaded.headers.get('content-type')).toBe('audio/wav');
     const expected = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-af', 'pan=mono|c0=c1', '-f', 'f32le', '-']);

@@ -1,0 +1,132 @@
+import { createHash } from 'node:crypto';
+import { createReadStream, existsSync } from 'node:fs';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { downloadVerified } from '../setup/downloader.js';
+export const RUNTIME_COMMIT='040c8b344d8c670ce1475194751d119b5ef82c78';
+export const WEIGHT_COMMIT='361609388ae572a820d085185bbbe2a2aac4b30e';
+export const WEIGHTS=Object.freeze([
+ {name:'omnivoice-base-Q8_0.gguf',size:656395008,sha256:'2882d887921798aea13d45236556bdf8012842ab6f8cd2690943eead6289f298'},
+ {name:'omnivoice-tokenizer-Q8_0.gguf',size:288889600,sha256:'75204fa566a8e30984e7a1066da6557184c9fd099c8f1bc0cb5b9415edfec255'},
+]);
+const exec=promisify(execFile);
+const hashes=new Map();
+async function verified(file,expected){
+ const info=await stat(file).catch(()=>null);
+ if(!info?.isFile()||info.size!==expected.size)return false;
+ const key=JSON.stringify([file,info.size,info.mtimeMs,info.ctimeMs,info.ino]);
+ if(!hashes.has(key)){
+  const hash=createHash('sha256');
+  for await(const chunk of createReadStream(file))hash.update(chunk);
+  hashes.set(key,hash.digest('hex'));
+ }
+ return hashes.get(key)===expected.sha256;
+}
+export class OmniVoiceRuntime {
+ constructor({toolsDirectory,platform=process.platform,run=exec,download=downloadVerified,bundledDirectory=fileURLToPath(new URL('../../tools/omnivoice/runtime/',import.meta.url))}={}){
+  this.root=path.join(path.resolve(toolsDirectory),'omnivoice');
+  this.runtime=path.join(this.root,'runtime');
+  const name=platform==='win32'?'omnivoice-tts.exe':'omnivoice-tts';
+  this.bundledBinary=path.join(bundledDirectory,name);
+  this.binary=existsSync(this.bundledBinary)?this.bundledBinary:path.join(this.runtime,name);
+  const bundledModels=WEIGHTS.map(item=>path.join(bundledDirectory,'..','models',item.name));
+  this.models=bundledModels.every(file=>existsSync(file))?bundledModels:WEIGHTS.map(item=>path.join(this.root,'models',item.name));
+  this.platform=platform;this.run=run;this.download=download;
+ }
+ async inspect(){
+  const issues=[];
+  try{
+   const result=await this.run(this.binary,['--help'],{timeout:10000,windowsHide:true});
+   if(!/omnivoice\.cpp 040c8b3\b/.test(result.stdout+result.stderr))issues.push('Runtime OmniVoice não corresponde ao commit fixado.');
+  }catch{issues.push('Runtime nativo OmniVoice ausente ou não executável. Instale pelas Dependências.');}
+  for(let i=0;i<WEIGHTS.length;i++)if(!await verified(this.models[i],WEIGHTS[i]).catch(()=>false))issues.push('Modelo Q8 ausente ou checksum divergente: '+WEIGHTS[i].name);
+  return {ready:!issues.length,version:'040c8b3',quant:'Q8_0',issues,compute:'auto'};
+ }
+ async install({signal,onProgress=()=>{},onPhase=()=>{}}={}){
+  await mkdir(this.root,{recursive:true});
+  const staging=await mkdtemp(path.join(this.root,'.build-'));
+  try{
+   let existing=false;
+   try{const r=await this.run(this.binary,['--help'],{signal,timeout:10000});existing=/omnivoice\.cpp 040c8b3\b/.test(r.stdout+r.stderr);}catch{}
+   // Optional authenticated release in the user's private Content Lab repository.
+   // GitHub CLI credentials remain in gh; never embed a token or expose it to synthesis.
+   if(!existing && this.binary===this.bundledBinary)throw Error('Runtime embutido não executável ou corrompido. Reinstale o pacote Content Lab verificado.');
+   if(!existing && process.arch==='x64' && ['linux','win32'].includes(this.platform)){
+    const filename='omnivoice-040c8b3-'+this.platform+'-x64.tar.gz';
+    const release='omnivoice-runtime-040c8b3';
+    const repo='DanielHABDias/ContentLab';
+    try{
+     onPhase('Procurando runtime pré-compilado verificado do Content Lab');
+     const opts={signal,timeout:10*60_000,maxBuffer:1024*1024,windowsHide:true};
+     const info=JSON.parse((await this.run('gh',['api','repos/'+repo+'/releases/tags/'+release],opts)).stdout);
+     const asset=info.assets.find(a=>a.name===filename);
+     if(!/^sha256:[a-f0-9]{64}$/.test(asset?.digest||''))throw Error('Release sem digest oficial.');
+     await this.run('gh',['release','download',release,'--repo',repo,'--pattern',filename,'--dir',staging],opts);
+     const archive=path.join(staging,filename);
+     if(!await verified(archive,{size:asset.size,sha256:asset.digest.slice(7)}))throw Error('Checksum do runtime pré-compilado não confere.');
+     const list=(await this.run('tar',['-tzf',archive],opts)).stdout.split(/\r?\n/).filter(Boolean);
+     const allowed=new Set(['.','./','./LICENSE','./LICENSE-GGML','./omnivoice-tts','./omnivoice-tts.exe']);
+     if(list.some(entry=>!allowed.has(entry)))throw Error('Arquivo inesperado no runtime.');
+     const verbose=(await this.run('tar',['-tvzf',archive],opts)).stdout.split(/\r?\n/).filter(Boolean);
+     if(verbose.some(entry=>!/^[-d]/.test(entry)))throw Error('Runtime contém links ou entradas não regulares.');
+     const unpack=path.join(staging,'release');await mkdir(unpack);
+     await this.run('tar',['-xzf',archive,'-C',unpack],opts);
+     const candidate=path.join(unpack,path.basename(this.binary));
+     const version=await this.run(candidate,['--help'],opts);
+     if(!/omnivoice\.cpp 040c8b3\b/.test(version.stdout+version.stderr))throw Error('Versão do runtime não confere.');
+     await mkdir(this.runtime,{recursive:true});await copyFile(candidate,this.binary);
+     if(this.platform!=='win32')await chmod(this.binary,0o755);
+     for(const license of ['LICENSE','LICENSE-GGML'])await copyFile(path.join(unpack,license),path.join(this.runtime,license));
+     existing=true;
+    }catch(error){if(signal?.aborted)throw error;onPhase('Runtime distribuído indisponível; compilação local');}
+   }
+   if(!existing){
+    const src=path.join(staging,'source'),build=path.join(src,'build');
+    const doRun=(cmd,args)=>this.run(cmd,args,{signal,timeout:60*60_000,maxBuffer:16*1024*1024,windowsHide:true});
+    onPhase('Baixando código MIT fixado');
+    await doRun('git',['init',src]);
+    await doRun('git',['-C',src,'fetch','--depth','1','https://github.com/ServeurpersoCom/omnivoice.cpp.git',RUNTIME_COMMIT]);
+    await doRun('git',['-C',src,'checkout','--detach','FETCH_HEAD']);
+    if((await doRun('git',['-C',src,'rev-parse','HEAD'])).stdout.trim()!==RUNTIME_COMMIT)throw Error('Commit do runtime não confere.');
+    await doRun('git',['-C',src,'submodule','update','--init','--recursive']);
+    if((await doRun('git',['-C',path.join(src,'ggml'),'rev-parse','HEAD'])).stdout.trim()!=='d5152bf4348453068aa8de0d479caef40a613b9d')throw Error('Commit GGML não confere.');
+    onPhase('Compilando runtime nativo (Vulkan, ou CPU se SDK indisponível)');
+    const common=['-S',src,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DBUILD_SHARED_LIBS=OFF','-DGGML_NATIVE=ON','-DGGML_BLAS=OFF'];
+    try{await doRun('cmake',[...common,'-DGGML_VULKAN=ON']);await doRun('cmake',['--build',build,'--config','Release','--target','omnivoice-tts','-j','3']);}
+    catch(error){if(signal?.aborted)throw error;await rm(build,{recursive:true,force:true});onPhase('Vulkan indisponível; compilando CPU');await doRun('cmake',[...common,'-DGGML_VULKAN=OFF']);await doRun('cmake',['--build',build,'--config','Release','--target','omnivoice-tts','-j','3']);}
+    const builtDir=this.platform==='win32'?path.join(build,'Release'):build;
+    await mkdir(this.runtime,{recursive:true});
+    const exe=path.join(builtDir,path.basename(this.binary));
+    const partial=this.binary+'.partial';
+    await copyFile(exe,partial);if(this.platform!=='win32')await chmod(partial,0o755);
+    for(const name of await readdir(builtDir))if(/^(ggml|libggml|vcruntime|msvcp).*\.(dll|so(?:\..*)?|dylib)$/i.test(name))await copyFile(path.join(builtDir,name),path.join(this.runtime,name));
+    await rename(partial,this.binary);
+    await copyFile(path.join(src,'LICENSE'),path.join(this.runtime,'LICENSE'));
+   }
+   let completed=0;const total=WEIGHTS.reduce((sum,item)=>sum+item.size,0);
+   for(let i=0;i<WEIGHTS.length;i++){
+    const item=WEIGHTS[i],destination=this.models[i];
+    onPhase('Baixando/verificando '+item.name);
+    if(!await verified(destination,item)){
+     if(this.binary===this.bundledBinary && destination.includes(path.join('tools','omnivoice','models')) && !destination.startsWith(this.root+path.sep))throw Error('Peso embutido corrompido; reinstale o pacote verificado.');
+     const backup=path.join(staging,item.name);
+     try{
+      await this.run('gh',['release','download','omnivoice-runtime-040c8b3','--repo','DanielHABDias/ContentLab','--pattern',item.name,'--dir',staging],{signal,timeout:30*60_000,maxBuffer:1024*1024});
+      if(!await verified(backup,item))throw Error('Checksum da cópia privada incorreto.');
+      await mkdir(path.dirname(destination),{recursive:true});await copyFile(backup,destination);
+     }catch(error){
+      if(signal?.aborted)throw error;
+      await this.download({...item,url:'https://huggingface.co/Serveurperso/OmniVoice-GGUF/resolve/'+WEIGHT_COMMIT+'/'+item.name,destination,signal,onProgress:p=>onProgress({received:completed+p.received,total})});
+     }
+    }
+    completed+=item.size;onProgress({received:completed,total});
+   }
+   const status=await this.inspect();
+   if(!status.ready)throw Error(status.issues.join(' '));
+   return {status:'installed',path:this.binary,commit:RUNTIME_COMMIT};
+  }finally{await rm(staging,{recursive:true,force:true});}
+ }
+}

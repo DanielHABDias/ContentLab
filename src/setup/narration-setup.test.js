@@ -8,7 +8,7 @@ test('normal narration startup includes engines, transcription/VAD and selected 
   try {
     const setup = new SetupService({ toolsDirectory: root, catalog: [item('deepfilternet'), item('whisper-cli',{ bundle: ['whisper-large-v3','silero-vad'] }), item('whisper-large-v3'), item('silero-vad'), item('voxcpm2'), item('hyperswap',{ runtime:'face-model' })] });
     setup.install = vi.fn(async input => input);
-    expect(await setup.prepareNarration()).toEqual({ ids:['deepfilternet','whisper-cli','voxcpm2'], consent:['deepfilternet','whisper-cli','voxcpm2'] });
+    expect(await setup.prepareNarration()).toEqual({ ids:['deepfilternet','whisper-cli'], consent:['deepfilternet','whisper-cli'] });
     expect(setup.install).toHaveBeenCalledTimes(1);
   } finally { await rm(root,{ recursive:true, force:true }); }
 });

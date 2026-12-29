@@ -69,11 +69,11 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
       });
     } else if (active) register(server, name, description, shape, handler);
   };
-  const server = new McpServer({ name: 'content-lab', version: '2.1.0-rc.3' }, { instructions: [
+  const server = new McpServer({ name: 'content-lab', version: '2.1.0-rc.4' }, { instructions: [
     'Content Lab produz vídeos localmente (ideia → título e thumbnail → roteiro → mídia → narração → edição → render). Nunca publica nada. Procedimento completo: skill contentlab:operar, quando instalada.',
     'Antes de project_create, uma pergunta: tudo automático (mode autonomous) ou etapa por etapa (mode review). Depois de criar ou retomar, contentlab_open com o path, para a pessoa acompanhar.',
     'Preencha em cada etapa o que project_get indica como `missing`. Em review, stage_wait_decision; stage_approve com userApproved=true só se a pessoa aprovar no chat. Em autonomous, stage_approve direto.',
-    'Quem narra é decidido na ETAPA NARRAÇÃO: narrationBy começa null. Chame voice_options; sem perfil de voz gravado só resta narrationBy="creator". Montar a narração não transcreve: rode narration_transcribe + job_wait (Whisper large-v3) no áudio final e leia narration_transcript antes de editar. Sem isso, Narração e Edição não são aprovadas.',
+    'Quem narra é decidido na ETAPA NARRAÇÃO: narrationBy começa null. Chame voice_options; se voice_options não tiver perfil disponível só resta narrationBy="creator". Montar a narração não transcreve: rode narration_transcribe + job_wait (Whisper large-v3) no áudio final e leia narration_transcript antes de editar. Sem isso, Narração e Edição não são aprovadas.',
     'Use contentlab_tools para buscar ou ativar comandos adicionais. Edição: motion_knowledge com escopo do canal (memória é referência, pedido atual vence); scene_register + scene_render para TSX autoral completo (2D/2.5D/3D), job_wait importa a cena como mídia. motion_components e presets são opcionais; motion_plan_set → motion_preview.',
     'Trabalhos longos devolvem jobId: use job_wait. Render é diferente: render_start só envia à fila. Avise e encerre o turno, inclusive em autonomous; não use job_wait para acompanhar render nem prometa avisar; espere a pessoa voltar ao chat. Aí, um job_status; se concluído, confira o MP4 e siga para deliverable_build e project_export.',
   ].join('\n') });
@@ -83,7 +83,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     const [about, setup] = await Promise.all([api('/about'), api('/setup/status')]);
     const ready = id => setup.items.find(item => item.id === id)?.ready || false;
     const profiles = (await api('/narration/profiles-list', {}).catch(() => ({ profiles: [] }))).profiles;
-    return { running: true, url: `http://127.0.0.1:${port}/`, version: about.app.version, essentialsReady: setup.essentialsReady, narration: { cloned: ready('voxcpm2'), profiles }, transcription: ready('whisper-cli') && ready('whisper-large-v3'), urlImport: ready('yt-dlp'), missingOptional: setup.items.filter(item => !item.ready && !item.required).map(item => ({ id: item.id, label: item.label })) };
+    return { running: true, url: `http://127.0.0.1:${port}/`, version: about.app.version, essentialsReady: setup.essentialsReady, narration: { cloned: ready('omnivoice-gguf'), profiles }, transcription: ready('whisper-cli') && ready('whisper-large-v3'), urlImport: ready('yt-dlp'), missingOptional: setup.items.filter(item => !item.ready && !item.required).map(item => ({ id: item.id, label: item.label })) };
   });
 
   tool(server, 'contentlab_start', 'Abre o Content Lab em segundo plano (interface + API) se ainda não estiver aberto. Navegador e preparo automático de narração são opcionais.', { openBrowser: z.boolean().default(false), prepareNarration: z.boolean().default(false).describe('Somente se a tarefa exige narração e o preparo foi autorizado') }, async ({ openBrowser, prepareNarration }) => {
@@ -217,30 +217,34 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
 
   tool(server, 'media_generate_slides', 'Gera um slide (imagem com texto) por cena do roteiro, para vídeos sem filmagem própria.', { path: projectPath }, async ({ path }) => api('/production/slides', { path }));
 
-  tool(server, 'voice_options', 'Perfis de voz clonada da pessoa (gravados em “Minha voz”, com consentimento). Sem perfil não existe narração por IA: ela mesma grava os takes.', {}, async () => {
-    const setup = await api('/setup/status'); const ready = id => setup.items.find(item => item.id === id)?.ready || false;
-    const profiles = (await api('/narration/profiles-list', {}).catch(() => ({ profiles: [] }))).profiles;
+  tool(server, 'voice_options', 'Lista perfis de voz e motor local selecionado. OmniVoice GGUF Q8: voz padrão e clones curtos apenas para testes privados não comerciais.', {}, async () => {
+    const setup = await api('/setup/status');
+    const options = await api('/narration/profiles-list', {}).catch(() => ({ profiles: [] }));
+    const profiles = options.profiles.filter(profile => profile.available !== false);
+    const selected = setup.items.find(item => item.selected && item.id==='omnivoice-gguf');
+    const experimental = options.voice?.mode === 'omnivoice';
     return {
-      ready: ready('voxcpm2') && profiles.length > 0,
-      profiles,
-      install: ready('voxcpm2') ? null : 'Instale "VoxCPM2 (voz clonada)" em Dependências',
-      note: profiles.length
-        ? 'Lenta em CPU (~30 s por segundo de fala). Confirme narrationBy="ai" com project_flow_set antes de gerar.'
-        : 'Nenhum perfil: a voz de IA está bloqueada. Peça para a pessoa gravar a voz dela em “Minha voz” (cerca de 60 s de leitura) ou use narrationBy="creator" e espere ela gravar os takes na etapa Narração.',
+      ready: Boolean(selected?.ready) && profiles.length > 0, profiles, mode:options.voice?.mode || 'manual',
+      ...(experimental ? { language:options.voice.language, noncommercialTestOnly:true, quant:'Q8_0', seed:42, install:selected?.ready ? null : 'Instale o runtime nativo OmniVoice pelas Dependências após aceitar termos; Q8_0 e commit fixos.', note:'Referência 3–20 s (ideal 3–10 s), transcrição exata. Use privateTest=true. No texto de cada bloco, pontuação e reações nativas [laughter], [sigh], [confirmation-en], [question-en], [question-ah], [question-oh], [question-ei], [question-yi], [surprise-ah], [surprise-oh], [surprise-wa], [surprise-yo], [dissatisfaction-hnn]; [voice: whisper] pede estilo sussurrado (experimental). Não há emoção livre por prompt.' } : {
+        install:null,
+        note:'Gravação manual selecionada. Para testes privados, habilite OmniVoice nas Configurações.'
+      }),
     };
   });
 
-  tool(server, 'narration_generate', 'Gera a narração das cenas do roteiro com a voz clonada da pessoa (profileId de voice_options). Devolve jobId. Lenta em CPU: avise antes.', {
-    path: projectPath, profileId: z.string().optional(),
-  }, async ({ path, profileId }) => {
+  tool(server, 'narration_generate', 'Gera narração por cenas com o perfil de voice_options, devolve jobId. OmniVoice: teste privado não comercial autorizado com privateTest=true; não serve para vídeo monetizado.', {
+    path: projectPath, profileId: z.string().optional(), privateTest:z.boolean().optional().describe('Confirma finalidade privada não comercial do OmniVoice; não representa licença comercial.'),
+  }, async ({ path, profileId, privateTest }) => {
     const { project } = await openProject(path);
     if (project.narrationBy === 'creator') throw new AppError('A pessoa vai gravar a própria voz: peça para gravar e montar a narração no app (Narração) e espere com stage_wait_decision; depois rode narration_transcribe', 'CREATOR_RECORDS');
-    const profiles = (await api('/narration/profiles-list', {}).catch(() => ({ profiles: [] }))).profiles;
-    if (!profiles.length) throw new AppError('Nenhum perfil de voz: peça para a pessoa gravar a voz dela em “Minha voz” no app, ou combine narrationBy="creator"', 'VOICE_PROFILE_REQUIRED');
+    const options = await api('/narration/profiles-list', {}).catch(() => ({ profiles: [] }));
+    const profiles = options.profiles.filter(profile => profile.available !== false);
+    if (options.voice?.mode === 'omnivoice' && privateTest !== true) throw new AppError('O OmniVoice Q8 selecionado só está habilitado para teste privado não comercial. Confirme a finalidade com a pessoa; para produção escolha outro motor licenciado.', 'OMNIVOICE_TEST_ONLY');
+    if (!profiles.length) throw new AppError('Nenhum perfil disponível: crie uma referência válida em Minha voz ou combine narrationBy="creator"', 'VOICE_PROFILE_REQUIRED');
     const chosen = profileId || profiles[0].id;
-    if (!profiles.some(item => item.id === chosen)) throw new AppError(`Perfil desconhecido: ${chosen} (veja voice_options)`, 'UNKNOWN_PROFILE');
+    if (!profiles.some(item => item.id === chosen)) throw new AppError(`Perfil desconhecido ou incompatível: ${chosen} (veja voice_options)`, 'UNKNOWN_PROFILE');
     if (project.narrationBy !== 'ai') await api('/projects/action', { path, baseRevision: project.revision, action: { type: 'project.update', narrationBy: 'ai' } });
-    const job = await api('/narration/generate', { path, profileId: chosen });
+    const job = await api('/narration/generate', { path, profileId: chosen, ...(privateTest !== undefined ? {privateTest} : {}) });
     return { jobId: job.id, label: job.label, profileId: chosen, hint: 'Use job_wait; depois narration_assemble.' };
   });
 

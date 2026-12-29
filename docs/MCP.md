@@ -68,7 +68,7 @@ São dois caminhos, só isso:
 
 **Quem narra não se decide aqui.** `narrationBy` começa `null`. Na etapa Narração o agente chama `voice_options` e combina com você:
 
-- **Voz de IA:** é a sua voz clonada. Só existe com um perfil gravado em **Minha voz** (barra lateral, cerca de 60 s de leitura). O agente confirma com `project_flow_set narrationBy: "ai"` antes de `narration_generate`; sem perfil, o app e o servidor recusam (`VOICE_PROFILE_REQUIRED`).
+- **Voz de IA:** [OmniVoice nativo](OMNIVOICE.md) oferece clonagem autorizada e preset Portuguese Explainer; apenas testes privados não comerciais, com `privateTest: true` na geração. As reações nativas e o estilo sussurrado experimental são informados por `voice_options` e inseridos no texto de cada bloco. Só existe com um perfil gravado em **Minha voz** (barra lateral, cerca de 60 s de leitura). O agente confirma com `project_flow_set narrationBy: "ai"` antes de `narration_generate`; sem perfil, o app e o servidor recusam (`VOICE_PROFILE_REQUIRED`).
 - **Você grava:** `narrationBy: "creator"`. O agente não gera voz (`narration_generate` recusa). Você grava e monta a narração no app (Narração → Gravar → Montar narração), e ele continua com `narration_transcribe`.
 
 Para mudar no meio do caminho, o agente usa `project_flow_set`.
@@ -93,7 +93,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 | `script_get`, `script_edit` | Leitura só do roteiro e edição pontual por IDs, com revisão obrigatória, lote atômico e `dryRun`. [Contrato e exemplo](ROTEIRO.md) |
 | `stage_wait_decision`, `stage_approve`, `stage_request_changes` | Aprovação humana ou do agente. Ver as regras abaixo |
 | `media_import_files`, `media_import_url`, `media_generate_slides` | Mídias próprias ou licenciadas, ou um slide por cena do roteiro quando não há filmagem |
-| `voice_options`, `narration_generate`, `narration_assemble` | Perfis de voz clonada (gravados em Minha voz) e a geração e montagem tratada da narração. Lenta em CPU: ~30 s por segundo de fala |
+| `voice_options`, `narration_generate`, `narration_assemble` | Perfis de voz, motor local e geração/montagem; OmniVoice Q8 experimental exige finalidade privada não comercial. Lenta em CPU: ~30 s por segundo de fala |
 | `motion_components`, `motion_kit`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | [Camadas livres](MOTION.md), presets e prévia por segundos. `motion_plan_auto` opcional grava um plano. |
 | `motion_knowledge` | Busca, leitura, grafo e persistência local de conhecimento editorial; preferências por escopo. |
 | `motion_kit` (filtros) | Sem parâmetros: índice com nome e uso de cada cena. `cenas: ["evidencia"]`: props, exemplo, som e variantes. `grupo`: compara cenas de uma função. `partes`: regras, sons, fundos, poses, extras, transicoes, thumbnail, posts. `completo: true`: catálogo inteiro, só para manutenção |
