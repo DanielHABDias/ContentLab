@@ -118,11 +118,19 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
       const faceSwapMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/face-swap\/([a-z]+)$/);
       if (faceSwapMatch && faceSwapRoutes[faceSwapMatch[1]]) return json(response, 200, await application[faceSwapRoutes[faceSwapMatch[1]]](await readJson(request)));
       if (request.method === 'GET' && url.pathname === '/api/v1/queue') return json(response, 200, await application.processingQueue());
+      if (request.method === 'GET' && url.pathname === '/api/v1/queue/shutdown') return json(response, 200, application.queueShutdown.status());
       if (request.method === 'POST' && url.pathname === '/api/v1/queue/shutdown') {
-        // Recurso de segurança da interface: não é uma operação do MCP/CLI.
-        if (request.headers.origin !== `http://${request.headers.host}`) return json(response, 403, { error: 'Ative o desligamento pela interface local.', code: 'FORBIDDEN_ORIGIN' });
         if (closing) return json(response, 409, { error: 'O Content Lab está fechando.', code: 'WORK_IN_PROGRESS' });
-        return json(response, 200, await application.setQueueShutdown(await readJson(request)));
+        const body = await readJson(request);
+        if (closing) return json(response, 409, { error: 'O Content Lab está fechando.', code: 'WORK_IN_PROGRESS' });
+        // A interface usa o checkbox; clientes locais usam ações explícitas, sem
+        // aceitar o formato do checkbox nem deduzir consentimento de uma fila.
+        if (request.headers.origin === `http://${request.headers.host}`) {
+          return json(response, 200, await application.setQueueShutdown(body));
+        }
+        if (body.action === 'disarm') return json(response, 200, await application.setQueueShutdown({ enabled: false }));
+        if (body.action === 'arm' && body.userApproved === true) return json(response, 200, await application.setQueueShutdown({ enabled: true }));
+        return json(response, 403, { error: 'Ative pela interface local ou confirme o pedido explícito da pessoa (action=arm, userApproved=true).', code: 'USER_APPROVAL_REQUIRED' });
       }
       const queueRoutes = { cancel: 'cancelProcessingJob', 'cancel-all': 'cancelProcessingQueue', clear: 'clearProcessingHistory' };
       const queueMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/queue\/([a-z-]+)$/);

@@ -55,7 +55,7 @@ async function findJob(path, jobId) {
 export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE === 'compact' } = {}) {
   const essential = new Set(['contentlab_status', 'contentlab_start', 'project_list', 'project_get', 'project_create',
     'media_list', 'media_import_files', 'video_analyze', 'motion_components', 'motion_knowledge', 'motion_plan_get',
-    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'render_start', 'job_status', 'job_wait', 'scene_register', 'scene_render']);
+    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'render_start', 'queue_shutdown', 'job_status', 'job_wait', 'scene_register', 'scene_render']);
   const catalog = new Map();
   const tool = (server, name, description, shape, handler) => {
     const active = !compact || essential.has(name);
@@ -75,6 +75,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     'Preencha em cada etapa o que project_get indica como `missing`. Em review, stage_wait_decision; stage_approve com userApproved=true só se a pessoa aprovar no chat. Em autonomous, stage_approve direto.',
     'Quem narra é decidido na ETAPA NARRAÇÃO: narrationBy começa null. Chame voice_options; se voice_options não tiver perfil disponível só resta narrationBy="creator". Montar a narração não transcreve: rode narration_transcribe + job_wait (Whisper large-v3) no áudio final e leia narration_transcript antes de editar. Sem isso, Narração e Edição não são aprovadas.',
     'Use contentlab_tools para buscar ou ativar comandos adicionais. Edição: motion_knowledge com escopo do canal (memória é referência, pedido atual vence); scene_register + scene_render para TSX autoral completo (2D/2.5D/3D), job_wait importa a cena como mídia. motion_components e presets são opcionais; motion_plan_set → motion_preview.',
+    'queue_shutdown: consulte status livremente; arm com userApproved=true somente quando a pessoa pedir expressamente desligar o computador após a fila, nunca por inferência nem como parte de um fluxo automático. disarm cancela.',
     'Trabalhos longos devolvem jobId: use job_wait. Render é diferente: render_start só envia à fila. Avise e encerre o turno, inclusive em autonomous; não use job_wait para acompanhar render nem prometa avisar; espere a pessoa voltar ao chat. Aí, um job_status; se concluído, confira o MP4 e siga para deliverable_build e project_export.',
   ].join('\n') });
 
@@ -371,6 +372,14 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
   });
 
   tool(server, 'queue_list', 'Lista a fila de processamento de todos os projetos e o histórico. Render, transcrição, montagem WAV e voz de IA executam um de cada vez, na ordem de envio.', {}, async () => api('/queue'));
+  tool(server, 'queue_shutdown', 'Consulta, ativa ou desativa o desligamento normal do computador 5 minutos após toda a fila concluir. Ative somente se a pessoa pedir explicitamente; não é uma etapa automática. A opção retorna OFF ao reiniciar o app, após disparar, se houver falha ou cancelamento.', {
+    action: z.enum(['status', 'arm', 'disarm']).describe('status consulta; arm ativa após autorização explícita; disarm cancela a opção e a contagem'),
+    userApproved: z.boolean().optional().describe('true somente se a pessoa solicitou explicitamente desligar o computador ao terminar toda a fila; obrigatório para arm'),
+  }, async ({ action, userApproved }) => {
+    if (action === 'status') return api('/queue/shutdown');
+    if (action === 'arm' && userApproved !== true) throw new AppError('O desligamento automático exige pedido explícito da pessoa.', 'USER_APPROVAL_REQUIRED');
+    return api('/queue/shutdown', { action, ...(action === 'arm' ? { userApproved: true } : {}) });
+  });
   tool(server, 'queue_cancel', 'Cancela um trabalho da fila ou em execução, pelo jobId.', { jobId: z.string() }, async args => api('/queue/cancel', args));
   tool(server, 'queue_cancel_all', 'Cancela todos os trabalhos em execução ou aguardando na fila global, quando a pessoa pedir.', {}, async () => api('/queue/cancel-all', {}));
   tool(server, 'queue_clear_history', 'Limpa somente o histórico encerrado da fila. Preserva trabalhos em execução/aguardando e todos os arquivos produzidos.', {}, async () => api('/queue/clear', {}));
