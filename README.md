@@ -1,6 +1,6 @@
 # Content Lab
 
-[Composição livre por camadas](docs/MOTION.md) · [Plugin opcional para Claude Code](docs/MCP.md) · [Protocolo comparativo](docs/COMPARATIVO.md)
+[Composição livre por camadas](docs/MOTION.md) · [Memória de edição](docs/MOTION-KNOWLEDGE.md) · [Plugin opcional para Claude Code](docs/MCP.md) · [Protocolo comparativo](docs/COMPARATIVO.md)
 
 **Content Lab — criado por Daniel Dias**
 

@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Pause, Play, X } from 'lucide-react';
 import { VisiblePreview } from './VisiblePreview.jsx';
 import { localApi } from './local-api.js';
+import { MotionKnowledgePanel } from './MotionKnowledgePanel.jsx';
 
 const ScenePlayer = lazy(() => import('./KitPreview.jsx').then(module => ({ default: module.ScenePlayer })));
 const PostPreview = lazy(() => import('./KitPreview.jsx').then(module => ({ default: module.PostPreview })));
@@ -77,9 +78,10 @@ export function DocsScreen({ onBack }) {
   const loading = <p className="empty-state" role="status">Carregando prévia…</p>;
   return <main id="main" className="workspace docs">
     {header}
-    <nav className="docs-index" aria-label="Seções da documentação"><a href="#docs-scenes">Cenas</a><a href="#docs-posts">Posts</a><a href="#docs-backgrounds">Fundos</a><a href="#docs-sfx">Sons</a><a href="#docs-rules">Legenda e som</a></nav>
+    <nav className="docs-index" aria-label="Seções da documentação"><a href="#docs-knowledge">Memória de edição</a><a href="#docs-scenes">Cenas</a><a href="#docs-posts">Posts</a><a href="#docs-backgrounds">Fundos</a><a href="#docs-sfx">Sons</a><a href="#docs-rules">Legenda e som</a></nav>
     <div aria-live="polite">{error && <div className="notice error" role="alert"><X size={16}/>{error}</div>}</div>
 
+    <MotionKnowledgePanel/>
     <section className="workflow-card" aria-labelledby="docs-scenes"><div className="section-title"><h2 id="docs-scenes">Cenas do kit</h2><span>{docs.scenes.length} cenas</span></div>
       <p className="hint">Escolha uma cena na lista para ver o exemplo tocando e o que ela faz. No vídeo, as cenas usam as mídias e o personagem do projeto.</p>
       <div className="scene-docs">

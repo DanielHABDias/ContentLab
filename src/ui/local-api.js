@@ -56,6 +56,7 @@ export const localApi = {
   about: () => request('/about'),
   serverWork: () => request('/server/work'),
   brandDocs: () => request('/brand/docs'),
+  motionKnowledge: input => post('/motion/knowledge', input),
   brandFileUrl: (kind, name) => `/api/v1/brand/file?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}`,
   postList: () => request('/posts'),
   postGet: id => post('/posts/get', { id }),

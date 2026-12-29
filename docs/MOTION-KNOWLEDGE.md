@@ -1,6 +1,6 @@
 # Memória de edição (vault Markdown)
 
-O Content Lab oferece um acervo persistente de técnicas e preferências, independente das marcas e do renderizador. O formato segue a ideia de vault do Obsidian: uma pasta com notas Markdown, propriedades e links `[[nota]]`. Não é necessário instalar Obsidian para a IA usar a memória; quem quiser pode abrir a pasta exibida pela consulta como um vault no aplicativo oficial, navegar pelos links e usar Graph View. As notas iniciais são criadas quando o recurso é usado pela primeira vez e não sobrescrevem edições humanas. Não há serviço remoto ou sincronização automática.
+O Content Lab oferece um acervo persistente de técnicas e preferências, independente das marcas e do renderizador. O formato segue a ideia de vault do Obsidian: uma pasta com notas Markdown, propriedades e links `[[nota]]`. Não é necessário instalar Obsidian para a IA usar a memória; quem quiser pode abrir a pasta exibida pela consulta como um vault no aplicativo oficial, navegar pelos links e usar Graph View. As notas iniciais são criadas quando o recurso é usado pela primeira vez e não sobrescrevem edições humanas. Não há serviço remoto ou sincronização automática. Na interface, Documentação → Memória de edição permite pesquisar, ler notas relacionadas e visualizar o grafo do escopo; o MCP usa o mesmo acervo.
 
 Fontes do formato: [Vaults](https://help.obsidian.md/Files+and+folders/Manage+vaults), [Properties](https://help.obsidian.md/Editing+and+formatting/Properties), [Graph view](https://help.obsidian.md/Plugins/Graph+view).
 
