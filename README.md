@@ -16,7 +16,7 @@ Conexão pessoal por JSON em **Configurações → Google Drive**: pasta com o n
 
 - Node.js 22 ou superior
 - FFmpeg/FFprobe 6 ou superior e, no Linux, `zenity` (seletores nativos)
-- `yt-dlp` continua opcional para URLs. Os recursos de narração (DeepFilterNet, whisper.cpp + `large-v3`/Silero e VoxCPM2 no modo escolhido) são preparados automaticamente no arranque normal; acompanhe o progresso em Dependências. VoxCPM2 para voz clonada (recomendado: 16 GB de RAM ou GPU NVIDIA com 8 GB)
+- `yt-dlp` opcional. DeepFilterNet e Whisper/Silero preparam a narração manual; OmniVoice GGUF Q8 é opcional, somente teste privado.
 
 ```bash
 npm install
@@ -27,8 +27,8 @@ npm run dev
 Na primeira execução abre o assistente **Prepare seu computador** (também disponível em “Dependências” no menu lateral):
 
 - **Essenciais** (Node, FFmpeg, FFprobe, zenity) são pacotes do sistema: o assistente mostra o comando para a sua distribuição (apt, dnf, pacman, zypper; brew/winget como contrato) e nunca executa `sudo`.
-- **Narração** acompanha a preparação básica automática. **URLs e troca de rosto** mantêm instalação opcional. yt-dlp (2026.10.26) e os pesos Whisper `large-v3` são baixados com tamanho e SHA-256 fixados; whisper.cpp v1.9.5 é compilado a partir do commit fixado `d1be6fde`; VoxCPM2 2.0.3 é instalado num Python isolado (`.tools/venvs/voxcpm2`) a partir do wheel com SHA-256 fixado, com pesos `openbmb/VoxCPM2` na revisão fixada `7936080b` e o comando `contentlab-voice` verificado antes de ser ativado (requer Python 3.10–3.12 com venv). O Content Lab analisa o computador (RAM total e livre, núcleos, AVX2/bf16, GPU NVIDIA/AMD/Apple) e instala a build certa do PyTorch: CPU (validada), CUDA conforme o driver, ROCm só para GPUs AMD suportadas, MPS no Mac. Cada geração roda com teto de memória sem swap, núcleos reservados ao sistema e prioridade baixa; estourar o teto encerra só a geração. O assistente mostra origem, licença, tamanho, destino, progresso e espaço livre; instalações manuais opcionais exigem consentimento. A preparação básica da narração usa o mesmo catálogo automaticamente.
-- Etapas e recursos que dependem de algo ausente ficam bloqueados: Mídia, Narração, Edição e Revisão exigem FFmpeg/FFprobe; URL exige yt-dlp; transcrição exige whisper.cpp e os pesos; voz clonada exige VoxCPM2 e hardware compatível. O aviso de bloqueio tem um botão que abre Dependências com os itens necessários já marcados, e o servidor recusa a operação com `DEPENDENCY_MISSING`.
+- **Narração** acompanha a preparação básica automática. **URLs, troca de rosto e OmniVoice** são opcionais. O OmniVoice nativo usa commit e pesos Q8_0 fixados e verificados, com consentimento. Veja [OMNIVOICE](docs/OMNIVOICE.md).
+- Etapas e recursos que dependem de algo ausente ficam bloqueados: Mídia, Narração, Edição e Revisão exigem FFmpeg/FFprobe; URL exige yt-dlp; transcrição exige whisper.cpp e os pesos; voz sintética privada exige OmniVoice instalado e opt-in. O aviso de bloqueio tem um botão que abre Dependências com os itens necessários já marcados, e o servidor recusa a operação com `DEPENDENCY_MISSING`.
 - Tudo vai para `.tools/` (ou `CONTENTLAB_TOOLS_DIR`), sem alterar Python/Node globais. Downloads usam arquivo `.partial`, podem ser pausados, retomados (HTTP Range), cancelados ou repetidos, e só são promovidos após conferir o SHA-256. O estado fica em `.tools/setup-state.json`; a segunda inicialização não baixa de novo, e uma mudança de versão/checksum no catálogo pede atualização.
 - “Agora não” é lembrado; a interface básica funciona sem voz e transcrição.
 - Narração: grave com DeepFilterNet3 local durante a captura, medidor de entrada, WAV float e bruto preservado (permissão explícita do microfone), ou importe takes, corte e reordene sem alterar originais, ouça o preview A/B do tratamento e monte um WAV 48 kHz mono medido. A voz clonada exige perfil com consentimento do titular e gera somente os blocos de narração, reaproveitando o que não mudou. A tela de gravação mostra só a fala por capítulo. Montar os takes não transcreve automaticamente. Depois de definir o áudio final, use Gerar transcrição palavra por palavra (Whisper `large-v3` completo); a edição só segue com esses tempos prontos.
@@ -78,13 +78,10 @@ A aba **Documentação**, na barra lateral, mostra o que todo projeto traz do ki
 
 ### Minha voz
 
-No VoxCPM2, a narração por voz de IA do Content Lab é a **sua** voz, clonada de uma amostra gravada por você. A tela **Minha voz**, na barra lateral, mostra um texto de leitura de cerca de 60 s (com perguntas, exclamações e números, para o modelo pegar a entonação), grava pelo microfone só depois do clique, registra o consentimento do titular e cria o perfil. Cada perfil tem o botão **Ouvir como ficou**, que gera uma frase curta com a voz clonada para você conferir o resultado. Dá para ter vários perfis e escolher qual usar em cada projeto.
 
-Em **Configurações → Voz de IA**, escolha **Padrão** (11,5 GB livres em CPU) ou **Econômico** (VoxCPM2 Q8 em CPU, reserva de 10,5 GB e instalação própria). Se faltar RAM ao tentar gerar uma amostra ou narração, o painel oferece fechar aplicativos e, no modo Padrão, trocar para o Econômico. O painel some ao tentar novamente e só volta se a memória continuar insuficiente.
 
-No VoxCPM2, enquanto não houver nenhum perfil gravado, a opção de narração por voz de IA fica bloqueada nos projetos: resta gravar a narração você mesmo na etapa Narração. Detalhes em [docs/NARRACAO_E_VOZ.md](docs/NARRACAO_E_VOZ.md).
 
-O modo **OmniVoice GGUF Q8 experimental** integra o mesmo motor e DSP do VoiceStudio 0.6.3 por serviço local, com voz padrão Portuguese Explainer e referência autorizada em português/inglês. Os pesos atuais possuem restrição não comercial: habilite somente para testes privados. Veja [configuração, limites e licenças](docs/OMNIVOICE.md).
+O único motor de voz IA é **OmniVoice GGUF Q8 nativo**, sem VoiceStudio separado. Voz Portuguese Explainer ou clonagem autorizada, PT/EN, somente testes privados não comerciais. [Instalação, limites e licenças](docs/OMNIVOICE.md).
 
 ### Personagem do projeto
 

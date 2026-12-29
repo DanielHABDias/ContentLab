@@ -61,17 +61,17 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
         <h1>Minha voz</h1>
         <p>Grave sua referência, calibre o ruído do ambiente e salve falas prontas para reaproveitar nos vídeos.</p>
       </div>
-      <button className="button primary" disabled={Boolean(missing.length) && state.voiceMode !== 'omnivoice'} onClick={() => setRecording(true)}><Mic size={19} aria-hidden="true"/> Gravar nova voz</button>
+      <button className="button primary"  onClick={() => setRecording(true)}><Mic size={19} aria-hidden="true"/> Gravar nova voz</button>
     </header>
 
     <div aria-live="polite">{status && <div className="notice" role="status">{status}</div>}</div>
     <DependencyNotice error={error || resources.error} onOpenSetup={onOpenSetup}/>
     {resources.status && <p className="notice" role="status">{resources.status}</p>}
     {missing.length > 0 && <div className="notice error" role="alert">
-      <span>Para clonar a voz, instale: {missing.map(item => item.label).join(', ')}. {state.voiceMode==='omnivoice' ? 'Você pode preparar a referência enquanto conecta o motor.' : 'Dá para gravar a amostra depois de instalar.'}</span>
+      <span>Para clonar a voz, instale: {missing.map(item => item.label).join(', ')}. {state.voiceMode==='omnivoice' ? 'Você pode preparar a referência enquanto conecta o motor.' : 'Você pode preparar a referência mesmo no modo manual.'}</span>
       <button className="mini-button" onClick={() => onOpenSetup(missing.map(item => item.id))}>Instalar dependências</button>
     </div>}
-    {resources.plan && <MemoryPanel plan={resources.plan} onChanged={resources.refresh} onRetry={retry} onUseEconomy={resources.useEconomy} busy={resources.busy}/>}
+    {resources.plan && <MemoryPanel plan={resources.plan} onChanged={resources.refresh} onRetry={retry} busy={resources.busy}/>}
     <JobsPanel jobs={jobs} uploads={[]} onCancel={async jobId => { await localApi.cancelJob(jobId); refreshJobs(); }}/>
 
     {state.voiceMode==='omnivoice' && <p className="notice">OmniVoice GGUF Q8_0: testes privados não comerciais. Grave ou importe até 120 s e selecione somente 3–20 s de referência limpa, com a transcrição exata.</p>}
@@ -114,13 +114,13 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
           <li><ShieldCheck size={16} aria-hidden="true"/><span><strong>Confira</strong> e registre o consentimento</span></li>
           <li><Headphones size={16} aria-hidden="true"/><span><strong>Use</strong> na etapa Narração</span></li>
         </ol>
-        <button className="button primary" disabled={Boolean(missing.length) && state.voiceMode !== 'omnivoice'} onClick={() => setRecording(true)}><Mic size={17} aria-hidden="true"/> Gravar a primeira voz</button>
+        <button className="button primary"  onClick={() => setRecording(true)}><Mic size={17} aria-hidden="true"/> Gravar a primeira voz</button>
       </div>}
       <p className="hint">Dá para ter mais de um perfil (voz calma, voz animada, outra pessoa com autorização) e escolher qual usar em cada projeto, na etapa Narração.</p>
     </section>
 
     {recording && <RecordProfileDialog
-      omni={state.voiceMode==='omnivoice'}
+      omni={Boolean(state.referenceMaxSeconds)}
       sampleText={state.sampleText}
       limitSeconds={state.sampleLimitSeconds}
       onClose={() => setRecording(false)}
@@ -139,7 +139,7 @@ export function VoiceScreen({ setup, onOpenSetup, onBack, onProfilesChanged }) {
 
 /**
  * Gravação guiada da amostra: o microfone só liga depois do clique, a gravação para sozinha
- * no limite do VoxCPM2 e a amostra fica fora de qualquer projeto até virar perfil.
+ * no limite da referência e a amostra fica fora de qualquer projeto até virar perfil.
  */
 function RecordProfileDialog({ sampleText, limitSeconds, onClose, onCreated, omni=false }) {
   const [step,setStep]=useState('intro'),[error,setError]=useState(''),[sample,setSample]=useState(null);

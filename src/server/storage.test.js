@@ -179,13 +179,13 @@ test('projeto movido é relocalizado; pasta de outro projeto é recusada', async
 
 test('modo de voz persiste, mantém outras configurações e rejeita opções desconhecidas', async () => {
   const { service, make } = await setup();
-  expect((await service.getSettings()).voice).toEqual({ mode: 'standard' });
-  const selected = await service.updateSettings({ baseRevision: 0, voice: { mode: 'economy' } });
-  expect(selected.voice).toEqual({ mode: 'economy' });
-  await expect(service.updateSettings({ baseRevision: 0, voice: { mode: 'standard' } })).rejects.toMatchObject({ code: 'SETTINGS_CONFLICT' });
+  expect((await service.getSettings()).voice).toEqual({ mode: 'manual' });
+  const selected = await service.updateSettings({ baseRevision: 0, voice: { mode: 'omnivoice', privateTest:true, language:'Portuguese', port:3900 } });
+  expect(selected.voice).toEqual({ mode: 'omnivoice', privateTest:true, language:'Portuguese', port:3900 });
+  await expect(service.updateSettings({ baseRevision: 0, voice: { mode: 'manual' } })).rejects.toMatchObject({ code: 'SETTINGS_CONFLICT' });
   await expect(service.updateSettings({ baseRevision: 1, voice: { mode: 'unknown' } })).rejects.toMatchObject({ code: 'INVALID_VOICE_MODE' });
   await service.updateSettings({ baseRevision: 1, limits: { minFreeBytes: 42 } });
   const restarted = make();
-  expect((await restarted.getSettings()).voice).toEqual({ mode: 'economy' });
-  expect(restarted.setup.voiceMode).toBe('economy');
+  expect((await restarted.getSettings()).voice).toEqual({ mode: 'omnivoice', privateTest:true, language:'Portuguese', port:3900 });
+  expect(restarted.setup.voiceMode).toBe('omnivoice');
 });

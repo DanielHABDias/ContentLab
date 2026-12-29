@@ -83,7 +83,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     const [about, setup] = await Promise.all([api('/about'), api('/setup/status')]);
     const ready = id => setup.items.find(item => item.id === id)?.ready || false;
     const profiles = (await api('/narration/profiles-list', {}).catch(() => ({ profiles: [] }))).profiles;
-    return { running: true, url: `http://127.0.0.1:${port}/`, version: about.app.version, essentialsReady: setup.essentialsReady, narration: { cloned: ready('voxcpm2'), profiles }, transcription: ready('whisper-cli') && ready('whisper-large-v3'), urlImport: ready('yt-dlp'), missingOptional: setup.items.filter(item => !item.ready && !item.required).map(item => ({ id: item.id, label: item.label })) };
+    return { running: true, url: `http://127.0.0.1:${port}/`, version: about.app.version, essentialsReady: setup.essentialsReady, narration: { cloned: ready('omnivoice-gguf'), profiles }, transcription: ready('whisper-cli') && ready('whisper-large-v3'), urlImport: ready('yt-dlp'), missingOptional: setup.items.filter(item => !item.ready && !item.required).map(item => ({ id: item.id, label: item.label })) };
   });
 
   tool(server, 'contentlab_start', 'Abre o Content Lab em segundo plano (interface + API) se ainda não estiver aberto. Navegador e preparo automático de narração são opcionais.', { openBrowser: z.boolean().default(false), prepareNarration: z.boolean().default(false).describe('Somente se a tarefa exige narração e o preparo foi autorizado') }, async ({ openBrowser, prepareNarration }) => {
@@ -217,17 +217,17 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
 
   tool(server, 'media_generate_slides', 'Gera um slide (imagem com texto) por cena do roteiro, para vídeos sem filmagem própria.', { path: projectPath }, async ({ path }) => api('/production/slides', { path }));
 
-  tool(server, 'voice_options', 'Lista perfis de voz e motor local selecionado. VoxCPM2: clonagem com consentimento; OmniVoice GGUF Q8: voz padrão e clones curtos apenas para testes privados não comerciais.', {}, async () => {
+  tool(server, 'voice_options', 'Lista perfis de voz e motor local selecionado. OmniVoice GGUF Q8: voz padrão e clones curtos apenas para testes privados não comerciais.', {}, async () => {
     const setup = await api('/setup/status');
     const options = await api('/narration/profiles-list', {}).catch(() => ({ profiles: [] }));
     const profiles = options.profiles.filter(profile => profile.available !== false);
-    const selected = setup.items.find(item => item.selected && ['voxcpm2','voxcpm2-q8','omnivoice-gguf'].includes(item.id)) || setup.items.find(item=>item.id==='voxcpm2');
+    const selected = setup.items.find(item => item.selected && item.id==='omnivoice-gguf');
     const experimental = options.voice?.mode === 'omnivoice';
     return {
-      ready: Boolean(selected?.ready) && profiles.length > 0, profiles, mode:options.voice?.mode || 'standard',
-      ...(experimental ? { language:options.voice.language, noncommercialTestOnly:true, quant:'Q8_0', seed:42, install:selected?.ready ? null : 'Inicie/teste a conexão VoiceStudio nas Configurações. Q8_0 fixo, versão 0.6.3, termos aceitos, telemetria e sync desligados.', note:'Somente teste privado não comercial. Confirme intenção de teste antes de gerar; referência 3–20 s (ideal 3–10 s), transcrição exata. Use privateTest=true.' } : {
-        install:selected?.ready ? null : 'Instale o motor VoxCPM2 selecionado em Dependências',
-        note:profiles.length ? 'Confirme narrationBy="ai" com project_flow_set antes de gerar; pode ser lenta em CPU.' : 'Nenhum perfil: peça para a pessoa gravar em Minha voz ou combinar narrationBy="creator".'
+      ready: Boolean(selected?.ready) && profiles.length > 0, profiles, mode:options.voice?.mode || 'manual',
+      ...(experimental ? { language:options.voice.language, noncommercialTestOnly:true, quant:'Q8_0', seed:42, install:selected?.ready ? null : 'Instale o runtime nativo OmniVoice pelas Dependências após aceitar termos; Q8_0 e commit fixos.', note:'Somente teste privado não comercial. Confirme intenção de teste antes de gerar; referência 3–20 s (ideal 3–10 s), transcrição exata. Use privateTest=true.' } : {
+        install:null,
+        note:'Gravação manual selecionada. Para testes privados, habilite OmniVoice nas Configurações.'
       }),
     };
   });

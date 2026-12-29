@@ -1,8 +1,7 @@
 import { OMNIVOICE_PRESET, OMNIVOICE_MODEL } from '../core/voice-modes.js';
 import { numberTakes } from './take-numbering.js';
 import { scriptChapters } from '../core/script.js';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import os from 'node:os';
+import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -207,7 +206,7 @@ export function scriptLines(paragraph = '') {
 }
 
 /** Chave de cache de uma cena gerada: muda se texto, perfil, amostra ou modelo mudarem. */
-export function generationKey({ model = 'voxcpm2', profile, text }) {
+export function generationKey({ model = OMNIVOICE_MODEL, profile, text }) {
   return createHash('sha256').update(JSON.stringify({ model, profile: profile.id, sample: profile.sampleSha256, reference: profile.referenceText, ...(profile.kind === 'design' ? { design: profile.instruct, seed: profile.seed } : {}), text: text.trim() })).digest('hex').slice(0, 32);
 }
 
@@ -290,14 +289,10 @@ export class NarrationStore {
 }
 
 /**
- * Texto de leitura do perfil de voz (~150 palavras, cerca de 60 s em ritmo de narração).
- * Cobre os sons do PT-BR, com pergunta, exclamação, números e pausas, para o VoxCPM2
- * aprender entonação, e não só timbre. Quem gravar pode corrigir o texto se trocar palavras.
+ * Texto de leitura para perfis: a pessoa pode escolher um trecho curto com
+ * ritmo, pronúncia e emoção apropriados após gravar uma referência mais longa. Quem gravar pode corrigir o texto se trocar palavras.
  */
 export const VOICE_SAMPLE_TEXT = `Olá! Este é o meu perfil de voz para o Content Lab. Vou ler este texto com calma, do jeito que eu falo nos meus vídeos. Hoje o céu amanheceu limpo, e a cidade acordou devagar: o padeiro abriu a porta às seis e quinze, o ônibus passou lotado e alguém gritou lá da esquina. Você já reparou como cada lugar tem um som próprio? Na praia, as ondas quebram sem pressa; na floresta, os pássaros conversam entre os galhos; no centro, as buzinas não param nunca. Eu gosto de histórias que começam pequenas e crescem aos poucos. Um detalhe, uma pergunta, uma ideia que ninguém tinha percebido. Então eu pesquiso, escrevo, gravo e edito, até tudo fazer sentido. Será que vai dar certo? Às vezes dá, às vezes não. Mas cada vídeo me ensina alguma coisa nova. Obrigado por ouvir até aqui, e até a próxima!`;
-
-/** Limite de gravação da amostra, em segundos: o VoxCPM2 recusa amostras acima de 60 s. */
-export const VOICE_SAMPLE_LIMIT_SECONDS = 58;
 
 /** Frase curta gerada com o perfil para a pessoa conferir como a voz clonada ficou. */
 export const VOICE_CHECK_PHRASE = 'Testando a minha voz clonada no Content Lab. Será que ficou parecido? Fala comigo nos comentários!';
@@ -308,7 +303,7 @@ export class VoiceProfileStore {
 
   #dir(id) { if (!/^voice_[a-z0-9]{6,32}$/.test(id)) throw new Error('ID de perfil inválido'); return path.join(this.root, id); }
 
-  async create({ name, holder, consent, referenceText, samplePath, originalSamplePath, sourcePath, cleanup, referenceSelection, model = 'voxcpm2', ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' }) {
+  async create({ name, holder, consent, referenceText, samplePath, originalSamplePath, sourcePath, cleanup, referenceSelection, model = OMNIVOICE_MODEL, ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' }) {
     if (consent !== true || !String(holder || '').trim()) throw Object.assign(new Error('Consentimento explícito do titular é obrigatório'), { code: 'CONSENT_REQUIRED' });
     if (!String(referenceText || '').trim()) throw Object.assign(new Error('Digite exatamente o texto lido na amostra'), { code: 'REFERENCE_TEXT_REQUIRED' });
     if (!String(name || '').trim()) throw new Error('Dê um nome ao perfil');
@@ -324,7 +319,7 @@ export class VoiceProfileStore {
       if(originalSamplePath){originalSample=path.join(directory,'original.wav');await copyFile(originalSamplePath,originalSample);}
       if(sourcePath){sourceFile=path.join(directory,'source'+path.extname(sourcePath).toLowerCase());await copyFile(sourcePath,sourceFile);}
       const measures = await measureAudio({ ffmpeg, ffprobe }, sample);
-      if (measures.durationSeconds < 3 || measures.durationSeconds > 60) throw new Error(`A amostra deve ter de 3 a 60 segundos (tem ${measures.durationSeconds.toFixed(1)} s)`);
+      if (measures.durationSeconds < 3 || measures.durationSeconds > 20.015) throw new Error(`A amostra deve ter de 3 a 20 segundos (tem ${measures.durationSeconds.toFixed(1)} s)`);
       if (measures.integratedLufs === null || measures.integratedLufs < -50) throw new Error('A amostra está silenciosa demais');
       const value = { schema: 'contentlab-voice-profile-v1', id, name: String(name).trim().slice(0, 80), samplePath: sample, sampleSha256: await sha256File(sample), ...(originalSample?{originalSamplePath:originalSample,originalSampleSha256:await sha256File(originalSample)}:{}),...(sourceFile?{sourcePath:sourceFile,sourceSha256:await sha256File(sourceFile)}:{}),...(cleanup?{cleanup}:{}), referenceText: String(referenceText).trim(), consent: { granted: true, holder: String(holder).trim().slice(0, 120), grantedAt: new Date().toISOString(), statement: 'O titular autorizou o uso da própria voz para gerar narrações neste computador.' }, measures, model, ...(referenceSelection ? {referenceSelection} : {}), createdAt: new Date().toISOString() };
       await writeFile(path.join(directory, 'profile.json'), `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
@@ -377,84 +372,4 @@ async function ffmpegRun(ffmpeg, args, { signal, target }) {
 }
 
 function round(value, digits = 3) { const factor = 10 ** digits; return Math.round(value * factor) / factor; }
-
-/**
- * Voz clonada com VoxCPM2. Cada geração usa o plano de hardware do momento:
- * dispositivo, núcleos e teto de memória sem swap (Linux: systemd-run), com
- * prioridade baixa. Estourar o teto encerra só a geração, nunca o sistema.
- */
-export class VoxCPMVoice {
-  static model = 'voxcpm2';
-  constructor({ runner = 'contentlab-voice', runtime = 'python', acousticPath, tools = { ffmpeg: 'ffmpeg', ffprobe: 'ffprobe' }, modelPath, planner, onMeasured = async () => {}, spawnFile = execFile, platform = process.platform } = {}) {
-    this.runner = runner; this.runtime = runtime; this.acousticPath = acousticPath; this.tools = tools; this.model = runtime === 'native' ? 'voxcpm2-q8-v1' : VoxCPMVoice.model; this.modelPath = modelPath; this.planner = planner; this.onMeasured = onMeasured; this.spawnFile = spawnFile; this.platform = platform;
-  }
-
-  async diagnose() {
-    try {
-      if (this.runtime === 'native') {
-        for (const file of [this.runner, this.modelPath, this.acousticPath]) if (!file || !(await stat(file).catch(() => null))) throw new Error('Modo econômico não instalado');
-      } else await run(this.runner, ['--version'], { timeout: 10_000 });
-    }
-    catch (error) { return { ready: false, model: VoxCPMVoice.model, issues: [error.code === 'ENOENT' ? 'VoxCPM2 não instalado' : `VoxCPM2 indisponível: ${error.message}`] }; }
-    return this.modelPath ? { ready: true, model: VoxCPMVoice.model, issues: [] } : { ready: false, model: VoxCPMVoice.model, issues: ['Pesos do VoxCPM2 não configurados'] };
-  }
-
-  /** Comando final com os limites do plano. Exposto para teste. */
-  command(plan, args) {
-    const base = [this.runner, ...args];
-    if (this.platform === 'linux' && plan.memoryGuard === 'systemd') return ['systemd-run', ['--user', '--scope', '--quiet', '-p', `MemoryMax=${plan.memoryLimitBytes}`, '-p', 'MemorySwapMax=0', 'nice', '-n', '15', ...base]];
-    if (this.platform !== 'win32') return ['nice', ['-n', '15', ...base]];
-    return [base[0], base.slice(1)];
-  }
-
-  async generate({ text, profile, output, signal }) {
-    if (!profile?.consent?.granted) throw Object.assign(new Error('Perfil sem consentimento válido do titular da voz'), { code: 'CONSENT_REQUIRED' });
-    if (!profile.referenceText?.trim()) throw Object.assign(new Error('O perfil precisa do texto exato lido na amostra'), { code: 'REFERENCE_TEXT_REQUIRED' });
-    if (!text?.trim()) throw new Error('Texto vazio');
-    const status = await this.diagnose(); if (!status.ready) throw Object.assign(new Error(status.issues.join('; ')), { code: 'DEPENDENCY_MISSING', details: { missing: [this.runtime === 'native' ? 'voxcpm2-q8' : 'voxcpm2'] } });
-    const plan = await this.planner();
-    if (plan.status !== 'ready') throw Object.assign(new Error(plan.reasons.join(' ') || 'Recursos insuficientes'), { code: plan.status === 'unsupported' ? 'HARDWARE_UNSUPPORTED' : 'NEEDS_FREE_MEMORY', details: { plan } });
-    const target = path.resolve(output);
-    await mkdir(path.dirname(target), { recursive: true });
-    const native = this.runtime === 'native';
-    const nativeOutput = `${target}.partial.wav`;
-    const started = Date.now();
-    let stdout;
-    let promptDirectory;
-    const options = { timeout: 6 * 60 * 60_000, maxBuffer: 16 * 1024 * 1024, signal, env: { ...process.env, OMP_NUM_THREADS: String(plan.threads), MKL_NUM_THREADS: String(plan.threads), HF_HUB_OFFLINE: '1' } };
-    try {
-      let prompt = profile.samplePath;
-      if (native) {
-        // The native WAV reader expects signed PCM16; never rewrite the stored reference.
-        promptDirectory = await mkdtemp(path.join(os.tmpdir(), 'contentlab-voice-prompt-'));
-        prompt = path.join(promptDirectory, 'reference.wav');
-        await ffmpegRun(this.tools.ffmpeg, ['-i', path.resolve(profile.samplePath), '-vn', '-map_metadata', '-1', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '1', prompt], { signal, target: prompt });
-      }
-      const args = native
-        ? ['--cpu', '--stream', '--text', text, '--prompt-wav', prompt, '--prompt-text', profile.referenceText, '--output', nativeOutput, '--steps', '2000', this.modelPath, this.acousticPath]
-        : ['--model', this.modelPath, '--device', plan.device, '--threads', String(plan.threads), '--reference', prompt, '--reference-text', profile.referenceText, '--text', text, '--output', target];
-      const [command, commandArgs] = this.command(plan, args);
-      ({ stdout } = await new Promise((resolve, reject) => this.spawnFile(command, commandArgs, options, (error, out, err) => (error ? reject(Object.assign(error, { stdout: out, stderr: err })) : resolve({ stdout: out, stderr: err })))));
-    }
-    catch (error) {
-      await rm(`${target}.partial.wav`, { force: true });
-      if (signal?.aborted) throw Object.assign(new Error('Geração de voz cancelada'), { code: 'CANCELLED' });
-      if (error.code === 137 || (error.code === 143 && plan.memoryGuard === 'systemd') || error.signal === 'SIGKILL') throw Object.assign(new Error(`A geração passou do limite de memória (${Math.round(plan.memoryLimitBytes / 1024 ** 3)} GB) e foi encerrada sem afetar o sistema. Feche programas e tente de novo.`), { code: 'MEMORY_LIMIT', details: { plan } });
-      throw new Error(`Falha na geração de voz: ${`${error.stderr || error.message}`.trim().split(/\r?\n/).slice(-2).join(' ')}`);
-    }
-    finally { if (promptDirectory) await rm(promptDirectory, { recursive: true, force: true }); }
-    let result;
-    if (native) {
-      try {
-        const measured = await measureAudio(this.tools, nativeOutput);
-        if (!(measured.durationSeconds > 0) || measured.sampleRate !== 48000 || measured.channels !== 1) throw new Error('O modo econômico não gerou um WAV 48 kHz mono válido');
-        await rename(nativeOutput, target);
-        const seconds = (Date.now() - started) / 1000;
-        result = { generationSeconds: seconds, audioSeconds: measured.durationSeconds, realtimeFactor: seconds / measured.durationSeconds };
-      } catch (error) { await rm(nativeOutput, { force: true }); throw error; }
-    } else result = JSON.parse(`${stdout}`.trim().split(/\r?\n/).at(-1));
-    await this.onMeasured({ device: plan.device, realtimeFactor: result.realtimeFactor });
-    return { path: target, model: this.model, device: plan.device, seconds: result.generationSeconds, audioSeconds: result.audioSeconds, realtimeFactor: result.realtimeFactor };
-  }
-}
 

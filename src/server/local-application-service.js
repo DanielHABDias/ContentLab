@@ -110,7 +110,7 @@ export class LocalApplicationService {
   }
 
   #apply(settings) {
-    this.settings = { revision: settings.revision, roots: settings.roots, limits: settings.limits, voice: settings.voice || { mode: 'standard' } };
+    this.settings = { revision: settings.revision, roots: settings.roots, limits: settings.limits, voice: settings.voice || { mode: 'manual' } };
     this.settingsRecovered = settings.recoveredFrom || null;
     this.projectsDirectory = settings.roots.projects;
     if (!this.injected.media) this.media = new MediaService(settings.roots.media);
@@ -160,7 +160,7 @@ export class LocalApplicationService {
     if (voice !== undefined) {
       if (!VOICE_MODES.some(mode => mode.id === voice?.mode)) throw new LifecycleError('INVALID_VOICE_MODE', 'Escolha um modo de voz válido');
       if (voice.mode === 'omnivoice' && voice.privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY', 'Confirme explicitamente que usará o OmniVoice Q8 somente para testes privados não comerciais.');
-      if (voice.mode === 'omnivoice' && voice.port !== undefined && (!Number.isInteger(voice.port) || voice.port < 1024 || voice.port > 65535)) throw new LifecycleError('INVALID_VOICE_MODE', 'Escolha uma porta local válida.');
+      if (voice.mode === 'omnivoice' && voice.compute !== undefined && !['auto','cpu'].includes(voice.compute)) throw new LifecycleError('INVALID_VOICE_MODE', 'Escolha Auto ou CPU.');
       if (voice.mode === 'omnivoice' && voice.language !== undefined && !['Portuguese','English'].includes(voice.language)) throw new LifecycleError('INVALID_VOICE_MODE', 'Escolha português ou inglês.');
       next.voice = normalizeVoiceSettings(voice);
     }

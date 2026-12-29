@@ -119,7 +119,8 @@ test('diagnóstico separa essenciais de IA e sugere comando do sistema', async (
   expect(byId.ffmpeg).toMatchObject({ ready: true, group: 'essential' });
   expect(byId.zenity).toMatchObject({ ready: false, required: true, systemCommand: 'sudo apt install zenity' });
   expect(byId['whisper-large-v3']).toMatchObject({ ready: false, group: 'ai', installable: true, consent: true, downloadBytes: payload.length, license: expect.any(String), origin: expect.stringMatching(/^https:/) });
-  expect(byId.voxcpm2).toMatchObject({ ready: false, installable: true, kind: 'python', runtime: { device: 'cpu', status: 'ready', threads: 9 } });
+  expect(byId.voxcpm2).toBeUndefined();
+  expect(byId['voice-disabled']).toMatchObject({ready:false, selected:true, installable:false});
   expect(status.hardware.cpu.threads).toBe(12);
   expect(status.onboarding).toEqual({ completedAt: null, dismissedAt: null });
 });
@@ -200,89 +201,6 @@ test('“Agora não” é lembrado entre inicializações', async () => {
 
 const GiB = 1024 ** 3;
 function cpuMachine(overrides = {}) { return { platform: 'linux', arch: 'x64', cpu: { model: 'Ryzen', threads: 12, flags: ['avx2'] }, memory: { totalBytes: 15.5 * GiB, availableBytes: 13 * GiB, swapBytes: 2 * GiB }, gpus: [{ vendor: 'amd', name: 'Radeon RX 580', rocm: false, architectures: [] }], memoryGuard: 'systemd', ...overrides }; }
-const nvidiaMachine = () => cpuMachine({ gpus: [{ vendor: 'nvidia', name: 'RTX 4070', vramBytes: 12 * GiB, cuda: [13, 0] }] });
-
-function pythonRun({ python = '3.12', pip = true, verify = true, calls = [] } = {}) {
-  return async (command, args) => {
-    calls.push([path.basename(command), ...args].join(' '));
-    if (command === 'python3' && args[0] === '-c') { if (!python) throw Object.assign(new Error('não encontrado'), { code: 'ENOENT' }); return { stdout: `${python}\n`, stderr: '' }; }
-    if (/^python(3\.\d+)?$/.test(command)) throw Object.assign(new Error('não encontrado'), { code: 'ENOENT' });
-    if (command === 'python3' && args[1] === 'venv') { const { mkdir } = await import('node:fs/promises'); await mkdir(path.join(args[2], 'bin'), { recursive: true }); await writeFile(path.join(args[2], 'bin', 'python'), '#!/bin/sh\nprintf "%s|" "$CONTENTLAB_VOICE_MODEL" "$HF_HUB_OFFLINE" "$@"\n', { mode: 0o755 }); return { stdout: '', stderr: '' }; }
-    if (args.includes('pip')) { if (!pip) throw Object.assign(new Error('pip'), { stderr: 'linha 1\nlinha 2\nERROR: No matching distribution found for torch==2.15.0' }); return { stdout: '', stderr: '' }; }
-    if (args.includes('--fetch-weights')) return { stdout: '{"ok": true}', stderr: '' };
-    if (args.includes('--check')) { if (!verify) throw Object.assign(new Error('check'), { stderr: 'ModuleNotFoundError: No module named torch' }); return { stdout: '{"ok": true}', stderr: '' }; }
-    if (command === 'contentlab-voice') throw Object.assign(new Error('não encontrado'), { code: 'ENOENT' });
-    return { stdout: 'ok', stderr: '' };
-  };
-}
-
-async function voiceSetup(root, run, { downloads = [], hardware = cpuMachine } = {}) {
-  const repo = path.join(root, 'repo'); const { mkdir } = await import('node:fs/promises');
-  await mkdir(path.join(repo, 'tools', 'voxcpm'), { recursive: true }); await writeFile(path.join(repo, 'tools', 'voxcpm', 'contentlab_voice.py'), '# adaptador\n');
-  return new SetupService({ toolsDirectory: path.join(root, "pasta d'Ferramentas"), platform: 'linux', arch: 'x64', run, statfsImpl: bigDisk, osRelease: path.join(root, 'nada'), repositoryRoot: repo, detectHardware: async () => hardware(), download: async options => { downloads.push(options); await mkdir(path.dirname(options.destination), { recursive: true }); await writeFile(options.destination, 'wheel'); return { status: 'installed', path: options.destination }; } });
-}
-const install = async setup => { const [job] = await setup.install({ ids: ['voxcpm2'], consent: ['voxcpm2'] }); return await setup.waitFor(job.id); };
-
-test('VoxCPM2 instala PyTorch de CPU fixado, wheel verificado, pesos fixados e comando offline funcional', async () => {
-  const root = await temp(); const calls = []; const downloads = [];
-  const setup = await voiceSetup(root, pythonRun({ calls }), { downloads });
-  await expect(install(setup)).resolves.toMatchObject({ state: 'completed', phase: 'Instalado e verificado' });
-  expect(downloads[0]).toMatchObject({ sha256: '24da58a30d094a9e9a7ead450ae9cffda0d31eaeba620b61ad99179dd87e486b', size: 88270 });
-  expect(calls).toContain('python -m pip install --disable-pip-version-check --no-input torch==2.15.0 torchaudio==2.11.1 torchcodec==0.17.0 --index-url https://download.pytorch.org/whl/cpu');
-  expect(calls.some(call => call.includes('--fetch-weights') && call.includes('7936080b41163874f38610f46f438e2c0757f9fd'))).toBe(true);
-  const { execFileSync } = await import('node:child_process');
-  const output = execFileSync(path.join(setup.toolsDirectory, 'bin', 'contentlab-voice'), ['--text', "olá 'mundo'"], { encoding: 'utf8', env: { PATH: process.env.PATH } });
-  expect(output).toBe(`${path.join(setup.toolsDirectory, 'models', 'voxcpm2')}|1|${path.join(setup.toolsDirectory, 'venvs', 'voxcpm2', 'contentlab_voice.py')}|--text|olá 'mundo'|`);
-  const state = JSON.parse(await readFile(path.join(setup.toolsDirectory, 'setup-state.json'), 'utf8'));
-  expect(state.items.voxcpm2).toMatchObject({ torchBuild: 'cpu', device: 'cpu', revision: '7936080b41163874f38610f46f438e2c0757f9fd' });
-  expect((await setup.status()).items.find(entry => entry.id === 'voxcpm2')).toMatchObject({ ready: true, managed: true });
-  const pipCalls = calls.filter(call => call.includes('-m pip install')).length;
-  await expect(install(setup)).resolves.toMatchObject({ phase: 'Já estava instalado' });
-  expect(calls.filter(call => call.includes('-m pip install')).length).toBe(pipCalls);
-});
-
-test('com GPU NVIDIA instala a build CUDA do driver; trocar de hardware pede reinstalação', async () => {
-  const root = await temp(); const calls = []; let machine = nvidiaMachine;
-  const setup = await voiceSetup(root, pythonRun({ calls }), { hardware: () => machine() });
-  await install(setup);
-  expect(calls.some(call => call.endsWith('torch torchaudio torchcodec --index-url https://download.pytorch.org/whl/cu130'))).toBe(true);
-  machine = cpuMachine;
-  expect((await setup.status()).items.find(entry => entry.id === 'voxcpm2')).toMatchObject({ ready: false, installable: true, problem: 'Instalado para cuda; reinstale para usar cpu' });
-});
-
-test('computador sem RAM suficiente não instala e explica o motivo', async () => {
-  const root = await temp(); const calls = [];
-  const setup = await voiceSetup(root, pythonRun({ calls }), { hardware: () => cpuMachine({ memory: { totalBytes: 8 * GiB, availableBytes: 6 * GiB } }) });
-  expect((await setup.status()).items.find(entry => entry.id === 'voxcpm2')).toMatchObject({ ready: false, installable: false, problem: 'Este computador não comporta o modelo', reason: expect.stringMatching(/8 GB/) });
-  await expect(install(setup)).resolves.toMatchObject({ state: 'failed', code: 'HARDWARE_UNSUPPORTED' });
-  expect(calls.some(call => call.includes('pip'))).toBe(false);
-});
-
-test('VoxCPM2 sem Python compatível, com pip falho ou verificação falha não fica instalado', async () => {
-  const root = await temp();
-  await expect(install(await voiceSetup(root, pythonRun({ python: null })))).resolves.toMatchObject({ state: 'failed', code: 'PYTHON_MISSING' });
-  await expect(install(await voiceSetup(root, pythonRun({ python: '3.8' })))).resolves.toMatchObject({ code: 'PYTHON_MISSING' });
-  await expect(install(await voiceSetup(root, pythonRun({ python: '3.13' })))).resolves.toMatchObject({ code: 'PYTHON_MISSING', error: expect.stringMatching(/3\.10 a 3\.12/) });
-  await expect(install(await voiceSetup(root, pythonRun({ pip: false })))).resolves.toMatchObject({ code: 'PIP_FAILED', error: expect.stringMatching(/PyTorch \(cpu\).*No matching distribution/) });
-  const verifyFails = await voiceSetup(root, pythonRun({ verify: false }));
-  await expect(install(verifyFails)).resolves.toMatchObject({ code: 'VERIFY_FAILED' });
-  expect(await exists(path.join(verifyFails.toolsDirectory, 'bin', 'contentlab-voice'))).toBe(false);
-  expect(await exists(path.join(verifyFails.toolsDirectory, 'bin', 'contentlab-voice.partial'))).toBe(false);
-});
-
-test('calibração guarda a velocidade medida e passa a ser usada na estimativa', async () => {
-  const root = await temp(); const setup = await voiceSetup(root, pythonRun());
-  await setup.recordCalibration('voxcpm2', { device: 'cpu', realtimeFactor: 28 });
-  await setup.recordCalibration('voxcpm2', { device: 'cpu', realtimeFactor: 26 });
-  expect((await setup.voicePlan()).estimate).toEqual({ realtimeFactor: 27, source: 'medido' });
-});
-
-test('runtime de voz aponta para o shim instalado e para a pasta de pesos, não para o nome do item', () => {
-  const setup = new SetupService({ toolsDirectory: '/ferramentas', platform: 'linux', arch: 'x64' });
-  expect(setup.voiceRuntime('voxcpm2')).toEqual({ runner: '/ferramentas/bin/contentlab-voice', modelPath: '/ferramentas/models/voxcpm2' });
-  expect(() => setup.voiceRuntime('ffmpeg')).toThrow(/desconhecido/);
-});
-
 test('Whisper aparece como um item só: motor + modelo, instalados juntos', async () => {
   const root = await temp(); const setup = await service(root, 'http://127.0.0.1:1/x');
   const byId = Object.fromEntries((await setup.status()).items.map(item => [item.id, item]));
@@ -294,14 +212,9 @@ test('Whisper aparece como um item só: motor + modelo, instalados juntos', asyn
   await Promise.all(jobs.map(job => setup.waitFor(job.id)));
 });
 
-test('modo econômico planeja RAM própria em CPU e marca a dependência selecionada', async () => {
-  const root = await temp();
-  const setup = new SetupService({ toolsDirectory: root, detectHardware: async () => cpuMachine(), run: fakeRun([]), statfsImpl: bigDisk });
-  setup.voiceMode = 'economy';
-  expect(await setup.voicePlan()).toMatchObject({ mode: 'economy', device: 'cpu', requiredBytes: 10.5 * GiB, status: 'ready', torch: null });
-  const status = await setup.status();
-  expect(status.items.find(item => item.id === 'voxcpm2-q8')).toMatchObject({ selected: true });
-  expect(status.items.find(item => item.id === 'voxcpm2').selected).toBe(false);
-  const standard = await setup.voicePlan({ mode: 'standard' });
-  expect(standard.requiredBytes).toBeGreaterThan((await setup.voicePlan()).requiredBytes);
+test('motor único tem plano privado e modo manual desativa síntese', async () => {
+ const root=await temp();const setup=new SetupService({toolsDirectory:root,detectHardware:async()=>cpuMachine(),run:fakeRun([]),statfsImpl:bigDisk});
+ expect(await setup.voicePlan()).toMatchObject({mode:'manual',status:'disabled'});
+ expect(await setup.voicePlan({mode:'omnivoice'})).toMatchObject({mode:'omnivoice',status:'ready',engine:'omnivoice-gguf'});
+ await expect(setup.install({ids:['voxcpm2'],consent:['voxcpm2']})).rejects.toMatchObject({code:'UNKNOWN_ITEM'});
 });

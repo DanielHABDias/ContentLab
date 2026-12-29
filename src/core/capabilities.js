@@ -10,7 +10,7 @@ export const FEATURES = {
   'narration.treatment': { label: 'Tratar e medir áudio da narração', requires: ['ffmpeg', 'ffprobe'] },
   'narration.ai': { label: 'Limpar a voz com IA', requires: ['deepfilternet'] },
   'narration.pauses': { label: 'Cortar pausas e respiros', requires: ['whisper-cli', 'silero-vad'] },
-  'voice.synthetic': { label: 'Gerar voz de IA local', requires: ['voxcpm2'] },
+  'voice.synthetic': { label: 'Gerar voz de IA local', requires: ['omnivoice-gguf'] },
   render: { label: 'Renderizar e validar o vídeo', requires: ['ffmpeg', 'ffprobe'] },
 };
 
@@ -39,6 +39,6 @@ export function stageBlock(stageId, items) {
 export function featureBlock(featureId, items) {
   const feature = FEATURES[featureId];
   if (!feature) throw new Error(`Recurso desconhecido: ${featureId}`);
-  const selectedVoice = featureId === 'voice.synthetic' && items.find(item => ['voxcpm2-q8', 'omnivoice-gguf'].includes(item.id) && item.selected);
+  const selectedVoice = featureId === 'voice.synthetic' && items.find(item => ['voice-disabled', 'omnivoice-gguf'].includes(item.id) && item.selected);
   return missingDependencies(selectedVoice ? [selectedVoice.id] : feature.requires, items);
 }

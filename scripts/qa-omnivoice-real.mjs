@@ -20,7 +20,7 @@ const transcript=process.env.CONTENTLAB_OMNIVOICE_TRANSCRIPT_FILE;
 if(Boolean(reference)!==Boolean(transcript))throw new Error('Informe referência autorizada e arquivo de transcrição correspondente, ou nenhum dos dois.');
 for(const name of ['ffmpeg','ffprobe'])execFileSync(name,['-version'],{stdio:'ignore'});
 const root=await mkdtemp(path.join(os.tmpdir(),'contentlab-omnivoice-real-'));
-const toolsDirectory=path.join(root,'tools');
+const toolsDirectory=process.env.CONTENTLAB_OMNIVOICE_TOOLS || path.join(root,'tools');
 const setup=new SetupService({toolsDirectory,catalog:defaultCatalog().filter(item=>['ffmpeg','ffprobe'].includes(item.id))});
 const app=new LocalApplicationService({dataDirectory:root,toolsDirectory,setup});
 const server=createContentLabServer({application:app});
@@ -34,7 +34,7 @@ async function api(route,input) {
 }
 try{
   const settings=await api('/settings');
-  await api('/settings/update',{baseRevision:settings.revision,voice:{mode:'omnivoice',privateTest:true,language:process.env.CONTENTLAB_OMNIVOICE_LANGUAGE==='English'?'English':'Portuguese',port:Number(process.env.VOICESTUDIO_PORT||3900)}});
+  await api('/settings/update',{baseRevision:settings.revision,voice:{mode:'omnivoice',privateTest:true,language:process.env.CONTENTLAB_OMNIVOICE_LANGUAGE==='English'?'English':'Portuguese',compute:process.env.CONTENTLAB_OMNIVOICE_COMPUTE==='cpu'?'cpu':'auto'}});
   const connection=await api('/voice/connect',{});
   if(!connection.ready)throw new Error(connection.issues.join('; '));
   console.log('Connection:',JSON.stringify(connection));

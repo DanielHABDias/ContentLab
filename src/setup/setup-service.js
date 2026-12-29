@@ -1,5 +1,5 @@
-import { OmniVoiceConnection } from '../audio/omnivoice-voice.js';
-import { voiceMode, OMNIVOICE_MODEL } from '../core/voice-modes.js';
+import { OmniVoiceRuntime } from '../audio/omnivoice-runtime.js';
+import { OMNIVOICE_MODEL } from '../core/voice-modes.js';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFile, chmod, mkdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
@@ -8,12 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { CATALOG_VERSION, appliesTo, artifactFor, defaultCatalog } from './dependency-catalog.js';
 import { SetupError, downloadVerified, verifiedFile } from './downloader.js';
-import { detectHardware, planVoiceRuntime } from './hardware.js';
+import { detectHardware, planOmniVoiceRuntime } from './hardware.js';
 
 const execFileAsync = promisify(execFile);
 const STATE_SCHEMA = 'contentlab-setup-v1';
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const INSTALLABLE = ['download', 'build', 'python'];
+const INSTALLABLE = ['download', 'build', 'omnivoice'];
 
 async function defaultRun(command, args, options = {}) {
   const { stdout, stderr } = await execFileAsync(command, args, { timeout: 10_000, maxBuffer: 8 * 1024 * 1024, ...options });
@@ -43,14 +43,6 @@ export class SetupService {
     return await stat(local).then(() => local, () => name);
   }
 
-  /** Executável (shim) e pasta de pesos de um runtime Python de voz instalado. */
-  voiceRuntime(id = 'voxcpm2') {
-    if (id === 'voxcpm2-q8') return { runtime: 'native', runner: path.join(this.toolsDirectory, 'bin/voxcpm2-cli'), modelPath: this.modelPath('voxcpm2-q8-base'), acousticPath: this.modelPath('voxcpm2-q8-acoustic') };
-    const item = this.catalog.find(entry => entry.id === id);
-    if (!item?.weights) throw new Error(`Runtime de voz desconhecido: ${id}`);
-    return { runner: path.join(this.toolsDirectory, item.destination), modelPath: path.join(this.toolsDirectory, item.weights.destination) };
-  }
-
   modelPath(id) {
     const item = this.catalog.find(entry => entry.id === id);
     return item?.destination ? path.join(this.toolsDirectory, item.destination) : null;
@@ -64,24 +56,11 @@ export class SetupService {
     const state = await this.#readState();
     const distro = await this.#distro();
     const hardware = await this.detectHardware().catch(() => null);
-    const plan = hardware ? planVoiceRuntime(hardware, { calibration: state.calibration?.voxcpm2 || null }) : null;
-    const items = await Promise.all(this.catalog.map(async item => {
-      const inspected = await this.#inspect(item, state);
-      const selected = item.id === voiceMode(this.voiceMode).dependency;
-      if (item.runtime === 'voice-q8') return { ...inspected, selected, runtime: hardware ? this.#plan(hardware, state, 'economy') : null };
-      if (item.runtime !== 'voice' || !plan) return inspected;
-      const recorded = state.items[item.id];
-      const withRuntime = { ...inspected, selected, runtime: plan };
-      if (plan.status === 'unsupported') return { ...withRuntime, ready: false, installable: false, problem: 'Este computador não comporta o modelo', reason: plan.reasons.join(' ') };
-      if (inspected.ready && recorded?.torchBuild && recorded.torchBuild !== plan.torchBuild) return { ...withRuntime, ready: false, installable: true, problem: `Instalado para ${recorded.device}; reinstale para usar ${plan.device}` };
-      return withRuntime;
-    }));
-    if (this.voiceMode === 'omnivoice') {
-      const connected = this.voiceSettings?.privateTest === true
-        ? await new OmniVoiceConnection({ port: this.voiceSettings.port }).inspect()
-        : { ready:false, issues:['Confirme a finalidade de teste privado nas Configurações.'] };
-      items.push({ id:'omnivoice-gguf', label:'VoiceStudio local (OmniVoice GGUF Q8_0)', group:'ai', description:'Motor local experimental: voz por design ou clonagem, só para testes privados não comerciais.', version:'0.6.3', license:'CC-BY-NC-4.0 + termos de componentes', origin:'https://github.com/debpalash/VoiceStudio/releases/tag/v0.6.3', selected:true, ready:connected.ready, required:false, installable:false, kind:'external', detected:connected.version, problem:connected.issues?.join(' '), manualSteps:'Instale/inicie a versão oficial 0.6.3, selecione Q8_0 e complete os termos. Em Configurações → Voz de IA, teste a conexão.' });
-    }
+    const items = await Promise.all(this.catalog.map(item=>this.#inspect(item,state)));
+    if(this.voiceMode==='omnivoice'){
+      const connected=await new OmniVoiceRuntime({toolsDirectory:this.toolsDirectory}).inspect();
+      items.push({id:'omnivoice-gguf',label:'OmniVoice GGUF Q8_0 nativo',group:'ai',description:'Motor independente de voz por design ou clonagem, teste privado.',version:'040c8b3',license:'MIT runtime; pesos CC-BY-NC-4.0 e termos do tokenizer',origin:'https://github.com/ServeurpersoCom/omnivoice.cpp',selected:true,ready:connected.ready&&this.voiceSettings?.privateTest===true,required:false,installable:true,consent:true,kind:'omnivoice',downloadBytes:945284608,problem:connected.issues?.join(' '),manualSteps:'Instala código MIT fixado e pesos Q8 verificados. Requer Git, CMake e compilador C++; Vulkan SDK opcional.'});
+    }else items.push({id:'voice-disabled',label:'Síntese de voz desativada',group:'ai',selected:true,ready:false,required:false,installable:false,manualSteps:'Gravação manual. Selecione OmniVoice apenas para teste privado.'});
     // Itens agrupados (ex.: Whisper = motor + modelo) aparecem como um só: o principal só fica
     // pronto quando todas as partes estão prontas, e o tamanho soma as partes.
     for (const item of items) {
@@ -144,7 +123,7 @@ export class SetupService {
   /** Basic narration dependencies follow the normal startup; face models remain opt-in. */
   async prepareNarration() {
     const state = await this.#readState();
-    const ids = ['deepfilternet', 'whisper-cli', voiceMode(this.voiceMode).dependency];
+    const ids = ['deepfilternet', 'whisper-cli'];
     const pending = [];
     for (const id of ids) {
       const item = this.catalog.find(entry => entry.id === id);
@@ -159,7 +138,7 @@ export class SetupService {
   /** Enfileira instalações. Itens que exigem consentimento precisam estar em `consent`. */
   async install({ ids = [], consent = [] } = {}) {
     await this.#distro();
-    const requested = ids.map(id => this.catalog.find(item => item.id === id) || (() => { throw new SetupError('UNKNOWN_ITEM', `Dependência desconhecida: ${id}`); })());
+    const requested = ids.map(id => (id==='omnivoice-gguf' && this.voiceMode==='omnivoice' && this.voiceSettings?.privateTest===true ? {id,kind:'omnivoice',label:'OmniVoice Q8 nativo',consent:true,version:'040c8b3'} : this.catalog.find(item => item.id === id)) || (() => { throw new SetupError('UNKNOWN_ITEM', `Dependência desconhecida: ${id}`); })());
     // Pedir o item principal instala também as partes que faltam, com o mesmo consentimento.
     const state = await this.#readState();
     const items = [];
@@ -222,8 +201,8 @@ export class SetupService {
   #start(item, id = `setup_${randomUUID().slice(0, 8)}`) {
     const job = { id, itemId: item.id, item, state: 'running', phase: 'Preparando', received: 0, total: artifactFor(item, this.platform, this.arch)?.size || null, error: null, code: null, controller: new AbortController(), startedAt: new Date().toISOString(), finishedAt: null };
     this.#jobs.set(id, job);
-    job.promise = (item.kind === 'build' ? this.#build(item, job) : item.kind === 'python' ? this.#python(item, job) : this.#fetch(item, job))
-      .then(async result => { if (item.runtime === 'face-model') { job.phase = 'Verificando inferência local'; await this.afterModelInstall?.(item); } job.state = 'completed'; if (job.total) job.received = job.total; job.phase = result.status === 'already-installed' ? 'Já estava instalado' : 'Instalado e verificado'; await this.#record(item, result); })
+    job.promise = (item.kind==='omnivoice' ? new OmniVoiceRuntime({toolsDirectory:this.toolsDirectory}).install({signal:job.controller.signal,onPhase:phase=>{job.phase=phase;},onProgress:({received,total})=>{job.received=received;job.total=total;}}) : item.kind === 'build' ? this.#build(item, job) : this.#fetch(item, job))
+      .then(async result => { if (item.runtime === 'face-model') { job.phase = 'Verificando inferência local'; await this.afterModelInstall?.(item); } job.state = 'completed'; if (job.total) job.received = job.total; job.phase = result.status === 'already-installed' ? 'Já estava instalado' : 'Instalado e verificado'; if(item.kind!=='omnivoice')await this.#record(item, result); })
       .catch(error => {
         if (job.controller.signal.aborted && job.controller.signal.reason === 'pause') { job.state = 'paused'; job.phase = 'Pausado; o progresso foi preservado'; return; }
         if (job.cancelRequested) { job.state = 'cancelled'; return; }
@@ -293,95 +272,13 @@ export class SetupService {
     return { status: 'installed', path: target, commit: item.source.commit };
   }
 
-  async #python(item, job) {
-    const signal = job.controller.signal;
-    const [minMajor, minMinor] = item.python.minimum;
-    const [maxMajor, maxMinor] = item.python.maximumExclusive || [99, 0];
-    const plan = item.runtime === 'voice' ? await this.voicePlan() : null;
-    if (plan?.status === 'unsupported') throw new SetupError('HARDWARE_UNSUPPORTED', `Este computador não comporta ${item.label}: ${plan.reasons.join(' ')}`, { plan });
-    let python = null;
-    for (const candidate of ['python3.12', 'python3.11', 'python3.10', 'python3', 'python']) {
-      try {
-        const { stdout } = await this.run(candidate, ['-c', 'import sys, venv, ensurepip; print("%d.%d" % sys.version_info[:2])'], { signal });
-        const [major, minor] = stdout.trim().split('.').map(Number);
-        const aboveMinimum = major > minMajor || (major === minMajor && minor >= minMinor);
-        const belowMaximum = major < maxMajor || (major === maxMajor && minor < maxMinor);
-        if (aboveMinimum && belowMaximum) { python = candidate; break; }
-      } catch { /* tenta o próximo */ }
-    }
-    if (!python) throw new SetupError('PYTHON_MISSING', `É necessário Python ${minMajor}.${minMinor} a ${maxMajor}.${maxMinor - 1} com venv. Instale com: ${this.#systemCommand(item) || 'o gerenciador do sistema'}`);
-    const target = path.join(this.toolsDirectory, item.destination);
-    const recorded = (await this.#readState()).items[item.id];
-    if (recorded && this.#current(item, recorded) && (!plan || recorded.torchBuild === plan.torchBuild) && await stat(target).then(() => true, () => false)) return { status: 'already-installed', path: target, torchBuild: recorded.torchBuild, device: recorded.device };
-
-    job.phase = 'Baixando pacote verificado';
-    const wheel = path.join(this.toolsDirectory, 'cache', item.wheel.filename);
-    await this.download({ ...item.wheel, destination: wheel, signal, onProgress: () => {} });
-
-    const environment = path.join(this.toolsDirectory, item.environment);
-    const environmentPython = path.join(environment, 'bin', 'python');
-    if (!(await stat(environmentPython).then(() => true, () => false))) {
-      job.phase = 'Criando ambiente Python isolado';
-      await this.run(python, ['-m', 'venv', environment], { signal, timeout: 10 * 60_000 });
-    }
-    const pip = ['-m', 'pip', 'install', '--disable-pip-version-check', '--no-input'];
-    if (plan) {
-      job.phase = `Instalando PyTorch para ${plan.device === 'cpu' ? 'CPU' : plan.torchBuild} (pode levar vários minutos)`;
-      try { await this.run(environmentPython, [...pip, ...plan.torch.packages, ...(plan.torch.index ? ['--index-url', plan.torch.index] : [])], { signal, timeout: 2 * 60 * 60_000, maxBuffer: 64 * 1024 * 1024 }); }
-      catch (error) { if (signal.aborted) throw error; throw new SetupError('PIP_FAILED', `Falha ao instalar o PyTorch (${plan.torchBuild}): ${tail(error.stderr || error.message)}`); }
-    }
-    job.phase = 'Instalando o pacote e dependências (pode levar vários minutos)';
-    try { await this.run(environmentPython, [...pip, wheel], { signal, timeout: 2 * 60 * 60_000, maxBuffer: 64 * 1024 * 1024 }); }
-    catch (error) { if (signal.aborted) throw error; throw new SetupError('PIP_FAILED', `Falha ao instalar pacotes Python: ${tail(error.stderr || error.message)}`); }
-
-    const adapter = path.join(environment, path.basename(item.adapter));
-    await copyFile(path.join(this.repositoryRoot, item.adapter), adapter);
-    const models = path.join(this.toolsDirectory, item.weights.destination);
-    job.phase = 'Baixando pesos na revisão fixada';
-    try { await this.run(environmentPython, [adapter, '--fetch-weights', '--model', models, '--revision', item.weights.revision], { signal, timeout: 2 * 60 * 60_000, maxBuffer: 16 * 1024 * 1024 }); }
-    catch (error) { if (signal.aborted) throw error; throw new SetupError('NETWORK', `Falha ao baixar os pesos: ${tail(error.stderr || error.message)}`, { resumable: true }); }
-
-    job.phase = 'Verificando instalação';
-    await mkdir(path.dirname(target), { recursive: true });
-    const partial = `${target}.partial`;
-    const script = [
-      '#!/bin/sh',
-      `# Gerado pelo Content Lab: ${item.label} ${item.version}, pesos ${item.weights.revision}, PyTorch ${plan?.torchBuild || 'padrão'}`,
-      `[ -n "$CONTENTLAB_VOICE_MODEL" ] || CONTENTLAB_VOICE_MODEL=${shellQuote(models)}`,
-      'export CONTENTLAB_VOICE_MODEL HF_HUB_OFFLINE=1',
-      `exec ${shellQuote(environmentPython)} ${shellQuote(adapter)} "$@"`,
-      '',
-    ].join('\n');
-    await writeFile(partial, script, { mode: 0o755 });
-    try { await this.run(partial, ['--check', '--model', models], { signal, timeout: 10 * 60_000 }); }
-    catch (error) { await rm(partial, { force: true }); if (signal.aborted) throw error; throw new SetupError('VERIFY_FAILED', `A instalação não passou na verificação: ${tail(error.stderr || error.message)}`); }
-    await rename(partial, target);
-    return { status: 'installed', path: target, torchBuild: plan?.torchBuild || null, device: plan?.device || null };
-  }
-
   /** Perfil de hardware atual e plano de execução da voz clonada. */
   async hardware() { return await this.detectHardware(); }
 
-  #plan(hardware, state, mode) {
-    if (mode === 'omnivoice') {
-      // Conservative initial CPU budget; backend manages its own Vulkan memory and fallback.
-      const GiB = 1024 ** 3, requiredBytes = 4 * GiB;
-      const {totalBytes, availableBytes} = hardware.memory;
-      const unsupported = totalBytes < requiredBytes + 1.5 * GiB;
-      const status = unsupported ? 'unsupported' : availableBytes < requiredBytes ? 'needs-free-memory' : 'ready';
-      const calibration = state.calibration?.[OMNIVOICE_MODEL];
-      return { engine:'omnivoice-gguf', mode, device:'auto', status, requiredBytes, availableBytes, memoryLimitBytes:Math.max(0, totalBytes - 1.5 * GiB), memoryGuard:'external', threads:Math.max(1, hardware.cpu.threads - 2), estimate:{ realtimeFactor:calibration?.realtimeFactor ?? null, source:calibration ? 'medido' : 'desconhecido até a primeira geração' }, reasons:status === 'ready' ? [] : ['OmniVoice GGUF: reserve inicialmente 4 GB de RAM livre, além do espaço para o sistema.'], warnings:['O backend local VoiceStudio controla CPU/Vulkan; não há teto rígido imposto pelo Content Lab.'] };
-    }
-    if (mode !== 'economy') return { ...planVoiceRuntime(hardware, { calibration: state.calibration?.voxcpm2 || null }), mode: 'standard' };
-    // Q8 roda em CPU; a margem inclui pesos, caches e decodificação acústica.
-    const cpu = { ...hardware, gpus: [] };
-    const plan = planVoiceRuntime(cpu, { requirements: { cpu: { memoryBytes: 10.5 * 1024 ** 3, referenceRealtimeFactor: 0, referenceThreads: 8 }, gpu: {} }, calibration: state.calibration?.['voxcpm2-q8-v1'] || null });
-    return { ...plan, mode: 'economy', warnings: plan.warnings.filter(warning => !warning.includes('bfloat16')), torch: null, torchBuild: null };
-  }
-
-  async voicePlan({ mode = this.voiceMode || 'standard' } = {}) {
-    const state = await this.#readState();
-    return this.#plan(await this.detectHardware(), state, mode);
+  async voicePlan({mode=this.voiceMode || 'manual'}={}) {
+    if(mode!=='omnivoice') return {engine:null,mode:'manual',status:'disabled',reasons:['Gravação manual está em uso. Selecione OmniVoice apenas para testes privados.'],estimate:{realtimeFactor:null}};
+    const state=await this.#readState();
+    return planOmniVoiceRuntime(await this.detectHardware(),{calibration:state.calibration?.[OMNIVOICE_MODEL]||null});
   }
 
   /** Guarda a velocidade real medida, para estimativas futuras desta máquina. */
@@ -396,7 +293,7 @@ export class SetupService {
 
   #current(item, recorded) {
     if (item.kind === 'build') return recorded.commit === item.source?.commit;
-    if (item.kind === 'python') return recorded.version === item.version && recorded.sha256 === item.wheel.sha256 && recorded.revision === item.weights.revision;
+    if (item.kind === 'manual') return recorded.version === item.version && recorded.sha256 === item.wheel.sha256 && recorded.revision === item.weights.revision;
     return recorded.sha256 === artifactFor(item, this.platform, this.arch)?.sha256;
   }
 
@@ -453,7 +350,7 @@ export class SetupService {
       }
     }
     if (item.kind === 'download') return artifact ? { ...info, ready: false, installable: true, problem: 'Não instalado' } : { ...info, ready: false, reason: `Sem download oficial para ${this.platform}-${this.arch}`, problem: 'Indisponível nesta plataforma' };
-    if (item.kind === 'build' || item.kind === 'python') return { ...info, ready: false, installable: true, problem: 'Não instalado' };
+    if (item.kind === 'build') return { ...info, ready: false, installable: true, problem: 'Não instalado' };
     if (item.kind === 'manual') return { ...info, ready: false, reason: 'Instalação manual', problem: 'Não encontrado' };
     return { ...info, ready: false, problem: 'Não encontrado no sistema' };
   }
@@ -503,7 +400,6 @@ function publicJob(job) {
 }
 
 function tail(value) { return `${value}`.trim().split(/\r?\n/).slice(-3).join(' ').slice(-400); }
-function shellQuote(value) { return `'${String(value).replaceAll("'", "'\\''")}'`; }
 
 function firstLine(value) { return `${value}`.split(/\r?\n/).find(Boolean)?.slice(0, 180) || 'disponível'; }
 

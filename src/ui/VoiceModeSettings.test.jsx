@@ -5,7 +5,7 @@ import {localApi} from './local-api.js';
 
 test('OmniVoice exige confirmação privada, persiste idioma/porta e permite testar ou iniciar o backend local', async()=>{
   const onSave=vi.fn();
-  const {rerender}=render(<VoiceModeSettings settings={{revision:1,voice:{mode:'standard'}}} onSave={onSave}/>);
+  const {rerender}=render(<VoiceModeSettings settings={{revision:1,voice:{mode:'manual'}}} onSave={onSave}/>);
   fireEvent.click(screen.getByRole('radio',{name:/OmniVoice GGUF Q8/i}));
   const save=screen.getByRole('button',{name:'Salvar modo de voz'});
   expect(save).toBeDisabled();

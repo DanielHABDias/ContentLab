@@ -1,12 +1,13 @@
 import { takeSegments, validateSegments } from '../audio/audio-edits.js';
-import { OmniVoiceVoice, OmniVoiceConnection, startLocalVoiceStudio } from '../audio/omnivoice-voice.js';
+import { OmniVoiceVoice } from '../audio/omnivoice-voice.js';
+import { OmniVoiceRuntime } from '../audio/omnivoice-runtime.js';
 import { voiceMode, VOICE_MODES, voiceIdentity, OMNIVOICE_SAMPLE_LIMIT, OMNIVOICE_REFERENCE_MAX, OMNIVOICE_PRESET, OMNIVOICE_MODEL } from '../core/voice-modes.js';
 import { copyFile, mkdir, mkdtemp, rm, stat, realpath, readFile, writeFile, rename } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { NarrationStore, VOICE_CHECK_PHRASE, VOICE_SAMPLE_LIMIT_SECONDS, VOICE_SAMPLE_TEXT, VoiceProfileStore, VoxCPMVoice, generationKey, measureAudio, normalizeTreatment, renderParts, scenesFromScript, toWav, treatParts } from '../audio/narration-service.js';
+import { NarrationStore, VOICE_CHECK_PHRASE, VOICE_SAMPLE_TEXT, VoiceProfileStore, generationKey, measureAudio, normalizeTreatment, renderParts, scenesFromScript, toWav, treatParts } from '../audio/narration-service.js';
 import os from 'node:os';
 import { processAlive, readLock, withProjectLock } from '../core/project-lock.js';
 import { LifecycleError } from './project-lifecycle.js';
@@ -26,7 +27,7 @@ const PREVIEW_SECONDS = 20;
 
 /**
  * Narração e voz (F17): takes gravados/importados, cortes e ordem não destrutivos,
- * tratamento com preview, montagem medida e voz clonada VoxCPM2 em fila por cena,
+ * tratamento com preview, montagem medida e voz clonada OmniVoice em fila por cena,
  * com cache e consentimento obrigatório. Usa a mesma fila de jobs da mídia.
  */
 export class NarrationOperations {
@@ -35,8 +36,8 @@ export class NarrationOperations {
     this.cleanVoice=voiceCleanup;this.noiseQueue=Promise.resolve();
     this.voiceFactory = voice || (async () => {
       const mode = voiceMode(app.settings.voice?.mode);
-      if (mode.id === 'omnivoice') return new OmniVoiceVoice({ settings:{...app.settings.voice}, tools:this.tools, planner:() => app.setup.voicePlan({mode:mode.id}), onMeasured:value => app.setup.recordCalibration(OMNIVOICE_MODEL, value) });
-      return new VoxCPMVoice({ ...app.setup.voiceRuntime(mode.dependency), tools: this.tools, planner: () => app.setup.voicePlan({ mode: mode.id }), onMeasured: value => app.setup.recordCalibration(mode.model, value) });
+      if (mode.id === 'omnivoice') return new OmniVoiceVoice({ settings:{...app.settings.voice}, toolsDirectory:app.setup.toolsDirectory, tools:this.tools, planner:() => app.setup.voicePlan({mode:mode.id}), onMeasured:value => app.setup.recordCalibration(OMNIVOICE_MODEL, value) });
+      throw new LifecycleError('OMNIVOICE_TEST_ONLY','Ative o OmniVoice somente para testes privados nas Configurações.');
     });
   }
 
@@ -45,23 +46,21 @@ export class NarrationOperations {
   get omni() { return this.app.settings.voice?.mode === 'omnivoice'; }
   async profileList() {
     if (this.omni) await this.profiles.ensureOmniPreset();
-    return (await this.profiles.list()).filter(profile => this.omni || profile.kind !== 'design');
+    return await this.profiles.list();
   }
   profileAvailable(profile) {
     if (profile.kind === 'design') return this.omni && profile.id === OMNIVOICE_PRESET.id;
-    return !this.omni || (profile.measures?.durationSeconds >= 3 && profile.measures?.durationSeconds <= OMNIVOICE_REFERENCE_MAX+.01);
+    return this.omni && (profile.measures?.durationSeconds >= 3 && profile.measures?.durationSeconds <= OMNIVOICE_REFERENCE_MAX+.01);
   }
   publicProfile(profile) { return {...publicProfile(profile), available:this.profileAvailable(profile)}; }
   async connect({ start = false } = {}) {
     await this.app.ready();
     if (!this.omni || this.app.settings.voice.privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY','Selecione o OmniVoice e confirme o teste privado nas Configurações.');
-    const port = this.app.settings.voice.port;
-    const connected = await new OmniVoiceConnection({port}).inspect();
-    if (connected.ready || start !== true) return connected;
-    return startLocalVoiceStudio({port});
+    return new OmniVoiceRuntime({toolsDirectory:this.app.setup.toolsDirectory}).inspect();
   }
   async #generationProfile(id) {
     if (id === OMNIVOICE_PRESET.id && this.omni) await this.profiles.ensureOmniPreset();
+    if (!this.omni || this.app.settings.voice.privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY','Ative o OmniVoice somente para testes privados.');
     const profile = await this.profiles.read(id);
     if (profile.kind !== 'design' && (!profile.consent?.granted || !profile.consent?.holder)) throw new LifecycleError('CONSENT_REQUIRED','Perfil sem consentimento do titular.');
     if (this.omni && profile.kind !== 'design') {
@@ -78,13 +77,6 @@ export class NarrationOperations {
     const profile=chooseNoiseProfile(await this.noise.list(),metadata);
     const processing=await this.cleanVoice({source,target,profileFile:profile?(await this.noise.file(profile.id)).file:null,deepFilter:await this.app.setup.toolPath('deep-filter'),...this.tools,signal});
     return {...processing,recipe:AUTOMATIC_RECIPE,profileId:profile?.id||null};
-  }
-  async #prepareReference(source,target,metadata){
-    const cleanup=await this.#cleanup(source,target,metadata);
-    const measured=await measureAudio(this.tools,target);
-    const gain=Number.isFinite(measured.integratedLufs)?Math.min(-23-measured.integratedLufs,-1-measured.truePeakDb):0;
-    if(Number.isFinite(gain)&&Math.abs(gain)>.005){const leveled=target+'.level.wav';try{await renderParts(this.tools.ffmpeg,[{file:target}],leveled,{filters:[`volume=${gain}dB`]});await rename(leveled,target);}finally{await rm(leveled,{force:true});}}
-    return {...cleanup,referenceGainDb:gain,pauseCuts:false};
   }
   noiseProfiles(){return this.noise.list();}
   noiseFile({profileId}){return this.noise.file(profileId);}
@@ -104,13 +96,13 @@ export class NarrationOperations {
       if (take.origin !== 'generated') return take;
       const scene = scenes.find(item => item.id === take.sceneId);
       const profile = profiles.find(item => item.id === take.profileId);
-      return { ...take, stale: !scene || !profile || generationKey({ model: voiceIdentity(this.app.settings.voice), profile, text: scene.text }) !== take.cacheKey };
+      return { ...take, stale: !scene || !profile || generationKey({ model: voiceIdentity(this.app.settings.voice) || take.model, profile, text: scene.text }) !== take.cacheKey };
     });
     return {
       narration: { ...session, takes },
       transcription: await this.transcriptionState(directory, project, session),
       // Por cena: duas cenas com o mesmo texto têm a mesma chave, mas cada uma precisa do próprio take.
-      scenes: scenes.map(scene => ({ ...scene, generated: Object.fromEntries(profiles.map(profile => [profile.id, takes.find(take => take.origin === 'generated' && take.sceneId === scene.id && take.cacheKey === generationKey({ model: voiceIdentity(this.app.settings.voice), profile, text: scene.text }))?.id || null])) })),
+      scenes: scenes.map(scene => ({ ...scene, generated: Object.fromEntries(profiles.map(profile => [profile.id, takes.find(take => take.origin === 'generated' && take.sceneId === scene.id && take.cacheKey === generationKey({ model: voiceIdentity(this.app.settings.voice) || take.model, profile, text: scene.text }))?.id || null])) })),
       profiles: profiles.map(profile => this.publicProfile(profile)),
       previewSeconds: PREVIEW_SECONDS,
     };
@@ -315,25 +307,7 @@ export class NarrationOperations {
     if(consent!==true||!String(holder||'').trim())throw Object.assign(new Error('Consentimento explícito do titular é obrigatório'),{code:'CONSENT_REQUIRED'});
     // VoiceStudio expects a short correctly transcribed, untreated prompt. Keep the
     // whole take but create a separate reference with explicitly selected boundaries.
-    if (this.omni) return this.#createOmniProfile({directory,takeId,sampleId,name,holder,consent,referenceText,referenceSelection});
-    let samplePath,originalSamplePath,sourcePath,cleanup,temporary;
-    try{
-      if(sampleId){
-        samplePath=this.#stagedSample(sampleId);const dir=path.dirname(samplePath);
-        const receipt=await readFile(path.join(dir,'sample.json'),'utf8').then(JSON.parse).catch(e=>{if(e.code==='ENOENT')return null;throw e;});
-        if(receipt?.cleanup?.recipe===AUTOMATIC_RECIPE){cleanup=receipt.cleanup;originalSamplePath=path.join(dir,'original.wav');if(/^incoming\.[a-z0-9]+$/.test(receipt.source))sourcePath=path.join(dir,receipt.source);}
-        else{temporary=path.join(dir,'prepared.wav');cleanup=await this.#prepareReference(samplePath,temporary);originalSamplePath=samplePath;samplePath=temporary;}
-      }else{
-        const store=await this.#store(directory),take=requireTake(await store.read(),takeId);
-        originalSamplePath=store.resolve(take.capture?take.original:take.file);sourcePath=store.resolve(take.original);
-        temporary=path.join(this.#stagingRoot(),randomUUID()+'.wav');await mkdir(this.#stagingRoot(),{recursive:true,mode:0o700});
-        if(take.cleanup?.recipe===AUTOMATIC_RECIPE){samplePath=store.resolve(take.file);cleanup={...take.cleanup,pauseCuts:false};}
-        else{cleanup=await this.#prepareReference(originalSamplePath,temporary,take.captureMetadata);samplePath=temporary;}
-      }
-      const profile=await this.profiles.create({name,holder,consent,referenceText,samplePath,originalSamplePath,sourcePath,cleanup,...this.tools});
-      if(sampleId)await rm(path.dirname(this.#stagedSample(sampleId)),{recursive:true,force:true});
-      return {profile:publicProfile(profile)};
-    }finally{if(temporary)await rm(temporary,{force:true});}
+    return this.#createOmniProfile({directory,takeId,sampleId,name,holder,consent,referenceText,referenceSelection});
   }
 
   async #createOmniProfile({directory,takeId,sampleId,name,holder,consent,referenceText,referenceSelection}) {
@@ -365,7 +339,7 @@ export class NarrationOperations {
   async voiceStudio() {
     await this.app.ready();
     const profiles = await this.profileList();
-    return { profiles: await Promise.all(profiles.map(async profile => ({ ...this.publicProfile(profile), clips: await this.#clipStore(profile).list() }))), recordedClips: await this.#clipStore().list(), noiseProfiles:await this.noise.list(), sampleText: VOICE_SAMPLE_TEXT, sampleLimitSeconds: this.omni ? OMNIVOICE_SAMPLE_LIMIT : VOICE_SAMPLE_LIMIT_SECONDS, referenceMaxSeconds: this.omni ? OMNIVOICE_REFERENCE_MAX : null, voiceMode: this.app.settings.voice?.mode || 'standard', checkPhrase: VOICE_CHECK_PHRASE };
+    return { profiles: await Promise.all(profiles.map(async profile => ({ ...this.publicProfile(profile), clips: await this.#clipStore(profile).list() }))), recordedClips: await this.#clipStore().list(), noiseProfiles:await this.noise.list(), sampleText: VOICE_SAMPLE_TEXT, sampleLimitSeconds: OMNIVOICE_SAMPLE_LIMIT, referenceMaxSeconds: OMNIVOICE_REFERENCE_MAX, voiceMode: this.app.settings.voice?.mode || 'manual', checkPhrase: VOICE_CHECK_PHRASE };
   }
 
   /** Uma geração de voz por vez: as cenas do projeto e a amostra de conferência disputam a mesma RAM. */
@@ -527,9 +501,9 @@ export class NarrationOperations {
       const original=path.join(directory,'original.wav');
       if(capture)await extractRawCapture({source:incoming,target:original,capture,...this.tools});else await toWav(this.tools.ffmpeg,incoming,original);
       const wav=path.join(directory,'amostra.wav');
-      const cleanup=this.omni ? (await copyFile(original,wav),{recipe:'raw-omnivoice-v1',pauseCuts:false}) : await this.app.activities.track(this.app.dataDirectory,'limpeza da referência de voz',()=>this.#prepareReference(original,wav,metadata));
+      const cleanup=(await copyFile(original,wav),{recipe:'raw-omnivoice-v1',pauseCuts:false});
       const measures=await measureAudio(this.tools,wav);
-      if(this.omni && measures.durationSeconds>120.015) throw new LifecycleError('OMNIVOICE_REFERENCE_LENGTH','Importe até 120 s da gravação, sem recorte automático.');
+      if(measures.durationSeconds>120.015) throw new LifecycleError('OMNIVOICE_REFERENCE_LENGTH','Importe até 120 s da gravação, sem recorte automático.');
       await writeFile(path.join(directory,'sample.json'),JSON.stringify({source:path.basename(incoming),metadata,cleanup}),{mode:0o600});await rm(path.join(directory,'failed.json'),{force:true});
       return {sampleId,measures,cleanup};
     }catch(e){await writeFile(path.join(directory,'failed.json'),JSON.stringify({error:e.message}),{mode:0o600});e.details={...e.details,sampleId};throw e;}
@@ -576,12 +550,12 @@ export class NarrationOperations {
   }
 
   /**
-   * Gera a narração das cenas do roteiro com a voz clonada do perfil (VoxCPM2, consentimento
+   * Gera a narração das cenas do roteiro com a voz clonada do perfil (OmniVoice, consentimento
    * obrigatório). Retorna um job; cenas já geradas com o mesmo texto e perfil vêm do cache.
    */
   async generate({ path: directory, profileId, sceneIds, privateTest }) {
     await this.app.requireFeature('voice.synthetic');
-    if (this.omni && privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY','Confirme que esta geração é para teste privado não comercial.');
+    if (!this.omni || privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY','Confirme que esta geração é para teste privado não comercial.');
     if (this.jobs.list({ projectPath: directory }).some(job => job.kind === 'voice.generate' && ['queued', 'running'].includes(job.state))) throw new LifecycleError('VOICE_BUSY', 'Este projeto já tem uma geração de voz na fila; aguarde ou cancele');
     if (!profileId) throw new LifecycleError('VOICE_PROFILE_REQUIRED', 'Escolha um perfil de voz: grave a sua voz em “Minha voz” antes de gerar a narração');
     const project = await readProjectDirectory(directory);
@@ -603,11 +577,11 @@ export class NarrationOperations {
       const results = [];
       for (const [index, scene] of scenes.entries()) {
         if (combined.aborted) throw Object.assign(new Error('Cancelado'), { code: 'CANCELLED' });
-        const cacheKey = generationKey({ model: voice.model || VoxCPMVoice.model, profile, text: scene.text });
+        const cacheKey = generationKey({ model: voice.model || voiceIdentity(this.app.settings.voice), profile, text: scene.text });
         const sameKey = (await store.read()).takes.filter(take => take.origin === 'generated' && take.cacheKey === cacheKey);
         const existing = sameKey.find(take => take.sceneId === scene.id);
         if (existing) { results.push({ sceneId: scene.id, status: 'cached', takeId: existing.id }); continue; }
-        const extra = { sceneId: scene.id, profileId: profile.id, cacheKey, model: voice.model || VoxCPMVoice.model, ...(voice instanceof OmniVoiceVoice ? { usage:'private-noncommercial-test', sourceEngine:'VoiceStudio 0.6.3 OmniVoice GGUF Q8_0' } : {}) };
+        const extra = { sceneId: scene.id, profileId: profile.id, cacheKey, model: voice.model || voiceIdentity(this.app.settings.voice), ...(voice instanceof OmniVoiceVoice ? { usage:'private-noncommercial-test', sourceEngine:'OmniVoice.cpp 040c8b3 GGUF Q8_0' } : {}) };
         // Mesmo texto já gerado em outra cena: reaproveita o áudio, mas a cena ganha o próprio take.
         const twin = sameKey.find(take => take.original || take.file);
         if (twin) {

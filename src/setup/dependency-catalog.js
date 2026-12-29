@@ -9,11 +9,9 @@ import { faceModelCatalog } from '../face-swap/models.js';
  * - runtime:  o próprio Node em execução.
  * - download: arquivo único baixado para `.tools/`, verificado por SHA-256.
  * - build:    código-fonte em commit fixo compilado localmente para `.tools/bin`.
- * - python:   ambiente Python isolado em `.tools/venvs` com pacote de SHA-256 fixado,
- *             PyTorch escolhido pelo hardware e pesos numa revisão fixada do Hugging Face.
  */
 
-export const CATALOG_VERSION = 2;
+export const CATALOG_VERSION = 3;
 
 const ffmpegCommands = {
   apt: 'sudo apt install ffmpeg',
@@ -96,42 +94,6 @@ export function defaultCatalog() {
         'linux-x64': { url: 'https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl', size: 36417296, sha256: '70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da' },
       },
       destination: 'bin/deep-filter', executable: true,
-    },
-    {
-      id: 'voxcpm2-q8', label: 'VoxCPM2 econômico (Q8)', group: 'ai', kind: 'build', required: false, consent: true, platforms: ['linux', 'darwin'],
-      description: 'O mesmo VoxCPM2 com a parte de linguagem compactada. Executa em CPU sem PyTorch. Instala o motor e os dois arquivos de pesos (3,55 GB).', version: 'e1047e121ee8',
-      runtime: 'voice-q8', bundle: ['voxcpm2-q8-base', 'voxcpm2-q8-acoustic'],
-      license: 'MIT (motor), Apache-2.0 (pesos)', origin: 'https://github.com/tc-mb/llama.cpp-omni',
-      source: { repository: 'https://github.com/tc-mb/llama.cpp-omni.git', commit: 'e1047e121ee83cfa70865c0e4d7ebfb858c2cc69' },
-      buildRequirements: ['git', 'cmake', 'c++'], estimatedBytes: 600 * 1024 ** 2,
-      buildTarget: 'voxcpm2-cli', cmakeArgs: ['-DBUILD_SHARED_LIBS=OFF', '-DGGML_NATIVE=OFF', '-DGGML_CUDA=OFF', '-DGGML_METAL=OFF', '-DGGML_VULKAN=OFF', '-DLLAMA_BUILD_TESTS=OFF'],
-      systemCommands: { apt: 'sudo apt install git cmake build-essential', dnf: 'sudo dnf install git cmake gcc-c++ make', pacman: 'sudo pacman -S git cmake base-devel', brew: 'xcode-select --install && brew install cmake' },
-      destination: 'bin/voxcpm2-cli', executable: true,
-    },
-    {
-      id: 'voxcpm2-q8-base', label: 'Pesos VoxCPM2 Q8', group: 'ai', kind: 'download', required: false, consent: true, partOf: 'voxcpm2-q8', version: '169f64d8b98b',
-      description: 'Parte de linguagem compactada em 8 bits.', license: 'Apache-2.0', origin: 'https://huggingface.co/DennisHuang648/VoxCPM2-GGUF',
-      artifacts: { any: { url: 'https://huggingface.co/DennisHuang648/VoxCPM2-GGUF/resolve/169f64d8b98bbaab1761e4ca3a83e6af653456cc/VoxCPM2-BaseLM-Q8_0.gguf', size: 1727309920, sha256: '0113177abd11303503bf0b705e1613ec5f0a8508cc74a7dfd0f99312b962a962' } },
-      destination: 'models/voxcpm2-q8/VoxCPM2-BaseLM-Q8_0.gguf', executable: false,
-    },
-    {
-      id: 'voxcpm2-q8-acoustic', label: 'Pesos acústicos VoxCPM2', group: 'ai', kind: 'download', required: false, consent: true, partOf: 'voxcpm2-q8', version: '169f64d8b98b',
-      description: 'Parte acústica mantida em 16 bits.', license: 'Apache-2.0', origin: 'https://huggingface.co/DennisHuang648/VoxCPM2-GGUF',
-      artifacts: { any: { url: 'https://huggingface.co/DennisHuang648/VoxCPM2-GGUF/resolve/169f64d8b98bbaab1761e4ca3a83e6af653456cc/VoxCPM2-Acoustic-F16.gguf', size: 1825096352, sha256: '5bde898488ad635ff55d24da53543768fa33d5e5cdc538ce190e5ef831038e85' } },
-      destination: 'models/voxcpm2-q8/VoxCPM2-Acoustic-F16.gguf', executable: false,
-    },
-    {
-      id: 'voxcpm2', label: 'VoxCPM2 (voz clonada)', group: 'ai', kind: 'python', required: false, consent: true, platforms: ['linux', 'darwin'],
-      description: 'Clona a sua voz a partir de uma amostra com o texto lido. Venceu o teste às cegas com a voz do usuário. A variante (CPU, NVIDIA, AMD, Apple) é escolhida pelo hardware.', version: '2.0.3',
-      detect: { command: 'contentlab-voice', args: ['--version'] }, tool: 'contentlab-voice', runtime: 'voice',
-      license: 'Apache-2.0', origin: 'https://huggingface.co/openbmb/VoxCPM2',
-      python: { minimum: [3, 10], maximumExclusive: [3, 13] },
-      wheel: { url: 'https://files.pythonhosted.org/packages/f5/50/76e912427684f7e71d443d9542802ad33df8764ef3bba954b96feeab41ba/voxcpm-2.0.3-py3-none-any.whl', size: 88270, sha256: '24da58a30d094a9e9a7ead450ae9cffda0d31eaeba620b61ad99179dd87e486b', filename: 'voxcpm-2.0.3-py3-none-any.whl' },
-      weights: { repository: 'openbmb/VoxCPM2', revision: '7936080b41163874f38610f46f438e2c0757f9fd', destination: 'models/voxcpm2' },
-      adapter: 'tools/voxcpm/contentlab_voice.py', environment: 'venvs/voxcpm2',
-      estimatedBytes: Math.round(7.5 * 1024 ** 3),
-      systemCommands: { apt: 'sudo apt install python3 python3-venv', dnf: 'sudo dnf install python3', pacman: 'sudo pacman -S python', zypper: 'sudo zypper install python3', brew: 'brew install python@3.12' },
-      destination: 'bin/contentlab-voice', executable: true,
     },
   ];
 }
