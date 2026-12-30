@@ -7,12 +7,12 @@ description: "Quando o usuário solicitar Content Lab, use esta entrada para pre
 
 O app é local e neutro: marca, personagem e regra editorial vêm do canal. Usar as ferramentas do MCP; nunca editar `project.json` ou a timeline à mão. O Content Lab não publica.
 
-O plugin carrega um conjunto compacto. Se faltar uma ferramenta, procure com `contentlab_tools` usando `query`, ative com `activate` pelo nome exato e atualize a lista. Ativar não executa a ação.
+Se faltar uma ferramenta no conjunto compacto, procure com `contentlab_tools` usando `query`, ative com `activate` pelo nome exato.
 
 ## Começar ou retomar
 
 1. `contentlab_status`. Se necessário, confira `contentlab_dir`, Node 22+ e `npm run doctor` na raiz (para vídeo, `npm run doctor -- --only=ffmpeg,ffprobe`). Consulte o README para instalação autorizada. Prepare apenas dependências da tarefa (Whisper para transcrição). Se fechado, `contentlab_start`. Só habilite `prepareNarration` quando necessário e autorizado.
-2. **Projeto novo:** uma pergunta só: automático até o render (`mode: "autonomous"`) ou etapa por etapa (`mode: "review"`). Depois `project_create`.
+2. **Projeto novo:** pedido automático → `mode: "autonomous"`; padrão `review`. `project_create`.
 3. **Retomada:** `project_list` com `busca` pelo ID de produção ou título e `limit: 10`, depois `project_get`. Anotar caminho, etapa, revisão, pedidos e aprovações.
 4. `contentlab_open` com o `path`, para a pessoa acompanhar.
 
@@ -25,11 +25,11 @@ Quem narra **não** se decide aqui; fica para a etapa Narração.
 | Ideia, título, roteiro | `creative_write`; depois `script_get` e `script_edit` | `project_get` não aponta `missing` |
 | Mídia | `media_import_files`, `media_import_url`, `character_import`, `job_wait` | direitos confirmados e arquivos abertos |
 | Narração | `voice_options`, `project_flow_set`, `narration_generate` ou gravação no app, `narration_assemble` | WAV final montado **e** `narration_transcribe` concluído |
-| Edição | `motion_knowledge`, `scene_register` + `scene_render` quando houver cena autoral; `narration_transcript` quando houver voz, `motion_components` opcionais, `motion_plan_get`, `motion_layer_edit`, `motion_plan_set`, `motion_preview` | prévias conferidas |
+| Edição | `motion_knowledge`, `scene_register` + `scene_render` quando houver cena autoral; `narration_transcript` quando houver voz, `motion_components` opcionais, `motion_plan_get`, `motion_layer_edit`, `motion_plan_set`, `motion_preview` | [prancha](references/pipeline.md): `motion_preview_get`, `motion_preview_approve` em review |
 | Render | `render_start` | ver abaixo |
 | Entrega | `deliverable_build`, `project_export` | MP4 assistido |
 
-- **Aprovação:** em `review`, `stage_wait_decision`; usar `stage_approve` com `userApproved: true` só quando a pessoa aprovar no chat. Em `autonomous`, `stage_approve` direto. Silêncio não aprova.
+- **Aprovação:** em `review`, mostre a prancha real antes do render, regenere após mudanças; `stage_wait_decision`; usar `stage_approve` com `userApproved: true` só quando a pessoa aprovar no chat. Em `autonomous`, `stage_approve` direto. Silêncio não aprova.
 - **Voz de IA:** confira `voice_options`. OmniVoice: BF16 (bfloat16) padrão; F32/FP32 só se escolhido pela pessoa (voice_precision_set). 48 passos, seed 42. Preset e clone, teste privado não comercial; confirme antes de `narration_generate privateTest: true`. Priorize fala natural, pontuação, ritmo e pausas; sem reações artificiais por padrão. Use [laughter]/[sigh] com parcimônia; [surprise-ah]/[question-en] só se indispensáveis, teste trecho curto (podem exagerar volume/timbre). [voice: whisper] é experimental. Veja voice_options para tokens aceitos. Colchetes visuais não são narrados; emoção livre não é suportada. Sem perfil disponível, gravação manual.
 - **Transcrição:** montar não transcreve. O áudio final precisa de Whisper `large-v3` completo antes de aprovar Narração ou editar. Falha preserva o áudio: corrigir e repetir.
 - **Conflito de revisão:** reler, recalcular, tentar de novo. Nunca sobrescrever o que a pessoa mudou.
@@ -43,7 +43,7 @@ Prepare roteiro, metadados, thumbnails, voz, mídias e código de cada projeto. 
 
 `render_start` só põe na fila. Avisar e **encerrar o turno**, mesmo no automático. Sem acompanhar porcentagem, criar monitor ou prometer avisar. Quando a pessoa voltar, um `job_status`: se terminou, assistir ao MP4; senão, informar e encerrar.
 
-A fila é global e roda um trabalho por vez: `queue_list`, `queue_cancel`, `queue_cancel_all`, `queue_clear_history` (preserva ativos).
+Fila global, um trabalho por vez: `queue_list`, `queue_cancel`, `queue_cancel_all`, `queue_clear_history` (preserva ativos).
 
 `queue_shutdown` controla desligar o PC 5 min após concluir toda a fila. Só arme (`action: arm, userApproved: true`) se a pessoa pedir expressamente; jamais por inferência ou em fluxo automático. `status` consulta e `disarm` cancela. Começa OFF a cada sessão; falha, cancelamento ou fechamento desarmam. Novo trabalho reinicia a espera.
 

@@ -94,7 +94,8 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 | `stage_wait_decision`, `stage_approve`, `stage_request_changes` | Aprovação humana ou do agente. Ver as regras abaixo |
 | `media_import_files`, `media_import_url`, `media_generate_slides` | Mídias próprias ou licenciadas, ou um slide por cena do roteiro quando não há filmagem |
 | `voice_options`, `narration_generate`, `narration_assemble` | Perfis de voz, precisão selecionada (BF16 padrão/FP32 opcional por voice_precision_set), motor local e geração/montagem; OmniVoice BF16/FP32 experimental exige finalidade privada não comercial. Tempo variável por hardware, texto e dispositivo |
-| `motion_components`, `motion_kit`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | [Camadas livres](MOTION.md), presets e prévia por segundos. `motion_plan_auto` opcional grava um plano. |
+| `motion_components`, `motion_kit`, `motion_plan_get`, `motion_plan_set`, `motion_preview` | [Camadas livres](MOTION.md), presets e prancha numerada sem MP4. `motion_plan_auto` opcional grava um plano. |
+| `motion_preview_get`, `motion_preview_approve` | Retorna PNG nativo MCP por página/quadro (ou metadados); aprovação explícita e vinculada ao conteúdo atual. |
 | `motion_knowledge` | Busca, leitura, grafo e persistência local de conhecimento editorial; preferências por escopo. |
 | `motion_kit` (filtros) | Sem parâmetros: índice com nome e uso de cada cena. `cenas: ["evidencia"]`: props, exemplo, som e variantes. `grupo`: compara cenas de uma função. `partes`: regras, sons, fundos, poses, extras, transicoes, thumbnail, posts. `completo: true`: catálogo inteiro, só para manutenção |
 | `character_import` | Importa o personagem do projeto: pasta com PNGs de poses e `catalogo.json` (pose, gesto, tons), com direitos confirmados. Vira mídia com papel `character`. Sem personagem, o plano não tem aparte nem a cena `personagem`. `dryRun` confere sem gravar |
@@ -137,7 +138,7 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 12. Quando você voltar ao chat: `job_status` uma vez → conferir o render se concluído → retomar a revisão e a entrega
 13. `deliverable_build` e `project_export` (ZIP)
 
-**Jeito principal (modo composição, [MOTION.md](MOTION.md)):** depois do passo 8, rode `narration_transcribe` + `job_wait`, `motion_components`, `motion_plan_set`, `motion_preview` (abra os PNG) e siga para o passo 10; o passo 9 não é usado.
+**Jeito principal (modo composição, [MOTION.md](MOTION.md)):** depois do passo 8, rode `narration_transcribe` + `job_wait`, `motion_components`, `motion_plan_set`, `motion_preview`, `motion_preview_get` (mostre a página/quadro real); no modo revisão use `motion_preview_approve` após OK explícito, antes de aprovar a edição e seguir para o passo 10; o passo 9 não é usado.
 
 Modo antigo, de clips na timeline ([ESTILO_HQ.md](ESTILO_HQ.md)): no passo 6 importe imagens do assunto com direitos (`media_import_files`), uma faixa licenciada com papel música e chame `audio_library` para os SFX; depois do passo 8 rode `narration_transcribe` + `job_wait`; no passo 9 use `scene_list` e `timeline_auto_assemble` com `scenes: "auto"` (ou a sua lista), `music: true` e `sfx: true`; renderize Shorts em `full-hd` para sair em 1080×1920.
 
@@ -169,3 +170,12 @@ Se o Whisper falhar ou faltar dependência, a montagem de áudio permanece salva
 ### Tempos da fila
 
 `queue_list` e `job_status` retornam `estimatedSeconds`, `remainingSeconds`, `estimateSource` (hardware, heuristica, historico ou progresso), `createdAt`, `startedAt`, `finishedAt`, `elapsedSeconds` e `durationSeconds` real. São segundos; timestamps ISO 8601. Valores desconhecidos são null. A estimativa é aproximada, não um prazo; a duração real exclui espera na fila e mede a tentativa efetivamente executada. Depois de interrupção sem término observado, não inventa duração.
+
+
+### Prancha de revisão antes do render
+
+`motion_preview({path})` devolve `boardId`, `revision`, `visualFingerprint`, `frames` (number, frame, seconds, beatId, scene, arquivo PNG) e `pages`. A amostra cobre toda a timeline (até 24 beats, até oito por página). `motion_preview_get({path,boardId,page:1})` devolve PNG nativo MCP mais metadados; use `number:2` para o quadro 2, ou `metadataOnly:true` para listar. O cliente pode abrir os PNGs locais se não exibir o bloco de imagem; não confunda o caminho com uma imagem entregue no chat. Mostre os quadros ao usuário e aguarde mudanças/OK quando o projeto estiver em review. Corrija fonte, mídia ou plano, gere nova prancha e mostre a nova versão; o servidor rejeita acesso/aprovação de uma prancha desatualizada. A revisão global meramente administrativa não invalida a identidade visual. Para zoom em tempos específicos, `seconds` produz inspeção pontual, não aprovação da amostra representativa.
+
+`motion_preview_approve({path,boardId,userApproved:true})` só após decisão humana; no modo review (ou pausa explícita na edição) o render direto e enfileirado são bloqueados sem prancha atual aprovada. No automático, não existe pausa por prancha; ela é opcional para revisão interna. A edição continua sendo alterada pela fonte, nunca pintando o PNG.
+
+No pipeline de cenas TSX independentes, `checkpoint:"authored-board"` apresenta PNGs das fontes antes de gerar os MP4s autorais. Os tempos são locais; o board tem `kind:"authored"` e não é a composição final. Após OK, reenvie o mesmo pipeline com `narrationSource:"assembled"` e revisão atual. O motor compõe então uma prancha real de revisão; se os quadros correspondentes tiverem similaridade visual SSIM ≥ 0,985, conserva o OK anterior; caso contrário, exige a revisão das diferenças antes do render final. Se fontes autorais dependem de outras cenas como mídia, a prévia antecipada não substitui a mídia necessária; a prancha da composição real ainda precede o render final. O modo automático não cria estas pausas.

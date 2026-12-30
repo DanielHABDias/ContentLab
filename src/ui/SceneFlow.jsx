@@ -57,6 +57,7 @@ export function SceneFlow({ details, outputs, approvalProps, manualEditor, mcpFi
   const active = Boolean(manifest?.active);
   const [openId, setOpenId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [boardBusy, setBoardBusy] = useState(false);
   const [error, setError] = useState('');
   const [manual, setManual] = useState(false);
   const [columns, setColumns] = useState(4);
@@ -81,9 +82,28 @@ export function SceneFlow({ details, outputs, approvalProps, manualEditor, mcpFi
   const hasCurrentRender = Boolean(outputs?.renders?.some(item => renderSuffix.test(item.name)));
   const { stage, missing = [], busy, agentWaiting, onApprove, onRequestChanges } = approvalProps || {};
   const open = Boolean(stage) && ['active', 'changes_requested', 'invalidated'].includes(stage.state);
-  const blocker = advanceBlocker({ rows, active, hasCurrentRender, missing, open });
+  const reviewBoard = details.project.mode === 'review' || details.project.pauseAt?.includes('edit');
+  const board = outputs?.board;
+  const boardCurrent = Boolean(board?.current && board.representative);
+  const blocker = reviewBoard
+    ? !boardCurrent ? 'Gere a prancha atual antes do render' : missing.length ? `Falta: ${missing.join(', ')}` : !open ? 'Esta etapa não está aberta para aprovação' : null
+    : advanceBlocker({ rows, active, hasCurrentRender, missing, open });
+  const generateBoard = async () => {
+    setBoardBusy(true); setError('');
+    try { await localApi.productionMotionPreview({ path: projectPath, baseRevision: revision }); }
+    catch (issue) { setError(issue.message); }
+    finally { setBoardBusy(false); }
+  };
+  const approveBoard = async () => {
+    setBoardBusy(true); setError('');
+    try {
+      if (reviewBoard && !board.approved) await localApi.productionMotionPreviewApprove({ path: projectPath, boardId: board.boardId, userApproved: true });
+      await onApprove();
+    } catch (issue) { setError(issue.message); }
+    finally { setBoardBusy(false); }
+  };
   const duration = beats.length ? Math.max(...beats.map(beat => beat.at + beat.duration)) : 0;
-  const busyNow = submitting || active;
+  const busyNow = submitting || active || boardBusy;
 
   const move = event => {
     const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }; if (!keys[event.key]) return;
@@ -100,10 +120,18 @@ export function SceneFlow({ details, outputs, approvalProps, manualEditor, mcpFi
   return <section className={`workflow-card scene-flow-card ${details.project.aspectRatio === '9:16' ? 'portrait-flow' : ''}`} aria-labelledby="scene-flow-title">
     <div className="section-title"><div><h2 id="scene-flow-title">Cenas</h2><span>{clock(duration)} · {plural(beats.length, 'cena', 'cenas')}. As prévias aparecem aqui conforme ficam prontas.</span></div>
       <div className="take-actions">{!mcpFirst && manualToggle}
-        <button type="button" className="button primary" disabled={busyNow} onClick={() => start()}>Gerar prévias</button></div></div>
+        {reviewBoard && <button type="button" className="button primary" disabled={busyNow} onClick={generateBoard}>{boardBusy ? 'Gerando prancha…' : 'Gerar prancha'}</button>}
+        <button type="button" className={reviewBoard ? 'button quiet' : 'button primary'} disabled={busyNow} onClick={() => start()}>{reviewBoard ? 'Gerar prévias em vídeo' : 'Gerar prévias'}</button></div></div>
     <div className="scene-progress"><progress max={beats.length || 1} value={completed} aria-label="Cenas prontas"/><strong>{completed} de {beats.length} prontas</strong></div>
     <p className="sr-only" role="status" aria-live="polite">{`${completed} de ${beats.length} cenas prontas${active ? ', prévias em andamento' : ''}`}</p>
     {error && <p role="alert" className="notice error">{error}</p>}
+    {reviewBoard && <section aria-label="Prancha de revisão">
+      <h3>Prancha de revisão antes do render</h3>
+      {board?.current ? <><p className="hint">Quadros reais da revisão {board.revision}, {board.frameCount} amostras. Use os números para pedir mudanças; não é uma prévia de movimento.</p>
+        {board.pages.map(page => <a key={page.number} href={outputUrl(projectPath, 'previas/boards/' + board.boardId + '/' + page.name, board.createdAt)} target="_blank" rel="noreferrer"><img width="100%" loading="lazy" src={outputUrl(projectPath, 'previas/boards/' + board.boardId + '/' + page.name, board.createdAt)} alt={`Prancha: quadros ${page.firstFrame} a ${page.lastFrame}`}/></a>)}
+        {!board.representative && <p className="notice">Esta é uma inspeção pontual; gere uma prancha representativa para aprovar.</p>}
+      </> : <p className="hint">{board ? 'Prancha desatualizada. Gere novamente.' : 'Gere quadros reais antes de aprovar o render.'}</p>}
+    </section>}
     <ol ref={listRef} className="scene-flow" aria-label="Fluxo de cenas" onKeyDown={move} style={{ '--cols': columns }}>
       {beats.map((beat, index) => {
         const row = rows[index]; const state = row.state; const stale = Boolean(row.stale);
@@ -139,9 +167,9 @@ export function SceneFlow({ details, outputs, approvalProps, manualEditor, mcpFi
     {!mcpFirst && manualPanel}
     {approvalProps && <div className={`scene-footer ${agentWaiting?.stageId === stage?.id ? 'agent-waiting' : ''}`}>
       {agentWaiting?.stageId === stage?.id && <span className="agent-note" role="status"><Sparkles size={14} aria-hidden="true"/> A IA está esperando você revisar. Aprovar ou pedir mudanças avisa a IA; você também pode responder pelo chat.</span>}
-      <p id="advance-why" className={blocker ? 'hint' : 'hint ok'}>{blocker || 'Tudo pronto: cenas e render final desta revisão.'}</p>
+      <p id="advance-why" className={blocker ? 'hint' : 'hint ok'}>{blocker || (reviewBoard ? 'Prancha atual pronta para sua aprovação.' : 'Tudo pronto: cenas e render final desta revisão.')}</p>
       <div className="take-actions"><button type="button" className="button quiet" onClick={onRequestChanges} disabled={busy}><MessageSquareText size={17}/> Pedir mudanças</button>
-        <button type="button" className="button primary" aria-disabled={Boolean(blocker) || busy} aria-describedby="advance-why" onClick={() => { if (!blocker && !busy) onApprove(); }}><Check size={17}/> Aprovar cenas e ir para a Revisão</button></div></div>}
+        <button type="button" className="button primary" aria-disabled={Boolean(blocker) || busy || boardBusy} aria-describedby="advance-why" onClick={() => { if (!blocker && !busy && !boardBusy) reviewBoard ? approveBoard() : onApprove(); }}><Check size={17}/> {reviewBoard ? 'Aprovar prancha e ir para a Revisão' : 'Aprovar cenas e ir para a Revisão'}</button></div></div>}
     {mcpFirst && <><div className="take-actions">{manualToggle}</div>{manualPanel}</>}
   </section>;
 }

@@ -20,6 +20,7 @@ import { CustomSceneOperations } from './custom-scene-operations.js';
 import { PostOperations } from './post-operations.js';
 import { PipelineOperations } from './pipeline-operations.js';
 import { ProductionOperations } from './production-operations.js';
+import { needsMotionBoard } from './motion-board.js';
 import { BrandDocs } from './brand-docs.js';
 import { ActivityTracker, LifecycleError, SystemOpener, SystemTrash } from './project-lifecycle.js';
 import { ProjectRegistry, readProjectDirectory } from './project-registry.js';
@@ -331,6 +332,10 @@ export class LocalApplicationService {
       const project = await readProjectDirectory(absolute);
       if (project.revision !== baseRevision) throw Object.assign(new Error(`Conflito de revisão: esperado ${baseRevision}, atual ${project.revision}`), { code: 'REVISION_CONFLICT', details: { expected: baseRevision, actual: project.revision, compare: { title: project.title, stageStates: project.stages.map(({ id, state, revision }) => ({ id, state, revision })) } } });
       for (const item of actions || [action]) {
+        if (item?.type === 'stage.approve' && item.stageId === 'edit' && needsMotionBoard(project)) {
+          if ((actions || [action]).length !== 1) throw new LifecycleError('MOTION_BOARD_APPROVAL_REQUIRED', 'Aprove a edição da prancha atual em uma operação separada.');
+          await this.productionOps.motionBoard.assertApproved(absolute, project);
+        }
         if (item?.type === 'stage.approve' && ['narration', 'edit'].includes(item.stageId) && (project.narrationMediaId || project.media.some(media => media.role === 'narration'))) {
           const { transcription } = await this.narrationOps.state({ path: absolute });
           if (transcription.status !== 'ready') throw new LifecycleError('WORDS_MISSING', 'Conclua a montagem e a transcrição palavra por palavra antes de aprovar a narração ou concluir a edição');
@@ -572,6 +577,8 @@ export class LocalApplicationService {
   productionMotionAuto(input) { return this.productionOps.motionPlanAuto(input); }
   productionMotionSet(input) { return this.productionOps.motionPlanSet(input); }
   productionMotionPreview(input) { return this.productionOps.motionPreview(input); }
+  productionMotionPreviewGet(input) { return this.productionOps.motionPreviewGet(input); }
+  productionMotionPreviewApprove(input) { return this.productionOps.motionPreviewApprove(input); }
   productionScenePreview(input) { return this.productionOps.scenePreview(input); }
   productionOutputs(input) { return this.productionOps.outputs(input); }
   productionOutputFile(input) { return this.productionOps.outputFile(input); }
@@ -666,7 +673,12 @@ export class LocalApplicationService {
   setupCancel({ jobId }) { return this.setup.cancel(jobId); }
   async setupOnboarding({ choice }) { return { onboarding: await this.setup.setOnboarding(choice) }; }
 
-  #renderWithOwnedCache(project, { projectPath, ...options }) {
+  async #renderWithOwnedCache(project, { projectPath, reviewBoardFingerprint, ...options }) {
+    if (needsMotionBoard(project)) {
+      const board = await this.productionOps.motionBoard.status(projectPath);
+      if (!reviewBoardFingerprint || !board?.current || !board.approved || board.visualFingerprint !== reviewBoardFingerprint)
+        throw new LifecycleError('MOTION_BOARD_APPROVAL_REQUIRED', 'A prancha mudou depois do envio à fila. Aprove a edição atual e envie novamente.');
+    }
     const root = segmentCacheRoot(this.dataDirectory);
     const output = path.resolve(options.output);
     if (output === root || output.startsWith(root + path.sep)) throw new Error('Escolha uma pasta de entrega fora do cache');
@@ -678,13 +690,14 @@ export class LocalApplicationService {
     await this.requireFeature('render');
     await this.ready();
     const stored = await readProjectDirectory(directory);
+    const approvedBoard = await this.productionOps.motionBoard.assertApproved(directory, stored);
     const project = { ...stored, media: await Promise.all(stored.media.map(async item => ({ ...item, uri: (await this.resolveMediaPath(item)) || item.uri }))) };
     // Modo composição: narração, tempos das palavras e trilha vão junto no pedido (o render roda fora do projeto).
     if (project.motion?.beats?.length) project.motionInputs = await this.productionOps.motionInputs(directory, project);
     const targetDirectory = outputDirectory ? path.resolve(outputDirectory) : this.settings.roots.renderOutput || path.join(path.resolve(directory), 'output');
     await mkdir(targetDirectory, { recursive: true });
     const output = path.join(targetDirectory, `${project.id}-r${project.revision}.mp4`);
-    return await this.activities.track(directory, 'render', signal => this.workScheduler.run({ id: `direct_${randomUUID()}`, signal, run: () => this.#renderWithOwnedCache(project, { output, signal, projectPath: directory }) }), { cancellable: true });
+    return await this.activities.track(directory, 'render', signal => this.workScheduler.run({ id: `direct_${randomUUID()}`, signal, run: () => this.#renderWithOwnedCache(project, { output, signal, projectPath: directory, reviewBoardFingerprint: approvedBoard?.visualFingerprint }) }), { cancellable: true });
   }
 
   async renderPresets({ path: directory }) {
@@ -696,7 +709,7 @@ export class LocalApplicationService {
   async enqueueRender({ path: directory, outputDirectory, presetId = 'full-hd', aspectRatio }) {
     if (this.mediaOps.jobs.hasPipeline(directory) && !this.workScheduler.ownsChildSlot()) throw new LifecycleError('PROJECT_BUSY', 'Uma produção encadeada está reservando este projeto.');
     await this.requireFeature('render'); await this.ready();
-    const stored = await readProjectDirectory(directory); const presets = await this.renderPresets({ path: directory });
+    const stored = await readProjectDirectory(directory); const approvedBoard = await this.productionOps.motionBoard.assertApproved(directory, stored); const presets = await this.renderPresets({ path: directory });
     if (aspectRatio && aspectRatio !== stored.aspectRatio) throw new LifecycleError('INVALID_RENDER_PRESET', `O projeto está em ${stored.aspectRatio}; altere a proporção na timeline antes de renderizar em ${aspectRatio}`);
     const preset = presets.presets.find(item => item.id === presetId); if (!preset) throw new LifecycleError('INVALID_RENDER_PRESET', 'Preset de render inválido');
     const project = { ...stored, media: await Promise.all(stored.media.map(async item => ({ ...item, uri: (await this.resolveMediaPath(item)) || item.uri }))) };
@@ -704,7 +717,7 @@ export class LocalApplicationService {
     if (project.motion?.beats?.length) project.motionInputs = await this.productionOps.motionInputs(directory, project);
     const targetDirectory = outputDirectory ? path.resolve(outputDirectory) : this.settings.roots.renderOutput || path.join(path.resolve(directory), 'output'); await mkdir(targetDirectory, { recursive: true });
     const output = await availableFile(path.join(targetDirectory, `${project.id}-r${project.revision}-${preset.id}.mp4`), this.renderOutputReservations);
-    return await this.renderQueue.enqueue(project, { output, scale: preset.scale }, { projectPath: directory, presetId });
+    return await this.renderQueue.enqueue(project, { output, scale: preset.scale, reviewBoardFingerprint: approvedBoard?.visualFingerprint }, { projectPath: directory, presetId });
   }
 
   faceSwapSelect(input) { return this.faceSwap.select(input); }

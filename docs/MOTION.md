@@ -49,7 +49,7 @@ Posts estáticos 1:1 (carrossel, divulgação de vídeo, quiz e enquete) usam a 
 3. `narration_generate` e `narration_assemble`, cada um com `job_wait`.
 4. `narration_transcribe` com `job_wait`: tempos de cada palavra, para os beats e a legenda.
 5. `motion_plan_auto`: gera os beats e grava no projeto. Devolve um resumo (beats, média, cenas, mídias) e avisos.
-6. `motion_preview`: um PNG por beat em `output/previas/`. Abra as imagens e confira o que aparece em cada beat.
+6. `motion_preview`: prancha numerada de PNGs da composição real, em `output/previas/boards/<boardId>/`, sem vídeo final. Amostra até 24 beats distribuídos do começo ao fim; `motion_preview_get` devolve cada página ou quadro como imagem MCP, número, beat e tempo. No modo review, mostre a prancha representativa (sem `seconds`), receba o OK e use `motion_preview_approve` com o `boardId` mostrado. Depois `stage_approve` da edição e `render_start`. Alterações ao plano, câmera, mídias, proporção ou tempos invalidam a aprovação: edite a fonte da cena indicada e apresente nova prancha. Quadros não certificam fluidez, som ou sincronização dinâmica: use clipes de prévia quando necessário e confira o vídeo final.
 7. `motion_kit` e `motion_plan_set`: o agente ajusta os beats, por exemplo:
    - mais cenas da obra onde a fala cita algo;
    - uma `formula` no princípio;

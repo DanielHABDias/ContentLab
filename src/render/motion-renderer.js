@@ -22,7 +22,7 @@ async function dependencyVersions(root) {
 }
 const here = import.meta.url.startsWith('file:') ? path.dirname(fileURLToPath(import.meta.url)) : path.join(process.cwd(), 'src/render');
 export const KIT_ENTRY = path.resolve(here, '../motion/kit/index.ts');
-const KIT_ASSETS = path.resolve(here, '../../assets/kit');
+export const KIT_ASSETS = path.resolve(here, '../../assets/kit');
 const SIZES = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080], '4:5': [1080, 1350] };
 const LOUDNESS_TARGET = -14;
 export const renderIncrementalWav = (renderMedia, options, outputLocation) => renderMedia({ ...options, scale: Math.min(options.scale, 0.5), codec: 'wav', outputLocation });
@@ -72,8 +72,8 @@ export class MotionRenderer {
   constructor(root, { ffmpeg = 'ffmpeg', ffprobe = 'ffprobe' } = {}) { this.root = path.resolve(root); this.ffmpeg = ffmpeg; this.ffprobe = ffprobe; this.bundles = new Map(); }
 
   /** Frames de prévia (PNG) em segundos escolhidos, sem áudio: para o agente conferir o visual antes do render. */
-  async stills(project, { seconds, directory, scale = 0.5 }) {
-    return this.render(project, { stills: { seconds, directory }, scale, output: null });
+  async stills(project, { seconds, directory, scale = 0.5, signal }) {
+    return this.render(project, { stills: { seconds, directory }, scale, output: null, signal });
   }
 
   /** Clipes de revisão da composição, sem recortar/recriar o plano nem normalizar cada trecho. */
@@ -193,11 +193,12 @@ export class MotionRenderer {
       const serveUrl = await bundle({ entryPoint: KIT_ENTRY, outDir: path.join(work, 'bundle'), publicDir, enableCaching: true, onProgress: () => {} });
       const inputProps = scaled;
       const chromiumOptions = chromium(plan);
+      const browserExecutable = stills ? process.env.CONTENTLAB_BROWSER_EXECUTABLE || undefined : undefined;
       diagnostics?.phase('selectComposition');
-      const composition = await selectComposition({ serveUrl, id: 'KitMotion', inputProps, chromiumOptions, logLevel: 'error' });
+      const composition = await selectComposition({ serveUrl, id: 'KitMotion', inputProps, chromiumOptions, browserExecutable, logLevel: 'error' });
       if (stills) {
         const { renderStill } = await import('@remotion/renderer'); await mkdir(stills.directory, { recursive: true }); const files = [];
-        for (const second of stills.seconds) { const file = path.join(stills.directory, `previa-${String(Math.round(second * 10)).padStart(5, '0')}.png`); await renderStill({ serveUrl, composition, frame: Math.min(composition.durationInFrames - 1, Math.max(0, Math.round(second * fps))), output: file, inputProps, scale, chromiumOptions, logLevel: 'error' }); files.push(file); }
+        for (const [index, second] of stills.seconds.entries()) { signal?.throwIfAborted(); const file = path.join(stills.directory, `still-${index}.png`); await renderStill({ serveUrl, composition, frame: Math.min(composition.durationInFrames - 1, Math.max(0, Math.round(second * fps))), output: file, inputProps, scale, chromiumOptions, browserExecutable, logLevel: 'error' }); files.push(file); }
         return { status: 'completed', files };
       }
       if (sceneClips) {

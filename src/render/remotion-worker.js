@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bundle } from '@remotion/bundler';
-import { renderFrames, renderMedia, selectComposition } from '@remotion/renderer';
+import { renderFrames, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 
 const request = JSON.parse(await readFile(process.argv[2], 'utf8'));
 const entry = path.join(request.workDirectory, 'entry.tsx');
@@ -14,8 +14,13 @@ const serveUrl = await bundle({ entryPoint: entry, outDir: path.join(request.wor
   webpackOverride: config => ({ ...config, resolve: { ...config.resolve, modules: [modules, ...(config.resolve?.modules || ['node_modules'])] } }),
 });
 const chromiumOptions = { gl: 'swangle' };
-const composition = await selectComposition({ serveUrl, id: 'ContentLabComponent', inputProps: request.props, chromiumOptions, logLevel: 'error' });
-if (request.mode === 'video') {
+const browserExecutable = request.mode === 'still' ? process.env.CONTENTLAB_BROWSER_EXECUTABLE || undefined : undefined;
+const composition = await selectComposition({ serveUrl, id: 'ContentLabComponent', inputProps: request.props, chromiumOptions, browserExecutable, logLevel: 'error' });
+if (request.mode === 'still') {
+  await renderStill({ serveUrl, composition, inputProps: request.props, frame: request.frame,
+    output: request.output, scale: request.scale || 0.5, chromiumOptions, browserExecutable,
+    timeoutInMilliseconds: 30_000, logLevel: 'error' });
+} else if (request.mode === 'video') {
   await renderMedia({ serveUrl, composition, inputProps: request.props, codec: 'h264', audioCodec: 'aac',
     outputLocation: request.output, scale: request.scale || 1, chromiumOptions, concurrency: 2,
     timeoutInMilliseconds: 30_000, logLevel: 'error' });
