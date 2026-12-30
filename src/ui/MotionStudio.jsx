@@ -14,6 +14,7 @@ function useOutputs(projectPath, revision) {
   useEffect(() => {
     if (!projectPath) return undefined;
     let active = true;
+    setOutputs(null);
     const load = () => localApi.productionOutputs(projectPath).then(value => active && setOutputs(value)).catch(() => {});
     load(); const timer = window.setInterval(load, 4000);
     return () => { active = false; window.clearInterval(timer); };
@@ -61,8 +62,8 @@ export function MotionPanel({ details, approvalProps, manualEditor, mcpFirst = f
   const originals = beats.filter(beat => beat.props?.som).length;
   const previews = outputs?.previews || [];
   const previewFrames = previews.length > 0 && <><div className="section-title"><div><h3>Quadros de prévia</h3><span>{previews.length} quadros gerados antes do render</span></div><FolderButton projectPath={projectPath} folder="previas" label="Abrir pasta das prévias"/></div>
-    {mcpFirst && <p className="hint">Os quadros não têm revisão identificada. Confira os clipes e o render da revisão atual antes de aprovar.</p>}
-    <ul className="preview-grid">{previews.map(item => <li key={item.name}><a href={outputUrl(projectPath, item.name, item.modifiedAt)} target="_blank" rel="noreferrer"><img loading="lazy" src={outputUrl(projectPath, item.name, item.modifiedAt)} alt={`Prévia em ${clock(item.second)}`}/></a><small>{clock(item.second)}</small></li>)}</ul></>;
+    {mcpFirst && !outputs?.board && <p className="hint">Os quadros não têm revisão identificada. Confira os clipes e o render da revisão atual antes de aprovar.</p>}
+    <ul className="preview-grid">{previews.map(item => <li key={item.name}><a href={outputUrl(projectPath, item.name, item.modifiedAt)} target="_blank" rel="noreferrer"><img loading="lazy" src={outputUrl(projectPath, item.name, item.modifiedAt)} alt={`Prévia em ${clock(item.second)}`}/></a><small>{item.number ? '#' + item.number + ' · ' : ''}{clock(item.second)}</small></li>)}</ul></>;
   return <>
     <SceneFlow details={details} outputs={outputs} approvalProps={approvalProps} manualEditor={manualEditor} mcpFirst={mcpFirst}/>
     <section className={`workflow-card motion-panel ${details.project.aspectRatio === '9:16' ? 'portrait-previews' : ''}`} aria-labelledby="motion-title">
@@ -81,4 +82,33 @@ export function MotionPanel({ details, approvalProps, manualEditor, mcpFirst = f
       {mcpFirst && previewFrames}
     </section>
   </>;
+}
+
+
+/** A registered TSX source can be reviewed before its intermediate MP4 exists.
+ * Approving these samples never approves the full edit in the app. */
+export function AuthoredBoardPanel({ details, readOnly }) {
+  const { path: projectPath, project } = details;
+  const outputs = useOutputs(projectPath, project.revision);
+  const board = outputs?.authoredBoard;
+  const [approvedId, setApprovedId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!board?.current || board.kind !== 'authored') return null;
+  const approved = board.approved || approvedId === board.boardId;
+  const approve = async () => {
+    setBusy(true);setError('');
+    try {
+      const result = await localApi.productionMotionPreviewApprove({ path: projectPath, boardId: board.boardId, userApproved: true });
+      if (result.approved) setApprovedId(board.boardId);
+    } catch (error) {setError(error.message);}
+    finally {setBusy(false);}
+  };
+  return <section className="workflow-card" aria-label="Prancha das cenas autorais">
+    <h2>Prancha das cenas autorais</h2>
+    <p className="hint">{board.note} Use os números para pedir mudanças antes do render das cenas.</p>
+    {board.pages.map(page => <a key={page.number} href={outputUrl(projectPath, 'previas/boards/' + board.boardId + '/' + page.name, board.createdAt)} target="_blank" rel="noreferrer"><img width="100%" loading="lazy" src={outputUrl(projectPath, 'previas/boards/' + board.boardId + '/' + page.name, board.createdAt)} alt={`Quadros autorais ${page.firstFrame} a ${page.lastFrame}`}/></a>)}
+    {error && <p role="alert" className="notice error">{error}</p>}
+    {!readOnly && <button className="button primary" disabled={busy || approved} onClick={approve}>{approved ? 'Prancha autoral aprovada; retome a produção no chat' : 'Aprovar prancha das fontes'}</button>}
+  </section>;
 }

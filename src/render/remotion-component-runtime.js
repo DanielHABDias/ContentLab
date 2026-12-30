@@ -68,6 +68,32 @@ export class RemotionComponentRuntime {
     } finally { await rm(temporary, { recursive: true, force: true }); }
   }
 
+  /** Same registered source, props, duration, fps and canvas as renderScene.
+   * Produce one actual source frame without rendering any intermediate video. */
+  async renderSceneStill({ componentId, props: values = {}, media = {}, fps, durationInFrames, width, height, frame, output, scale = 0.5, signal }) {
+    const manifest = await this.registry.inspect(componentId);
+    if (!Number.isInteger(frame) || frame < 0 || frame >= durationInFrames) throw new Error('Quadro da cena fora da duração.');
+    await mkdir(this.root, { recursive: true });
+    const temporary = await mkdtemp(path.join(os.tmpdir(), 'contentlab-scene-still-'));
+    const partial = path.join(temporary, 'frame.png');
+    try {
+      const publicDir = path.join(temporary, 'public');
+      const props = await stageAssets(sanitizeProps(manifest.propsSchema, values), media, publicDir);
+      const request = path.join(temporary, 'request.json');
+      await writeFile(request, JSON.stringify({ mode: 'still', sourcePath: manifest.sourcePath, exportName: manifest.exportName,
+        props, publicDir, fps, durationInFrames, width, height, frame, scale, output: partial, workDirectory: temporary }));
+      await runWorker(request, { timeoutMs: this.timeoutMs, memoryMb: Math.max(this.memoryMb, 2048), signal, cacheDirectory: this.root });
+      const result = await stat(partial);
+      if (!result.isFile() || result.size < 32) throw new Error('Remotion não produziu PNG.');
+      signal?.throwIfAborted();
+      await copyFile(partial, output);
+      return { output, frame, fps };
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      throw componentError(componentId, error.message);
+    } finally { await rm(temporary, { recursive: true, force: true }); }
+  }
+
   async #render({ manifest, layer, plan, output, signal }) {
     await mkdir(path.dirname(output), { recursive: true });
     const temporary = await mkdtemp(path.join(os.tmpdir(), 'contentlab-remotion-'));
@@ -162,7 +188,7 @@ export function mediaRefs(props) {
 function runWorker(request, { timeoutMs, memoryMb, signal, cacheDirectory }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new DOMException('Cancelado', 'AbortError'));
-    const child = spawn(process.execPath, [`--max-old-space-size=${memoryMb}`, worker, request], { cwd: cacheDirectory, env: { ...Object.fromEntries(['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA'].filter(key => process.env[key]).map(key => [key, process.env[key]])), PATH: process.env.PATH || '', HOME: process.env.HOME || os.homedir(), TMPDIR: process.env.TMPDIR || os.tmpdir(), NODE_ENV: 'production' }, detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(process.execPath, [`--max-old-space-size=${memoryMb}`, worker, request], { cwd: cacheDirectory, env: { ...Object.fromEntries(['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'CONTENTLAB_BROWSER_EXECUTABLE'].filter(key => process.env[key]).map(key => [key, process.env[key]])), PATH: process.env.PATH || '', HOME: process.env.HOME || os.homedir(), TMPDIR: process.env.TMPDIR || os.tmpdir(), NODE_ENV: 'production' }, detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = ''; let settled = false;
     child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-12_000); });
     const signalChild = kind => { try { process.kill(process.platform === 'win32' ? child.pid : -child.pid, kind); } catch { try { child.kill(kind); } catch { /* processo já terminou */ } } };

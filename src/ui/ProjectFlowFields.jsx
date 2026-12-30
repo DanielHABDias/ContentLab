@@ -18,6 +18,6 @@ export function flowSummary({ mode, narrationBy = null }) {
 export function ProjectFlowFields({ preset, onPreset, name = 'flow' }) {
   return <fieldset><legend>Como produzir</legend>
     <label><input type="radio" name={`${name}-preset`} checked={preset === 'auto'} onChange={() => onPreset('auto')}/> Tudo automático<span className="option-hint">A IA vai da ideia ao render e entrega o projeto pronto. Você revisa no fim e pode voltar em qualquer etapa. Para só por direitos, consentimento ou custo. Nunca publica.</span></label>
-    <label><input type="radio" name={`${name}-preset`} checked={preset === 'review'} onChange={() => onPreset('review')}/> Etapa por etapa<span className="option-hint">Ao fim de cada etapa a IA espera. Você aprova no app ou responde no chat, e ela segue.</span></label>
+    <label><input type="radio" name={`${name}-preset`} checked={preset === 'review'} onChange={() => onPreset('review')}/> Etapa por etapa<span className="option-hint">Ao fim de cada etapa a IA espera. Você também aprova a prancha de quadros antes do render.</span></label>
   </fieldset>;
 }

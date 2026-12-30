@@ -91,3 +91,8 @@ jobs:
         env:
           CONTENTLAB_PIPELINE_REAL_RENDER: '1'
         run: npm test -- src/server/pipeline-operations.test.js
+
+      - name: Prancha real MCP antes do render e invalidação da aprovação
+        env:
+          CONTENTLAB_BOARD_REAL_RENDER: '1'
+        run: npm test -- src/server/motion-board.test.js

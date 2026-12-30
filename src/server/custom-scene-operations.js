@@ -49,6 +49,23 @@ export class CustomSceneOperations {
     return { ...manifest, mode: 'authored-tsx', hint: 'Use scene_render para gerar mídia de qualquer composição; scene_add é opcional na timeline sem beats.' };
   }
 
+  /** Real sampled frame of an immutable TSX registration, before expensive MP4 rendering. */
+  async preview({ project, componentId, props, durationSeconds, frame, output, signal }) {
+    const manifest = await this.app.components.inspect(componentId);
+    const cleanProps = sanitizeProps(manifest.propsSchema, props);
+    for (const key of Object.keys(props)) if (!Object.hasOwn(manifest.propsSchema, key)) throw new Error('Prop não declarada no schema: ' + key);
+    const media = {};
+    for (const id of mediaRefs(cleanProps)) {
+      const item = project.media.find(asset => asset.id === id);
+      if (!item || item.rights === 'pending') throw new Error('Mídia ausente ou com direitos pendentes: ' + id);
+      media[id] = { source: (await this.app.resolveMediaPath(item)) || item.uri, sha256: item.sha256 };
+    }
+    const fps = project.timeline.fps;
+    const durationInFrames = Math.max(1, Math.round(fps * durationSeconds));
+    const { width, height } = CANVASES[project.aspectRatio];
+    return this.app.componentRuntime.renderSceneStill({ componentId, props, media, fps, durationInFrames, width, height, frame, output, signal });
+  }
+
   async render(input) {
     const { path: directory, componentId, props, durationSeconds, scale } = sceneRenderSchema.parse(input);
     await this.app.requireFeature('render');

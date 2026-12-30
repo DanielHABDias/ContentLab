@@ -116,7 +116,7 @@ test('preferência MCP-first do workspace chega à revisão de motion sem gravar
     fireEvent.click(await screen.findByText('Ferramentas avançadas'));
     fireEvent.click(screen.getByLabelText('Apresentação MCP-first'));
     fireEvent.click(screen.getByRole('button', { name: /continuar/i }));
-    const advance = await screen.findByRole('button', { name: /Aprovar cenas e ir para a Revisão/ });
+    const advance = await screen.findByRole('button', { name: /Aprovar prancha e ir para a Revisão/ });
     const manual = screen.getByRole('button', { name: /Editar manualmente/ });
     expect(Boolean(advance.compareDocumentPosition(manual) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(localApi.runProjectAction).not.toHaveBeenCalled();
@@ -174,7 +174,7 @@ test.each([
 
 
 test('cria projeto real pela API e abre o workflow', async () => {
-  localApi.createProject.mockResolvedValue(realDetails()); render(<App/>); await screen.findByText(/nenhum projeto recente/i); fireEvent.click(screen.getByRole('button', { name: /novo projeto/i })); fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Meu projeto' } }); fireEvent.click(screen.getByRole('button', { name: /criar projeto/i })); expect(await screen.findByRole('heading', { name: 'Meu projeto' })).toBeInTheDocument(); expect(localApi.createProject).toHaveBeenCalledWith(expect.objectContaining({ title: 'Meu projeto', type: 'long', mode: 'autonomous', pauseAt: [] })); expect(localApi.createProject.mock.calls[0][0]).not.toHaveProperty('narrationBy');
+  localApi.createProject.mockResolvedValue(realDetails()); render(<App/>); await screen.findByText(/nenhum projeto recente/i); fireEvent.click(screen.getByRole('button', { name: /novo projeto/i })); fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Meu projeto' } }); fireEvent.click(screen.getByRole('button', { name: /criar projeto/i })); expect(await screen.findByRole('heading', { name: 'Meu projeto' })).toBeInTheDocument(); expect(localApi.createProject).toHaveBeenCalledWith(expect.objectContaining({ title: 'Meu projeto', type: 'long', mode: 'review', pauseAt: [] })); expect(localApi.createProject.mock.calls[0][0]).not.toHaveProperty('narrationBy');
 });
 
 test('configurar persiste e continuar abre a etapa real', async () => {

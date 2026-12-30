@@ -5,6 +5,7 @@ import { scenesFromScript } from '../audio/narration-service.js';
 import { motionPlanSchema } from '../core/contracts.js';
 import { mediaRefs } from '../render/motion-renderer.js';
 import { readProjectDirectory } from './project-registry.js';
+import { needsMotionBoard } from './motion-board.js';
 import { resolveAnchorTemplate, validateAnchorTemplate, replaceSceneAliases, estimateAuthoredDurations } from './pipeline-anchors.js';
 
 const fail = (message, code = 'PIPELINE_INVALID') => Object.assign(new Error(message), { code });
@@ -165,8 +166,18 @@ export class PipelineOperations {
     const alignment = { mediaId, language: args.language, words: words.length, durationSeconds: audioSeconds };
     steps['Alinhar plano'] = alignment; report('Plano alinhado');
     if (args.stopAfter === 'alignment' || !await approve('narration')) return review('narration', { alignment, alignedPlan: aligned.plan });
+    let authoredBoard = null;
+    if ((project.mode === 'review' || project.pauseAt?.includes('edit')) && aligned.authoredScenes.length) {
+      report('Preparar prancha de cenas autorais');
+      authoredBoard = await this.app.productionOps.motionBoard.authored({ path: directory, aligned: {...aligned,audioSeconds}, signal });
+      if (authoredBoard && !authoredBoard.approved) {
+        steps['Prancha autoral'] = { boardId: authoredBoard.boardId, revision: authoredBoard.revision, frameCount: authoredBoard.frameCount };
+        return review('edit', { alignment, revision: (await current()).revision, board: authoredBoard, checkpoint: 'authored-board', hint: 'Aprove a prancha autoral e reenvie o mesmo pipeline com narrationSource:assembled. Depois, confira a composição completa se divergir.' });
+      }
+    }
     const aliases = {};
     for (const scene of aligned.authoredScenes) {
+      if (authoredBoard?.approved) await this.app.productionOps.motionBoard.assertAuthoredSources(directory, authoredBoard);
       const result = await runChild('Cena autoral ' + scene.alias, () => this.app.customScenes.render({ path: directory, componentId: scene.componentId, durationSeconds: scene.durationSeconds, props: replaceSceneAliases(scene.props, aliases), scale: 1 }));
       aliases[scene.alias] = result.mediaRef;
     }
@@ -179,8 +190,26 @@ export class PipelineOperations {
       const saved = await this.app.productionOps.motionPlanSet({ path: directory, plan, baseRevision: before.revision });
       expectedMotion = JSON.stringify(saved.plan);
     }
-    if (args.stopAfter === 'edit' || !await approve('edit')) return review('edit', { alignment, revision: (await current()).revision });
-    if (!await approve('review')) return review('review', { alignment, revision: (await current()).revision });
+    const boardRequired = needsMotionBoard(await current());
+    if (boardRequired) {
+      report('Preparar prancha de revisão');
+      let board = await this.app.productionOps.motionBoard.status(directory);
+      if (!board?.current || !board.representative) board = await this.app.productionOps.motionPreview({ path: directory, baseRevision: (await current()).revision, signal });
+      steps['Prancha'] = { boardId: board.boardId, revision: board.revision, frameCount: board.frameCount };
+      if (!board.approved && authoredBoard?.approved && await this.app.productionOps.motionBoard.carryAuthoredApproval(directory, authoredBoard, board)) board = await this.app.productionOps.motionBoard.status(directory);
+      report('Prancha pronta');
+      if (!board.approved || args.stopAfter === 'edit') return review('edit', { alignment, revision: (await current()).revision, board });
+      // The human already approved these sampled visuals. This is not a new
+      // decision; carry the same approval to the edit stage. Leave the review
+      // stage open for the final rendered video (not a second pre-render gate).
+      const p = await current(); const edit = p.stages.find(stage => stage.id === 'edit');
+      if (edit.state !== 'approved') await this.app.runProjectAction({ path: directory, baseRevision: p.revision, action: { type:'stage.approve', stageId:'edit', expectedRevision:edit.revision, author:'usuário (prancha aprovada)' } });
+    }
+    else {
+      if (args.stopAfter === 'edit' || !await approve('edit')) return review('edit', { alignment, revision: (await current()).revision });
+      if (!await approve('review')) return review('review', { alignment, revision: (await current()).revision });
+    }
+    if (boardRequired && project.mode === 'autonomous' && project.pauseAt.includes('review') && !await approve('review')) return review('review', { alignment, revision: (await current()).revision });
     validateMedia(await current(), plan);
     const rendered = await runChild('Render final', () => this.app.enqueueRender({ path: directory, presetId: args.preset }), true);
     report('Preparar kit de entrega');

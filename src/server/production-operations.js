@@ -22,6 +22,7 @@ const musicFor = project => (project.motion?.music?.mediaId && project.media.fin
 import { MotionRenderer, mediaRefs as mediaRefsPlan } from '../render/motion-renderer.js';
 import { previewRows, scenePreviewName } from '../render/scene-preview.js';
 import { motionPlanSchema } from '../core/contracts.js';
+import { MotionBoard } from './motion-board.js';
 import { MOTION_KIT } from '../motion/kit-catalog.js';
 import { wrap } from '../render/ffmpeg-graph.js';
 import { mediaRefs, sanitizeProps } from '../render/remotion-component-runtime.js';
@@ -179,7 +180,7 @@ export function singleVariant(project, list) {
 }
 
 export class ProductionOperations {
-  constructor(app) { this.app = app; this.waiters = new Map(); }
+  constructor(app) { this.app = app; this.waiters = new Map(); this.motionBoard = new MotionBoard(app, { renderer: () => new MotionRenderer(path.join(this.app.dataDirectory, 'render'), { ffmpeg: this.ffmpeg }), ffmpeg: () => this.ffmpeg }); }
   get ffmpeg() { return this.app.media?.ffmpeg || 'ffmpeg'; }
 
   async #font() { const found = FONTS.find(candidate => existsSync(candidate)); if (found) return found; try { const { stdout } = await run('fc-match', ['-f', '%{file}', 'sans:bold'], { timeout: 5000 }); return stdout.trim() || null; } catch { return null; } }
@@ -346,9 +347,12 @@ export class ProductionOperations {
       const items = await Promise.all(names.map(async name => { const info = await stat(path.join(folder, name)); return { name: path.relative(root, path.join(folder, name)), size: info.size, modifiedAt: info.mtime.toISOString() }; }));
       return items.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
     };
-    const previews = (await files(path.join(root, 'previas'), /^previa-\d+\.png$/)).map(item => ({ ...item, second: Number(item.name.match(/(\d+)\.png$/)[1]) / 10 })).sort((a, b) => a.second - b.second);
+    const legacyPreviews = (await files(path.join(root, 'previas'), /^previa-\d+\.png$/)).map(item => ({ ...item, second: Number(item.name.match(/(\d+)\.png$/)[1]) / 10 })).sort((a, b) => a.second - b.second);
     const manifest = await this.scenePreviewManifest(directory);
-    return { previews, scenePreviews: manifest, renders: await files(root, /\.mp4$/i), thumbnails: await files(path.join(root, 'thumbnails'), /\.(png|jpe?g)$/i), delivery: existsSync(path.join(root, 'entrega')) };
+    const board = await this.motionBoard?.status(directory);
+    const authoredBoard = await this.motionBoard?.status(directory, null, 'authored');
+    const previews = board ? board.current ? board.frames.map(frame => ({ name: path.relative(root, frame.file), second: frame.seconds, number: frame.number, beatId: frame.beatId, modifiedAt: board.createdAt })) : [] : legacyPreviews;
+    return { previews, board, authoredBoard, scenePreviews: manifest, renders: await files(root, /\.mp4$/i), thumbnails: await files(path.join(root, 'thumbnails'), /\.(png|jpe?g)$/i), delivery: existsSync(path.join(root, 'entrega')) };
   }
 
   /** Arquivo de output/ para ver no app (só imagem e vídeo, sem sair da pasta). */
@@ -790,17 +794,10 @@ export class ProductionOperations {
     return { ...saved, warnings, poses: report };
   }
 
-  /** Prévia de frames do plano atual (PNG em output/previas/): o agente confere o visual antes do render. */
-  async motionPreview({ path: directory, seconds }) {
-    const stored = await readProjectDirectory(directory);
-    if (!stored.motion?.beats?.length) throw Object.assign(new Error('Sem plano de motion: use motion_plan_auto ou motion_plan_set'), { code: 'MOTION_MISSING' });
-    const project = { ...stored, media: await Promise.all(stored.media.map(async item => ({ ...item, uri: (await this.app.resolveMediaPath(item)) || item.uri }))) };
-    project.motionInputs = await this.motionInputs(directory, project);
-    const times = (seconds?.length ? seconds : stored.motion.beats.map(beat => beat.at + Math.min(beat.duration * 0.6, beat.duration - 0.1))).slice(0, 24);
-    const renderer = new MotionRenderer(path.join(this.app.dataDirectory, 'render'), { ffmpeg: this.ffmpeg });
-    const result = await renderer.stills(project, { seconds: times, directory: path.join(path.resolve(directory), 'output', 'previas') });
-    return { files: result.files, seconds: times };
-  }
+  /** Renderiza somente quadros da composição real e monta a prancha numerada. */
+  motionPreview(input) { return this.motionBoard.generate(input); }
+  motionPreviewGet(input) { return this.motionBoard.get(input); }
+  motionPreviewApprove(input) { return this.motionBoard.approve(input); }
 
   async scenePreviewManifest(directory) {
     const project = await readProjectDirectory(directory);
