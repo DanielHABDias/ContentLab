@@ -4,7 +4,7 @@ Use `pipeline_start` depois de preparar o projeto, aprovar as primeiras etapas e
 
 O projeto guarda roteiro; o plano aponta para as palavras faladas. Não é necessário gerar áudio antes de planejar a edição.
 
-- `path`, `baseRevision` atual, `narrationSource` (generate ou assembled), `language` (pt/en), `profileId` escolhido e os campos específicos exigidos pelo motor conforme `voice_options` e o schema vigente, com as confirmações reais aplicáveis. Para voz gravada, monte antes e use assembled.
+- `path`, `baseRevision` atual, `narrationSource` (generate ou assembled), `language` (pt/en), `profileId` escolhido. Para voz gravada, monte antes e use assembled.
 - `plan` é o mesmo contrato de motion, mas valores de tempo aceitam marcadores:
   - tempo absoluto: `{"$time":{"phrase":"um novo começo","edge":"start"}}`;
   - se repetida, indique `occurrence:2` (segunda ocorrência no roteiro, contando a partir de 1); use frase mais específica quando possível;
@@ -19,9 +19,9 @@ O projeto guarda roteiro; o plano aponta para as palavras faladas. Não é neces
 {"beats":[{"id":"a","scene":"titulo","props":{"texto":"Começo"},"at":{"$time":{"audio":"start"}},"duration":{"$duration":{"from":{"audio":"start"},"to":{"audio":"end","offsetSeconds":0.4}}}}],"narration":true,"music":null}
 ```
 
-O texto reconhecido é alinhado literalmente (acentos/pontuação ignorados). Palavra ausente ou número de ocorrências diferente do roteiro: **revisão**, nunca adivinhar. O WAV e a transcrição ficam no projeto. Leia `narration_transcript`, ajuste o plano/roteiro conforme o áudio real, e reenvie com `narrationSource:"assembled"` e revisão atual quando for apropriado (preserve os parâmetros e confirmações válidos da versão). Para continuar após uma revisão de etapa, aprove explicitamente a etapa no app/chat e reenvie com assembled (sem gerar nova voz); pode usar `stopAfter:"alignment"|"edit"` para conferir antes de render. Use `render_start` e `deliverable_build` normalmente se editar manualmente depois.
+O texto reconhecido é alinhado literalmente (acentos/pontuação ignorados). Palavra ausente ou número de ocorrências diferente do roteiro: **revisão**, nunca adivinhar. O WAV e a transcrição ficam no projeto. Leia `narration_transcript`, ajuste o plano/roteiro conforme o áudio real, e reenvie com `narrationSource:"assembled"` e revisão atual quando for apropriado. Para continuar após uma revisão de etapa, aprove explicitamente a etapa no app/chat e reenvie com assembled (sem gerar nova voz); pode usar `stopAfter:"alignment"|"edit"` para conferir antes de render. Use `render_start` e `deliverable_build` normalmente se editar manualmente depois.
 
-A fila é do app local: desconectar o MCP não interrompe; fechar/reiniciar o app marca a cadeia interrompida (retome dos artefatos preservados; não reinicia síntese automaticamente). Job pai mantém um slot global ocupado até conclusão, revisão, falha ou cancelamento. Em revisão, a aprovação humana nunca é substituída; em autônomo, só etapas sem pausa configurada e com dependências aprovadas. Direitos pendentes permanecem pendentes; processamento não significa autorização de publicação.
+A fila é do app local: desconectar o MCP não interrompe; fechar/reiniciar o app marca a cadeia interrompida (retome dos artefatos preservados; não reinicia síntese automaticamente). Job pai mantém um slot global ocupado até conclusão, revisão, falha ou cancelamento. Em revisão, a aprovação humana nunca é substituída; em autônomo, só etapas sem pausa configurada e com dependências aprovadas.
 
 `job_status` mostra etapa, childJobId, checkpoints, erro ou entrega final. O cliente que suporta recursos MCP pode assinar `contentlab://pipeline/jobs` e receber aviso de recurso alterado para releitura. Isso não obriga Claude/GPT a despertar. A cadeia não depende desse aviso para avançar.
 
