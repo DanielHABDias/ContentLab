@@ -156,13 +156,21 @@ export class MotionBoard {
     const board = await readCurrent(directory, kind);
     if (!board) return null;
     const current = kind === 'authored'
-      ? board.visualFingerprint === await this.authoredFingerprint(project, board.authoring)
+      ? await this.authoredFingerprint(project, board.authoring).then(value => value === board.visualFingerprint).catch(()=>false)
       : Boolean(project.motion?.beats?.length) && board.visualFingerprint === boardFingerprint(project, await this.inputs(directory, project));
     return compact(board, directory, current);
   }
-  async authoredFingerprint(project, authoring) {
+  async sourceFingerprint(authoring) {
     const manifests = await Promise.all(authoring.scenes.map(scene=>this.app.components.inspect(scene.componentId)));
-    return hash([boardFingerprint(project, null), authoring, manifests.map(({id,hash,exportName,propsSchema,rights})=>({id,hash,exportName,propsSchema,rights}))]);
+    return hash(manifests.map(({id,hash,exportName,propsSchema,rights})=>({id,hash,exportName,propsSchema,rights})));
+  }
+  async authoredFingerprint(project, authoring) {
+    return hash([boardFingerprint(project, null), authoring, await this.sourceFingerprint(authoring)]);
+  }
+  async assertAuthoredSources(directory, board) {
+    const stored = JSON.parse(await readFile(path.join(boardRoot(directory), board.boardId, 'manifest.json'), 'utf8'));
+    if (!stored.sourceFingerprint || stored.sourceFingerprint !== await this.sourceFingerprint(stored.authoring).catch(()=>null))
+      throw fail('As fontes TSX mudaram após a aprovação. Gere uma nova prancha antes de continuar.', 'MOTION_BOARD_STALE');
   }
   async getCurrent(directory, boardId) {
     const candidates = await Promise.all([this.status(directory), this.status(directory, null, 'authored')]);
@@ -232,6 +240,7 @@ export class MotionBoard {
     const key = path.resolve(directory);
     const project = await readProjectDirectory(key);
     const authoring = { plan: aligned.plan, scenes: aligned.authoredScenes };
+    const sourceFingerprint = await this.sourceFingerprint(authoring);
     const fingerprint = await this.authoredFingerprint(project, authoring);
     const prior = await this.status(key, project, 'authored');
     if (prior?.current && prior.visualFingerprint === fingerprint) return prior;
@@ -251,7 +260,8 @@ export class MotionBoard {
         const sourceRows = simple ? boardFrames({...project,motion:authoring.plan}, {narrationSeconds:aligned.audioSeconds || 0}).map(row=>{
           const beat=authoring.plan.beats.find(b=>b.id===row.beatId);
           const scene=scenes.find(s=>beat?.props.camadas[0]?.midia==='scene:'+s.alias);
-          return scene ? {scene,beat,globalFrame:row.frame,sourceFrame:row.frame-Math.round(beat.at*fps)} : null;
+          const sourceFrame=beat ? row.frame-Math.round(beat.at*fps) : -1;
+          return scene && sourceFrame>=0 && sourceFrame<Math.max(1,Math.round(scene.durationSeconds*fps)) ? {scene,beat,globalFrame:row.frame,sourceFrame} : null;
         }) : selected.map(scene=>{
           const beat=authoring.plan.beats.find(b=>JSON.stringify(b).includes('"scene:'+scene.alias+'"'));
           const d=Math.max(1,Math.round(scene.durationSeconds*fps));
@@ -274,7 +284,7 @@ export class MotionBoard {
         const current = await readProjectDirectory(key);
         if (await this.authoredFingerprint(current, authoring) !== fingerprint) throw fail('O conteúdo mudou durante a geração.', 'REVISION_CONFLICT');
         const board = { kind: 'authored', boardId, revision: project.revision, visualFingerprint: fingerprint, aspectRatio: project.aspectRatio, frameCount: frames.length, totalBeats: scenes.length,
-          representative: true, frames, pages, authoring, sourceMatchesTimeline: exact, createdAt: new Date().toISOString(),
+          representative: true, frames, pages, authoring, sourceFingerprint, sourceMatchesTimeline: exact, createdAt: new Date().toISOString(),
           note: exact ? 'Quadros reais das fontes nos tempos correspondentes da composição. O motor compara os quadros compostos antes de conservar a aprovação.' : 'Quadros reais das cenas autorais, em tempo local de cada fonte. Sobreposições, legendas, enquadramentos e transições do plano ainda não estão compostos.' };
         await atomicJson(path.join(folder, 'manifest.json'), board);
         await atomicJson(path.join(root, 'current-authored.json'), { boardId });
@@ -290,6 +300,7 @@ export class MotionBoard {
   async carryAuthoredApproval(directory, authored, composed) {
     if (!authored?.approved || !composed?.current || !composed.representative || authored.frames.length !== composed.frames.length) return false;
     if (!authored.sourceMatchesTimeline) return false;
+    await this.assertAuthoredSources(directory, authored);
     for (const [index, early] of authored.frames.entries()) {
       const final = composed.frames[index];
       if (!early.beatId || early.beatId !== final.beatId || early.frame !== final.frame || early.localTime) return false;

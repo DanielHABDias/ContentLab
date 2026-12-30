@@ -177,6 +177,7 @@ export class PipelineOperations {
     }
     const aliases = {};
     for (const scene of aligned.authoredScenes) {
+      if (authoredBoard?.approved) await this.app.productionOps.motionBoard.assertAuthoredSources(directory, authoredBoard);
       const result = await runChild('Cena autoral ' + scene.alias, () => this.app.customScenes.render({ path: directory, componentId: scene.componentId, durationSeconds: scene.durationSeconds, props: replaceSceneAliases(scene.props, aliases), scale: 1 }));
       aliases[scene.alias] = result.mediaRef;
     }

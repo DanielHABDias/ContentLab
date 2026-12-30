@@ -110,6 +110,7 @@ test('prancha autoral renderiza TSX em PNG antes de MP4 e não libera render da 
     // Registry snapshot replacement (even retaining an ID) invalidates its source digest.
     await app.components.register({id:registered.id,source:source.replace('#00aa44','#ff0000'),label:'Fonte',replace:true,rights:'owned'});
     await expect(app.productionOps.motionBoard.get({path:created.path,boardId:board.boardId})).rejects.toMatchObject({code:'MOTION_BOARD_STALE'});
+    await expect(app.productionOps.motionBoard.assertAuthoredSources(created.path,board)).rejects.toMatchObject({code:'MOTION_BOARD_STALE'});
     await app.productionOps.motionPlanSet({path:created.path,plan:plan()});
     await expect(app.enqueueRender({path:created.path})).rejects.toMatchObject({code:'MOTION_BOARD_APPROVAL_REQUIRED'});
   } finally { await app.prepareShutdown(); await rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:100}); }
