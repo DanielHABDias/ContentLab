@@ -21,9 +21,11 @@ const setup={jobs:()=>[],toolPath:async name=>name,status:async()=>({items:['ffm
 test('amostra o começo e o fim de vídeos longos; numerada, sem colisão por décimo de segundo',()=>{
   const p = { timeline:{fps:30}, motion:{beats:Array.from({length:100},(_,i)=>({id:'b'+i,at:i,duration:1,scene:'livre'}))} };
   const rows=boardFrames(p,{});
-  expect(rows).toHaveLength(24);
+  expect(rows.length).toBeLessThanOrEqual(24);
   expect(rows[0]).toMatchObject({number:1,beatId:'b0'});
-  expect(rows.at(-1)).toMatchObject({number:24,beatId:'b99'});
+  expect(rows.at(-1).beatId).toBe('b99');
+  expect(rows.at(-1).frame).toBe(2999);
+  expect(rows.some(r=>r.frame===30-1)).toBe(true);
   expect(boardFrames(p,{},[0,.034,.067]).map(r=>r.frame)).toEqual([0,1,2]);
   expect(()=>boardFrames(p,{},[100])).toThrow(/composição/);
 });
@@ -51,14 +53,13 @@ test('MCP real: imagem PNG, revisão exata, edição invalida, render manual blo
     expect(refused.code).toBe('MOTION_BOARD_APPROVAL_REQUIRED');
     expect(calls).toEqual([]);
     const board=await json('motion_preview',{path:dir,baseRevision:saved.revision});
-    expect(board).toMatchObject({kind:'composition',current:true,approved:false,representative:true,frameCount:2,
-      frames:[{number:1,beatId:'opening'},{number:2,beatId:'second'}],pages:[{firstFrame:1,lastFrame:2}]});
+    expect(board).toMatchObject({kind:'composition',current:true,approved:false,representative:true,frameCount:expect.any(Number),frames:expect.arrayContaining([{number:1,beatId:'opening',frame:0,seconds:0,scene:'livre',name:'frame-001.png',file:expect.any(String)}]),pages:[{firstFrame:1,lastFrame:expect.any(Number)}]});
     for(const f of board.frames) expect((await readFile(f.file)).subarray(0,8)).toEqual(png);
     const sheet=await call('motion_preview_get',{path:dir,boardId:board.boardId});
     expect(sheet.content.map(item=>item.type)).toEqual(['text','image']);
     expect(Buffer.from(sheet.content[1].data,'base64').subarray(0,8)).toEqual(png);
     const frame2=await call('motion_preview_get',{path:dir,boardId:board.boardId,number:2});
-    expect(JSON.parse(frame2.content[0].text).frame).toMatchObject({number:2,beatId:'second'});
+    expect(JSON.parse(frame2.content[0].text).frame).toMatchObject({number:2,beatId:'opening'});
     expect(Buffer.from(frame2.content[1].data,'base64')).toEqual(await readFile(board.frames[1].file));
     expect(await json('motion_preview_approve',{path:dir,boardId:board.boardId,userApproved:true})).toMatchObject({approved:true});
     expect((await json('motion_preview_get',{path:dir,metadataOnly:true})).approved).toBe(true);
@@ -106,6 +107,9 @@ test('prancha autoral renderiza TSX em PNG antes de MP4 e não libera render da 
     expect((await app.productionOps.motionBoard.get({path:created.path,boardId:board.boardId})).kind).toBe('authored');
     expect((await app.productionOps.motionBoard.approve({path:created.path,boardId:board.boardId,userApproved:true})).approved).toBe(true);
     expect((await app.productionOps.motionBoard.authored({path:created.path,aligned})).boardId).toBe(board.boardId);
+    // Registry snapshot replacement (even retaining an ID) invalidates its source digest.
+    await app.components.register({id:registered.id,source:source.replace('#00aa44','#ff0000'),label:'Fonte',replace:true,rights:'owned'});
+    await expect(app.productionOps.motionBoard.get({path:created.path,boardId:board.boardId})).rejects.toMatchObject({code:'MOTION_BOARD_STALE'});
     await app.productionOps.motionPlanSet({path:created.path,plan:plan()});
     await expect(app.enqueueRender({path:created.path})).rejects.toMatchObject({code:'MOTION_BOARD_APPROVAL_REQUIRED'});
   } finally { await app.prepareShutdown(); await rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:100}); }

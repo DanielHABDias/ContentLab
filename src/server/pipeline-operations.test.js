@@ -97,6 +97,17 @@ test('MCP: pipeline continua desconectado, usa uma fila FIFO, verifica MP4/kit, 
     if(realRender){
       const render=app.renderer.render.bind(app.renderer);app.renderer.render=async(project,options)=>{events.push('render');expect(project.motion.beats[1].at).toBe(.45);return render(project,options);};
     }
+    const originalStillRenderer=app.componentRuntime.renderSceneStill.bind(app.componentRuntime);
+    app.componentRuntime.renderSceneStill=async options=>{
+      events.push('still');
+      if(realRender) return originalStillRenderer(options);
+      execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=green:s=320x180','-frames:v','1','-threads','1','-y',options.output]);
+      return {output:options.output};
+    };
+    if(!realRender) app.productionOps.motionBoard.renderer=()=>({stills:async(_project,{seconds,directory})=>{
+      const files=seconds.map((_,i)=>{const output=path.join(directory,'still-'+i+'.png');execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=blue:s=320x180','-frames:v','1','-threads','1','-y',output]);return output;});
+      return {status:'completed',files};
+    }});
     const originalSceneRenderer=app.componentRuntime.renderScene.bind(app.componentRuntime);
     app.componentRuntime.renderScene=async options=>{
       events.push('scene');expect(options.durationInFrames).toBe(23);
@@ -153,12 +164,46 @@ test('MCP: pipeline continua desconectado, usa uma fila FIFO, verifica MP4/kit, 
     const failure=await app.mediaOps.jobs.waitFor(failed.jobId);
     expect(failure).toMatchObject({state:'failed',code:'ANCHOR_REVIEW_REQUIRED'});
     expect(events.filter(e=>e==='render')).toHaveLength(1);expect(app.queueShutdown.status().enabled).toBe(false);
+    // Review path: approve narration, preview registered TSX BEFORE rendering it,
+    // approve that source snapshot, then check composed board within the same
+    // global scheduler slot. No duplicate voice or unapproved final rendering.
+    let reviewProject=(await app.inspectProject(p2.path)).project;
+    await app.runProjectAction({path:p2.path,baseRevision:reviewProject.revision,action:{type:'stage.approve',stageId:'narration',expectedRevision:reviewProject.stages.find(s=>s.id==='narration').revision,author:'fixture'}});
+    const reviewPlan=structuredClone(english);
+    reviewPlan.beats[1].props.camadas=[{tipo:'midia',midia:'scene:card',x:50,y:50,largura:100,altura:100,ajuste:'contain'}];
+    const reviewArgs={...args,path:p2.path,baseRevision:(await app.inspectProject(p2.path)).project.revision,language:'en',narrationSource:'assembled',plan:reviewPlan,
+      authoredScenes:[{alias:'card',componentId:registered.id,durationSeconds:.75,props:{}}]};
+    const beforeSceneRenders=events.filter(e=>e==='scene').length;
+    const queuedSource=await call(other,'pipeline_start',reviewArgs);
+    const sourceReview=await app.mediaOps.jobs.waitFor(queuedSource.jobId);
+    expect(sourceReview.state,JSON.stringify(sourceReview)).toBe('completed');
+    expect(sourceReview.result).toMatchObject({nextAction:'review',stage:'edit',checkpoint:'authored-board',board:{kind:'authored',approved:false}});
+    expect(events.filter(e=>e==='scene')).toHaveLength(beforeSceneRenders);
+    expect(events.filter(e=>e==='still')).toHaveLength(1);
+    const sourceBoard=sourceReview.result.board;
+    expect((await call(other,'motion_preview_approve',{path:p2.path,boardId:sourceBoard.boardId,userApproved:true})).approved).toBe(true);
+    const resumed=await call(other,'pipeline_start',{...reviewArgs,baseRevision:(await app.inspectProject(p2.path)).project.revision});
+    const composedReview=await app.mediaOps.jobs.waitFor(resumed.jobId);
+    expect(composedReview.state,JSON.stringify(composedReview)).toBe('completed');
+    expect(composedReview.result).toMatchObject({nextAction:'review',stage:'edit',board:{kind:'composition',approved:false}});
+    expect(events.filter(e=>e==='scene')).toHaveLength(beforeSceneRenders+1);
+    expect(events.filter(e=>e==='voice:English')).toHaveLength(1);
+    expect(events.filter(e=>e==='render')).toHaveLength(1);
+    expect((await call(other,'render_start',{path:p2.path})).code).toBe('MOTION_BOARD_APPROVAL_REQUIRED');
+    const board=composedReview.result.board;
+    expect((await call(other,'motion_preview_approve',{path:p2.path,boardId:board.boardId,userApproved:true})).approved).toBe(true);
+    reviewProject=(await app.inspectProject(p2.path)).project;
+    await app.runProjectAction({path:p2.path,baseRevision:reviewProject.revision,action:{type:'stage.approve',stageId:'edit',expectedRevision:reviewProject.stages.find(s=>s.id==='edit').revision,author:'fixture'}});
+    const afterApproval=await call(other,'motion_preview_get',{path:p2.path,boardId:board.boardId,metadataOnly:true});
+    expect(afterApproval).toMatchObject({approved:true,visualFingerprint:board.visualFingerprint});
+    const queuedFinal=await call(other,'render_start',{path:p2.path,preset:'hd'});
+    expect((await app.renderQueue.wait(queuedFinal.jobId)).state).toBe('completed');
     // Checkpoint results persisted even after client disconnect.
     const saved=JSON.parse(await readFile(path.join(root,'data','processing-jobs.json'),'utf8'));
     expect(saved.jobs.find(j=>j.id===started.jobId).result.output).toBe(first.result.output);
     await other.unsubscribeResource({uri:'contentlab://pipeline/jobs'});
   }finally{gate.resolve();await client?.close();await other?.close();await close(server);await app.prepareShutdown(); await app.mediaOps.jobs.flush().catch(()=>{}); await wait(200); await rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:100}).catch(()=>{});}
-},process.env.CONTENTLAB_PIPELINE_REAL_RENDER==='1'?180000:60000);
+},process.env.CONTENTLAB_PIPELINE_REAL_RENDER==='1'?300000:60000);
 
 test('duracoes ancoradas estimam carga pelo comprimento de roteiro, nao pelo numero de beats',()=>{
  const template=[{durationSeconds:{$duration:{from:{audio:'start'},to:{phrase:'tres'}}}},{durationSeconds:{$duration:{from:{phrase:'tres'},to:{audio:'end'}}}},{durationSeconds:18}];

@@ -350,8 +350,9 @@ export class ProductionOperations {
     const legacyPreviews = (await files(path.join(root, 'previas'), /^previa-\d+\.png$/)).map(item => ({ ...item, second: Number(item.name.match(/(\d+)\.png$/)[1]) / 10 })).sort((a, b) => a.second - b.second);
     const manifest = await this.scenePreviewManifest(directory);
     const board = await this.motionBoard?.status(directory);
+    const authoredBoard = await this.motionBoard?.status(directory, null, 'authored');
     const previews = board ? board.current ? board.frames.map(frame => ({ name: path.relative(root, frame.file), second: frame.seconds, number: frame.number, beatId: frame.beatId, modifiedAt: board.createdAt })) : [] : legacyPreviews;
-    return { previews, board, scenePreviews: manifest, renders: await files(root, /\.mp4$/i), thumbnails: await files(path.join(root, 'thumbnails'), /\.(png|jpe?g)$/i), delivery: existsSync(path.join(root, 'entrega')) };
+    return { previews, board, authoredBoard, scenePreviews: manifest, renders: await files(root, /\.mp4$/i), thumbnails: await files(path.join(root, 'thumbnails'), /\.(png|jpe?g)$/i), delivery: existsSync(path.join(root, 'entrega')) };
   }
 
   /** Arquivo de output/ para ver no app (só imagem e vídeo, sem sair da pasta). */

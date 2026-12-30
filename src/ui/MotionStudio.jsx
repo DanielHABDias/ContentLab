@@ -83,3 +83,32 @@ export function MotionPanel({ details, approvalProps, manualEditor, mcpFirst = f
     </section>
   </>;
 }
+
+
+/** A registered TSX source can be reviewed before its intermediate MP4 exists.
+ * Approving these samples never approves the full edit in the app. */
+export function AuthoredBoardPanel({ details, readOnly }) {
+  const { path: projectPath, project } = details;
+  const outputs = useOutputs(projectPath, project.revision);
+  const board = outputs?.authoredBoard;
+  const [approvedId, setApprovedId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!board?.current || board.kind !== 'authored') return null;
+  const approved = board.approved || approvedId === board.boardId;
+  const approve = async () => {
+    setBusy(true);setError('');
+    try {
+      const result = await localApi.productionMotionPreviewApprove({ path: projectPath, boardId: board.boardId, userApproved: true });
+      if (result.approved) setApprovedId(board.boardId);
+    } catch (error) {setError(error.message);}
+    finally {setBusy(false);}
+  };
+  return <section className="workflow-card" aria-label="Prancha das cenas autorais">
+    <h2>Prancha das cenas autorais</h2>
+    <p className="hint">{board.note} Use os números para pedir mudanças antes do render das cenas.</p>
+    {board.pages.map(page => <a key={page.number} href={outputUrl(projectPath, 'previas/boards/' + board.boardId + '/' + page.name, board.createdAt)} target="_blank" rel="noreferrer"><img width="100%" loading="lazy" src={outputUrl(projectPath, 'previas/boards/' + board.boardId + '/' + page.name, board.createdAt)} alt={`Quadros autorais ${page.firstFrame} a ${page.lastFrame}`}/></a>)}
+    {error && <p role="alert" className="notice error">{error}</p>}
+    {!readOnly && <button className="button primary" disabled={busy || approved} onClick={approve}>{approved ? 'Prancha autoral aprovada; retome a produção no chat' : 'Aprovar prancha das fontes'}</button>}
+  </section>;
+}

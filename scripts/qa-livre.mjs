@@ -30,7 +30,8 @@ try {
     return JSON.parse(message);
   };
   const names = async () => (await client.listTools()).tools.map(tool => tool.name);
-  assert.ok((await names()).length < 24);
+  assert.ok((await names()).length < 26);
+  assert.ok((await names()).includes('motion_preview_get') && (await names()).includes('motion_preview_approve'));
   assert.ok((await names()).includes('scene_register') && (await names()).includes('scene_render'));
   assert.ok(!(await names()).includes('motion_kit'));
   await client.callTool({ name: 'contentlab_tools', arguments: { activate: 'motion_kit' } });

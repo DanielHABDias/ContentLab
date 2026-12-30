@@ -4,6 +4,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pauseTotal } from '../motion/kit/pausas.js';
+import { passagemDe } from '../motion/kit/passagens-regras.js';
 import { KIT_ASSETS } from '../render/motion-renderer.js';
 import { readProjectDirectory } from './project-registry.js';
 
@@ -33,9 +34,17 @@ export function boardFrames(project, inputs, seconds) {
   const end = Math.max(...beats.map(beat => beat.at + beat.duration), (inputs.narrationSeconds || 0) + pauseTotal(project.motion.pausas));
   const totalFrames = Math.max(1, Math.ceil(end * fps));
   if (seconds !== undefined && (!Array.isArray(seconds) || seconds.length < 1 || seconds.length > limit || seconds.some(n => !Number.isFinite(n) || n < 0 || n >= end))) throw fail('Informe de 1 a 24 segundos dentro da composição.', 'INVALID_BOARD_FRAMES');
-  // For long videos, cover the entire sequence rather than silently showing only the opening.
-  const selected = beats.length <= limit ? beats : Array.from({ length: limit }, (_, index) => beats[Math.round(index * (beats.length - 1) / (limit - 1))]);
-  const times = seconds || selected.map(beat => beat.at + beat.duration * 0.6);
+  // Cover the whole sequence, including endpoints and nearby snapshots of
+  // selected real transitions. A handful of stills never certify motion.
+  const evenly = (items, n) => items.length <= n ? items : Array.from({ length: n }, (_, i) => items[Math.round(i * (items.length - 1) / Math.max(1, n - 1))]);
+  const transitions = beats.slice(1).map((beat, index) => ({ beat, transition: passagemDe(beat, beats[index], fps) })).filter(({transition})=>transition.modo !== 'corte');
+  const selectedTransitions = evenly(transitions, Math.min(3, transitions.length));
+  const edges = [0, (totalFrames - 1) / fps, ...selectedTransitions.flatMap(({beat,transition})=>{
+    const at = Math.round(beat.at * fps);
+    return [(at-1)/fps, (at+Math.floor(transition.quadros/2))/fps,(at+transition.quadros)/fps];
+  })];
+  const selected = evenly(beats, limit - edges.length);
+  const times = seconds || [...edges, ...selected.map(beat => beat.at + beat.duration * 0.6)];
   const numbers = [...new Set(times.map(t => Math.min(totalFrames - 1, Math.max(0, Math.round(t * fps)))))].sort((a, b) => a - b);
   return numbers.map((frame, index) => {
     const beat = beats.findLast(b => frame >= Math.round(b.at * fps) && frame < Math.round(b.at * fps) + Math.max(1, Math.round(b.duration * fps)));
@@ -120,6 +129,23 @@ async function makeSheets(folder, frames, aspect, ffmpeg) {
   return pages;
 }
 
+function simpleAuthoredPlan(authoring, fps) {
+  const { plan, scenes } = authoring;
+  if (plan.captions !== false || plan.textura !== 'nenhuma') return false;
+  return plan.beats.every((beat,index)=>{
+    const layers = beat.props?.camadas;
+    const layer = Array.isArray(layers) && layers.length === 1 ? layers[0] : null;
+    const source = layer && scenes.find(scene => layer.midia === 'scene:' + scene.alias);
+    return source && beat.scene === 'livre' && layer.tipo === 'midia' &&
+      layer.x === 50 && layer.y === 50 && layer.largura === 100 && layer.altura === 100 &&
+      (layer.de ?? 0) === 0 && (layer.ate ?? 1) === 1 && (layer.opacidade ?? 1) === 1 &&
+      !layer.efeito && !layer.entrada && !layer.saida && !layer.destino && !(layer.giro||0) &&
+      !beat.props.codigo && !beat.extras?.length && !beat.moldura && !beat.faixas && !beat.espelhar &&
+      (!beat.obra || beat.obra === 'outro') && (index===0 || beat.transicao === 'corte' && beat.flash === false) &&
+      Math.round(source.durationSeconds*fps)===Math.round(beat.duration*fps);
+  });
+}
+
 export class MotionBoard {
   constructor(app, { renderer, ffmpeg }) { this.app = app; this.renderer = renderer; this.ffmpeg = ffmpeg; this.active = new Set(); }
   async inputs(directory, project) {
@@ -130,21 +156,24 @@ export class MotionBoard {
     const board = await readCurrent(directory, kind);
     if (!board) return null;
     const current = kind === 'authored'
-      ? board.visualFingerprint === this.authoredFingerprint(project, board.authoring)
+      ? board.visualFingerprint === await this.authoredFingerprint(project, board.authoring)
       : Boolean(project.motion?.beats?.length) && board.visualFingerprint === boardFingerprint(project, await this.inputs(directory, project));
     return compact(board, directory, current);
   }
-  authoredFingerprint(project, authoring) {
-    return hash([boardFingerprint(project, null), authoring]);
+  async authoredFingerprint(project, authoring) {
+    const manifests = await Promise.all(authoring.scenes.map(scene=>this.app.components.inspect(scene.componentId)));
+    return hash([boardFingerprint(project, null), authoring, manifests.map(({id,hash,exportName,propsSchema,rights})=>({id,hash,exportName,propsSchema,rights}))]);
   }
   async getCurrent(directory, boardId) {
-    const composition = await this.status(directory);
-    if (composition?.current && (!boardId || boardId === composition.boardId)) return composition;
-    const authored = await this.status(directory, null, 'authored');
-    if (authored?.current && (!boardId || boardId === authored.boardId)) return authored;
+    const candidates = await Promise.all([this.status(directory), this.status(directory, null, 'authored')]);
+    const latest = candidates.filter(board => board?.current && (!boardId || boardId === board.boardId)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
+    if (latest) return latest;
     throw fail('Não existe prancha atual para esta edição. Gere uma nova prancha.', 'MOTION_BOARD_STALE');
   }
   async assertApproved(directory, project) {
+    const authored = await this.status(directory, project, 'authored');
+    if ((project.mode === 'review' || project.pauseAt?.includes('edit')) && authored?.current && !project.motion?.beats?.length)
+      throw fail('A prancha autoral antecede a composição. Retome a produção para montar a edição antes do render.', 'MOTION_BOARD_APPROVAL_REQUIRED');
     if (!needsMotionBoard(project)) return;
     const board = await this.status(directory, project);
     if (!board?.approved) throw fail('Gere e aprove a prancha atual antes de aprovar a edição ou renderizar.', 'MOTION_BOARD_APPROVAL_REQUIRED');
@@ -152,7 +181,7 @@ export class MotionBoard {
     for (const page of board.pages) await imagePath(directory, board, page.name);
     return board;
   }
-  async generate({ path: directory, seconds, baseRevision }) {
+  async generate({ path: directory, seconds, baseRevision, signal: pipelineSignal }) {
     const key = path.resolve(directory);
     if (this.active.has(key)) throw fail('Já existe uma prancha em geração neste projeto.', 'PROJECT_BUSY');
     this.active.add(key);
@@ -170,8 +199,9 @@ export class MotionBoard {
       const root = await rootForWrite(key);
       const folder = path.join(root, boardId);
       await mkdir(folder);
+      let published = false;
       try {
-        await this.app.activities.track(key, 'prancha de revisão', signal => this.app.workScheduler.run({ id: 'board_' + boardId, signal, run: async () => {
+        await this.app.activities.track(key, 'prancha de revisão', activitySignal => { const signal = pipelineSignal ? AbortSignal.any([pipelineSignal,activitySignal]) : activitySignal; return this.app.workScheduler.run({ id: 'board_' + boardId, signal, run: async () => {
           const result = await this.renderer().stills(project, { seconds: frames.map(frame => frame.seconds), directory: folder, signal });
           if (result.status !== 'completed' || result.files?.length !== frames.length) throw fail('A composição não produziu todos os quadros.', 'BOARD_RENDER_FAILED');
           for (const [index, frame] of frames.entries()) {
@@ -186,11 +216,11 @@ export class MotionBoard {
           const board = { kind: 'composition', boardId, revision: stored.revision, visualFingerprint: fingerprint, aspectRatio: stored.aspectRatio, frameCount: frames.length, totalBeats: stored.motion.beats.length,
             representative: seconds === undefined, frames, pages, createdAt: new Date().toISOString() };
           await atomicJson(path.join(folder, 'manifest.json'), board);
-          await atomicJson(path.join(root, 'current.json'), { boardId });
-        } }), { cancellable: true });
+          await atomicJson(path.join(root, 'current.json'), { boardId }); published = true;
+        } }); }, { cancellable: true });
         return await this.status(key);
       } catch (error) {
-        await rm(folder, { recursive: true, force: true });
+        if (!published) await rm(folder, { recursive: true, force: true });
         throw error;
       }
     } finally { this.active.delete(key); }
@@ -202,7 +232,7 @@ export class MotionBoard {
     const key = path.resolve(directory);
     const project = await readProjectDirectory(key);
     const authoring = { plan: aligned.plan, scenes: aligned.authoredScenes };
-    const fingerprint = this.authoredFingerprint(project, authoring);
+    const fingerprint = await this.authoredFingerprint(project, authoring);
     const prior = await this.status(key, project, 'authored');
     if (prior?.current && prior.visualFingerprint === fingerprint) return prior;
     // A generated scene used as an input of another registered scene needs the
@@ -215,25 +245,37 @@ export class MotionBoard {
       await mkdir(folder);
       try {
         const scenes = authoring.scenes;
-        const selected = scenes.length <= limit ? scenes : Array.from({ length: limit }, (_, index) => scenes[Math.round(index * (scenes.length - 1) / (limit - 1))]);
         const fps = project.timeline.fps, frames = [];
-        for (const [index, scene] of selected.entries()) {
+        const simple = simpleAuthoredPlan(authoring, fps);
+        const selected = scenes.length <= limit ? scenes : Array.from({ length: limit }, (_, index) => scenes[Math.round(index * (scenes.length - 1) / (limit - 1))]);
+        const sourceRows = simple ? boardFrames({...project,motion:authoring.plan}, {narrationSeconds:aligned.audioSeconds || 0}).map(row=>{
+          const beat=authoring.plan.beats.find(b=>b.id===row.beatId);
+          const scene=scenes.find(s=>beat?.props.camadas[0]?.midia==='scene:'+s.alias);
+          return scene ? {scene,beat,globalFrame:row.frame,sourceFrame:row.frame-Math.round(beat.at*fps)} : null;
+        }) : selected.map(scene=>{
+          const beat=authoring.plan.beats.find(b=>JSON.stringify(b).includes('"scene:'+scene.alias+'"'));
+          const d=Math.max(1,Math.round(scene.durationSeconds*fps));
+          return {scene,beat,sourceFrame:Math.min(d-1,Math.round(d*.6))};
+        });
+        // A gap or a narration tail outside an authored beat cannot be represented
+        // by source-only images. Fall back to one real frame per source.
+        const exact = simple && sourceRows.every(Boolean);
+        const samples = exact || !simple ? sourceRows : selected.map(scene=>({scene,sourceFrame:Math.max(0,Math.min(Math.round(scene.durationSeconds*fps)-1,Math.round(scene.durationSeconds*fps*.6)))}));
+        for (const [index, sample] of samples.entries()) {
           signal?.throwIfAborted();
-          const beat = authoring.plan.beats.find(b => JSON.stringify(b).includes('"scene:' + scene.alias + '"'));
-          const durationInFrames = Math.max(1, Math.round(scene.durationSeconds * fps));
-          const frame = Math.min(durationInFrames - 1, Math.round(durationInFrames * 0.6));
+          const {scene,beat,sourceFrame,globalFrame}=sample;
           const name = 'frame-' + String(index + 1).padStart(3, '0') + '.png';
           await this.app.customScenes.preview({ project, componentId: scene.componentId, props: scene.props,
-            durationSeconds: scene.durationSeconds, frame, output: path.join(folder, name), signal });
-          frames.push({ number: index + 1, frame, seconds: frame / fps, beatId: beat?.id ?? null, scene: scene.alias,
-            componentId: scene.componentId, name, localTime: true });
+            durationSeconds: scene.durationSeconds, frame:sourceFrame, output: path.join(folder, name), signal });
+          frames.push({ number: index + 1, frame: exact ? globalFrame : sourceFrame, seconds: (exact ? globalFrame : sourceFrame) / fps, beatId: beat?.id ?? null, scene: scene.alias,
+            componentId: scene.componentId, sourceFrame, name, localTime: !exact });
         }
         const pages = await makeSheets(folder, frames, project.aspectRatio, this.ffmpeg());
         const current = await readProjectDirectory(key);
-        if (this.authoredFingerprint(current, authoring) !== fingerprint) throw fail('O conteúdo mudou durante a geração.', 'REVISION_CONFLICT');
+        if (await this.authoredFingerprint(current, authoring) !== fingerprint) throw fail('O conteúdo mudou durante a geração.', 'REVISION_CONFLICT');
         const board = { kind: 'authored', boardId, revision: project.revision, visualFingerprint: fingerprint, aspectRatio: project.aspectRatio, frameCount: frames.length, totalBeats: scenes.length,
-          representative: true, frames, pages, authoring, createdAt: new Date().toISOString(),
-          note: 'Quadros reais das cenas autorais, em tempo local de cada fonte. Sobreposições, legendas, enquadramentos e transições do plano ainda não estão compostos.' };
+          representative: true, frames, pages, authoring, sourceMatchesTimeline: exact, createdAt: new Date().toISOString(),
+          note: exact ? 'Quadros reais das fontes nos tempos correspondentes da composição. O motor compara os quadros compostos antes de conservar a aprovação.' : 'Quadros reais das cenas autorais, em tempo local de cada fonte. Sobreposições, legendas, enquadramentos e transições do plano ainda não estão compostos.' };
         await atomicJson(path.join(folder, 'manifest.json'), board);
         await atomicJson(path.join(root, 'current-authored.json'), { boardId });
         return await this.status(key, null, 'authored');
@@ -247,9 +289,10 @@ export class MotionBoard {
    * from matching IDs or filenames. */
   async carryAuthoredApproval(directory, authored, composed) {
     if (!authored?.approved || !composed?.current || !composed.representative || authored.frames.length !== composed.frames.length) return false;
+    if (!authored.sourceMatchesTimeline) return false;
     for (const [index, early] of authored.frames.entries()) {
       const final = composed.frames[index];
-      if (!early.beatId || early.beatId !== final.beatId) return false;
+      if (!early.beatId || early.beatId !== final.beatId || early.frame !== final.frame || early.localTime) return false;
       try {
         const earlyFile = await imagePath(directory, authored, early.name);
         const finalFile = await imagePath(directory, composed, final.name);
