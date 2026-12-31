@@ -9,6 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdir, open, readFile, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openDesktopWindow } from './desktop-window.mjs';
 import { serverRoots } from '../src/server/app-paths.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,9 +22,9 @@ const pidFile = path.join(dataDirectory, 'contentlab.pid');
 const logFile = path.join(dataDirectory, 'logs', 'server.log');
 const headers = { 'content-type': 'application/json', 'x-contentlab-client': '1' };
 
-const running = async () => { try { return (await fetch(`${url}api/v1/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; } };
+const running = async () => { try { const response = await fetch(`${url}api/v1/health`, { redirect: 'error', signal: AbortSignal.timeout(1500) }); return response.ok && (await response.json()).api === 'contentlab-local-v1'; } catch { return false; } };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const openBrowser = () => { const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open'; try { spawn(opener, [url], { detached: true, stdio: 'ignore' }).unref(); } catch { /* sem navegador padrão */ } };
+
 
 async function newestMtime(directory) {
   let newest = 0;
@@ -52,8 +53,8 @@ if (command === 'status') {
   for (let attempt = 0; attempt < 40 && await running(); attempt += 1) await sleep(250);
   console.log(await running() ? 'O servidor não respondeu ao desligamento.' : 'Content Lab desligado.');
 } else {
-  if (await running()) { console.log(`Content Lab já está aberto: ${url}`); if (!args.includes('--no-browser')) openBrowser(); process.exit(0); }
-  if (await needsBuild()) { console.log('Compilando a interface…'); execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build', '--silent'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] }); }
+  if (await running()) { console.log(`Content Lab já está aberto: ${url}`); if (!args.includes('--no-browser')) await openDesktopWindow(url); process.exit(0); }
+  if (await needsBuild()) { console.log('Compilando a interface…'); execFileSync(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] }); }
   await mkdir(path.dirname(logFile), { recursive: true });
   const log = await open(logFile, 'a');
   await log.write(`\n--- ${new Date().toISOString()} iniciando ---\n`);
@@ -63,5 +64,5 @@ if (command === 'status') {
   for (let attempt = 0; attempt < 60 && !ready; attempt += 1) { await sleep(250); ready = await running(); if (child.exitCode != null) break; }
   if (!ready) { console.error(`O servidor não abriu. Últimas linhas de ${logFile}:\n${(await readFile(logFile, 'utf8')).trim().split('\n').slice(-6).join('\n')}`); process.exit(1); }
   console.log(`Content Lab aberto em ${url}\nPode fechar este terminal. Para desligar: botão "Desligar" no app ou "npm run app:stop".\nLog: ${path.relative(root, logFile)}`);
-  if (!args.includes('--no-browser')) openBrowser();
+  if (!args.includes('--no-browser')) await openDesktopWindow(url);
 }

@@ -55,9 +55,12 @@
   "devDependencies": {
     "@testing-library/jest-dom": "latest",
     "@testing-library/react": "latest",
+    "@workadventure/noise-suppression": "0.2.0",
     "jsdom": "latest",
     "playwright": "1.66.0",
-    "vitest": "latest",
-    "@workadventure/noise-suppression": "0.2.0"
+    "vitest": "latest"
+  },
+  "optionalDependencies": {
+    "@webviewjs/webview": "1.0.0-rc.7"
   }
 }

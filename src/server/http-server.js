@@ -48,7 +48,7 @@ export function createContentLabServer({ dataDirectory = roots.dataDirectory, st
       const googleMatch = request.method === 'POST' && url.pathname.match(/^\/api\/v1\/google\/([a-z]+)$/);
       if (googleMatch && googleRoutes[googleMatch[1]]) return json(response, 200, await application[googleRoutes[googleMatch[1]]](await readJson(request)));
       if (request.method === 'GET' && url.pathname === '/api/v1/health') return json(response, 200, await application.health());
-      if (request.method === 'GET' && url.pathname === '/api/v1/projects') return json(response, 200, { projects: await application.listProjects() });
+      if (request.method === 'GET' && url.pathname === '/api/v1/projects') return json(response, 200, { projects: await application.listProjects({ withSize: url.searchParams.get('withSize') !== '0' }) });
       if (request.method === 'GET' && url.pathname === '/api/v1/about') return json(response, 200, await application.about());
       if (request.method === 'GET' && url.pathname === '/api/v1/diagnostics') return json(response, 200, await application.diagnostics());
       if (request.method === 'POST' && url.pathname === '/api/v1/projects/open') {

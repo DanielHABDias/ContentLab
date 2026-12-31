@@ -14,7 +14,7 @@ Se faltar uma ferramenta no conjunto compacto, procure com `contentlab_tools` us
 1. `contentlab_status`. Se necessário, confira `contentlab_dir`, Node 22+ e `npm run doctor` na raiz (para vídeo, `npm run doctor -- --only=ffmpeg,ffprobe`). Consulte o README para instalação autorizada. Prepare apenas dependências da tarefa (Whisper para transcrição). Se fechado, `contentlab_start`. Só habilite `prepareNarration` quando necessário e autorizado.
 2. **Projeto novo:** pedido automático → `mode: "autonomous"`; padrão `review`. `project_create`.
 3. **Retomada:** `project_list` com `busca` pelo ID de produção ou título e `limit: 10`, depois `project_get`. Anotar caminho, etapa, revisão, pedidos e aprovações.
-4. `contentlab_open` com o `path`, para a pessoa acompanhar.
+4. `contentlab_open` com o `path`, para a pessoa acompanhar na janela nativa. Se retornar `opened:false`, informe o motivo e o endereço local.
 
 Quem narra **não** se decide aqui; fica para a etapa Narração.
 

@@ -21,7 +21,10 @@ export class RenderQueue {
     try {
       const raw = JSON.parse(await readFile(this.file, 'utf8')); this.jobs = Array.isArray(raw) ? raw : raw.jobs; this.latestJobs = raw.latestJobs || {}; this.completedJobs = raw.completedJobs || {};
       if (!Array.isArray(this.jobs)) throw new Error('Fila de render inválida');
-      for (const job of this.jobs) { if (!job.state && job.status) { job.state = job.status; delete job.status; } if (job.state === 'running') { job.state = 'queued'; job.progress = 0; job.workProgress=null; job.tailStartedAt=null; job.tailEstimateSeconds=null; job.startedAt = null; job.finishedAt = null; job.durationSeconds = null; job.attempt = (job.attempt || 1) + 1; job.phase = 'Retomado após interrupção'; this.#log(job, 'Execução interrompida voltou para a fila'); } }
+      for (const job of this.jobs) { if (!job.state && job.status) { job.state = job.status; delete job.status; } if (job.cancelRequested && ['running', 'queued'].includes(job.state)) {
+        job.state = 'cancelled'; job.phase = 'Cancelado'; job.finishedAt ||= new Date().toISOString();
+        this.#log(job, 'Cancelamento preservado após interrupção');
+      } else if (job.state === 'running') { job.state = 'queued'; job.progress = 0; job.workProgress=null; job.tailStartedAt=null; job.tailEstimateSeconds=null; job.startedAt = null; job.finishedAt = null; job.durationSeconds = null; job.attempt = (job.attempt || 1) + 1; job.phase = 'Retomado após interrupção'; this.#log(job, 'Execução interrompida voltou para a fila'); } }
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
     for (const job of this.jobs) if (TERMINAL.has(job.state)) this.#remember(job);
     this.restored = true; await this.#save(); void this.#drain(); return this.list();
@@ -76,7 +79,13 @@ export class RenderQueue {
         onStart: async () => { job.state = 'running'; job.phase = 'Preparando'; job.updatedAt = new Date().toISOString(); job.startedAt = job.updatedAt; startedMono = performance.now(); this.#log(job, `Tentativa ${job.attempt} iniciada`); await this.#save(); },
         run: async () => {
           if (!job.payload?.project || !job.payload?.options?.output) throw Object.assign(new Error('Payload do render não está disponível'), { code: 'RENDER_PAYLOAD_MISSING' });
-          return await this.renderer.render(job.payload.project, { ...job.payload.options, projectPath: job.projectPath, signal: controller.signal, onProgress: value => { if(value.warning){this.#log(job,value.warning); void this.#save(); return;} job.progress = value.progress; job.phase = value.phase; if(value.progress>=.75 && !job.tailStartedAt && job.workProgress?.tailSeconds){job.tailStartedAt=new Date().toISOString();job.tailEstimateSeconds=job.workProgress.tailSeconds;} job.workProgress = value.workProgress ?? null; job.updatedAt = new Date().toISOString(); void this.#save(); } });
+          return await this.renderer.render(job.payload.project, { ...job.payload.options, projectPath: job.projectPath, signal: controller.signal, onProgress: value => { if(value.warning){this.#log(job,value.warning); void this.#save(); return;} job.progress = value.progress; job.phase = value.phase; if(value.progress>=.75 && !job.tailStartedAt && job.workProgress?.tailSeconds){job.tailStartedAt=new Date().toISOString();job.tailEstimateSeconds=job.workProgress.tailSeconds;} job.workProgress = value.workProgress ?? null; job.updatedAt = new Date().toISOString();
+            // Restart resumes from the segment cache. Live progress is always in memory.
+            const now = performance.now();
+            if (now - (this.lastProgressSave ?? -Infinity) >= 1000) {
+              this.lastProgressSave = now;
+              void this.#save().catch(error => console.error('Gravação do progresso de render:', error.message));
+            } } });
         },
       }).then(result => {
         job.state = controller.signal.aborted || job.cancelRequested ? 'cancelled' : result.status;
@@ -104,7 +113,7 @@ export class RenderQueue {
     this.saveRequested = true;
     if (!this.saveScheduled) {
       this.saveScheduled = true;
-      this.saving = this.saving.then(async () => {
+      this.saving = this.saving.catch(() => {}).then(async () => {
         try {
           await mkdir(path.dirname(this.file), { recursive: true });
           // Progress can arrive faster than disk writes. Keep only the latest state,

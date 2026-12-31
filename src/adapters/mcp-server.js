@@ -6,6 +6,7 @@ import { editScript, scriptChapters, scriptChaptersSchema, scriptEditSchema } fr
 // MCP do Content Lab: o agente comanda o app real (mesmo núcleo, pastas e Recentes da interface)
 // pela API local. Trabalhos longos (narração, render, importação) devolvem um jobId na hora;
 // narração/importação podem usar `job_wait`; render é envio à fila e fim do turno.
+import { openDesktopWindow } from '../../scripts/desktop-window.mjs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,16 +92,18 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     return { running: true, url: `http://127.0.0.1:${port}/`, version: about.app.version, essentialsReady: setup.essentialsReady, narration: { cloned: ready('omnivoice-gguf'), profiles }, transcription: ready('whisper-cli') && ready('whisper-large-v3'), urlImport: ready('yt-dlp'), missingOptional: setup.items.filter(item => !item.ready && !item.required).map(item => ({ id: item.id, label: item.label })) };
   });
 
-  tool(server, 'contentlab_start', 'Abre o Content Lab em segundo plano (interface + API) se ainda não estiver aberto. Navegador e preparo automático de narração são opcionais.', { openBrowser: z.boolean().default(false), prepareNarration: z.boolean().default(false).describe('Somente se a tarefa exige narração e o preparo foi autorizado') }, async ({ openBrowser, prepareNarration }) => {
-    if (await running()) return { running: true, alreadyRunning: true, url: `http://127.0.0.1:${port}/` };
-    const child = spawn(process.execPath, [path.join(root, 'scripts', 'start.mjs'), ...(openBrowser ? [] : ['--no-browser'])], { cwd: root, stdio: 'ignore', env: { ...process.env, CONTENTLAB_PORT: String(port), ...(prepareNarration ? {} : { CONTENTLAB_SKIP_NARRATION_SETUP: '1' }) } });
+  tool(server, 'contentlab_start', 'Abre o Content Lab em segundo plano (interface + API) se ainda não estiver aberto. Janela nativa e preparo automático de narração são opcionais.', { openBrowser: z.boolean().default(false), prepareNarration: z.boolean().default(false).describe('Somente se a tarefa exige narração e o preparo foi autorizado') }, async ({ openBrowser, prepareNarration }) => {
+    const url = `http://127.0.0.1:${port}/`;
+    if (await running()) { if (openBrowser) await openDesktopWindow(url); return { running: true, alreadyRunning: true, url }; }
+    const child = spawn(process.execPath, [path.join(root, 'scripts', 'start.mjs'), '--no-browser'], { cwd: root, stdio: 'ignore', env: { ...process.env, CONTENTLAB_PORT: String(port), ...(prepareNarration ? {} : { CONTENTLAB_SKIP_NARRATION_SETUP: '1' }) } });
     await new Promise(resolve => child.on('exit', resolve));
     for (let attempt = 0; attempt < 40 && !(await running()); attempt += 1) await sleep(250);
     if (!(await running())) throw new AppError('O Content Lab não abriu; veja .contentlab/logs/server.log', 'START_FAILED');
-    return { running: true, url: `http://127.0.0.1:${port}/` };
+    if (openBrowser) await openDesktopWindow(url);
+    return { running: true, url };
   });
 
-  tool(server, 'contentlab_open', 'Abre o Content Lab no navegador padrão da pessoa, direto no projeto (path), para ela acompanhar o trabalho e aprovar etapas. Liga o app se ele estiver desligado.', { path: projectPath.optional() }, async ({ path: project }) => {
+  tool(server, 'contentlab_open', 'Abre o Content Lab na janela nativa, direto no projeto (path), para ela acompanhar o trabalho e aprovar etapas. Liga o app se ele estiver desligado.', { path: projectPath.optional() }, async ({ path: project }) => {
     if (!(await running())) {
       const child = spawn(process.execPath, [path.join(root, 'scripts', 'start.mjs'), '--no-browser'], { cwd: root, stdio: 'ignore', env: { ...process.env, CONTENTLAB_PORT: String(port) } });
       await new Promise(resolve => child.on('exit', resolve));
@@ -108,11 +111,8 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
       if (!(await running())) throw new AppError('O Content Lab não abriu; veja .contentlab/logs/server.log', 'START_FAILED');
     }
     const url = `http://127.0.0.1:${port}/${project ? `?project=${encodeURIComponent(project)}` : ''}`;
-    const [command, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
-    const opener = spawn(command, args, { detached: true, stdio: 'ignore' });
-    const opened = await new Promise(resolve => { opener.once('error', () => resolve(false)); opener.once('spawn', () => resolve(true)); });
-    opener.unref();
-    return opened ? { opened: true, url } : { opened: false, url, hint: 'Não consegui abrir o navegador: passe este endereço para a pessoa abrir.' };
+    try { await openDesktopWindow(url); return { opened: true, url }; }
+    catch (error) { return { opened: false, url, code: error.code, hint: error.message }; }
   });
 
   tool(server, 'contentlab_stop', 'Desliga o Content Lab. Sem force, recusa e lista o trabalho em andamento.', { force: z.boolean().default(false) }, async ({ force }) => api('/server/shutdown', { force }));
@@ -120,7 +120,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
   tool(server, 'project_list', 'Recentes. Filtre por productionId, título ou ID e pagine com limit e offset. Sem argumentos mantém a listagem completa.', {
     busca: z.string().trim().min(1).max(120).optional(), offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(50).optional(),
   }, async ({ busca, offset = 0, limit }) => {
-    const matches = (await api('/projects')).projects.filter(item => !busca ||
+    const matches = (await api('/projects?withSize=0')).projects.filter(item => !busca ||
       [item.id, item.productionId, item.title].some(value => value?.toLowerCase().includes(busca.toLowerCase())));
     const end = offset + (limit ?? (busca || offset ? 10 : matches.length));
     const projects = matches.slice(offset, end).map(item => ({
@@ -431,7 +431,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
   }, async ({ query, offset, limit, activate }) => {
     if (activate) {
       const entry = catalog.get(activate);
-      if (!entry) throw new Error('Ferramenta desconhecida');
+      if (!entry) throw new AppError('Nome desconhecido. Busque com contentlab_tools(query) e use o nome retornado em activate.', 'UNKNOWN_TOOL');
       if (!entry.active) {
         register(server, activate, entry.description, entry.shape, entry.handler);
         entry.active = true;

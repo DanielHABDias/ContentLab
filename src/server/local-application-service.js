@@ -241,7 +241,7 @@ export class LocalApplicationService {
     return { status: 'ready', api: 'contentlab-local-v1', dataDirectory: this.dataDirectory };
   }
 
-  async listProjects() { await this.ready(); return await this.registry.list({ discover: true }); }
+  async listProjects({ withSize = true } = {}) { await this.ready(); return await this.registry.list({ discover: true, withSize }); }
 
   async inspectProject(directory) {
     const project = await readProjectDirectory(directory);
@@ -675,7 +675,7 @@ export class LocalApplicationService {
 
   async #renderWithOwnedCache(project, { projectPath, reviewBoardFingerprint, ...options }) {
     if (needsMotionBoard(project)) {
-      const board = await this.productionOps.motionBoard.status(projectPath);
+      const board = await this.productionOps.motionBoard.assertApproved(projectPath, await readProjectDirectory(projectPath));
       if (!reviewBoardFingerprint || !board?.current || !board.approved || board.visualFingerprint !== reviewBoardFingerprint)
         throw new LifecycleError('MOTION_BOARD_APPROVAL_REQUIRED', 'A prancha mudou depois do envio à fila. Aprove a edição atual e envie novamente.');
     }
