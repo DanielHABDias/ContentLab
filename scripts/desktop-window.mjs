@@ -46,7 +46,7 @@ async function show(url) {
   function createWindow(target, main) {
     const win = app.createBrowserWindow({ title: 'Content Lab', width: 1200, height: 800 });
     const view = win.createWebview({
-      url: target, webContext, enableDevtools: false, enableDragRegionHelpers: false,
+      webContext, enableDevtools: false, enableDragRegionHelpers: false,
       navigationHandler: local,
       newWindowHandler: ({ url: link }) => {
         if (local(link)) setImmediate(() => createWindow(link, false));
@@ -64,15 +64,18 @@ async function show(url) {
       },
     });
     if (main) {
-      view.once('page-load-finished', () => process.send?.({ ready: true }));
+      view.on('page-load-finished', event => {
+        if (local(event.url) && process.connected) process.send({ ready: true });
+      });
       win.on('close', () => app.exit());
     }
+    view.loadUrl(target);
   }
   createWindow(url, true);
   app.run();
 }
 
-if (process.argv[1] === file) {
+if (process.argv[1] && path.relative(file, process.argv[1]) === '') {
   try { await show(process.argv[2]); }
   catch (error) { process.send?.({ error: String(error.message).split('\n')[0] }); process.exitCode = 1; }
 }
