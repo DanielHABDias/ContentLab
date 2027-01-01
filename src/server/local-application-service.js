@@ -3,6 +3,8 @@ import { PublishedCleanup } from './published-cleanup.js';
 import { segmentCacheRoot, withProjectCacheLease } from '../render/project-cache-lease.js';
 import { FaceSwapService } from '../face-swap/service.js';
 import { GoogleSync } from '../integrations/google-sync.js';
+import { PublishService } from '../publish/service.js';
+import { localToday } from '../core/publication.js';
 import { VOICE_MODES, normalizeVoiceSettings, OMNIVOICE_PRECISIONS } from '../core/voice-modes.js';
 import { lstat, mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { MIGRATABLE, ROOT_KINDS, SettingsStore, StorageService, sizeOf, validateFolder } from './storage-service.js';
@@ -51,6 +53,7 @@ export class LocalApplicationService {
     this.projectsDirectory = path.resolve(projectsDirectory || path.join(this.dataDirectory, 'projects'));
     this.updater = updater;
     this.google = new GoogleSync(this);
+    this.publisher = new PublishService({ dataDirectory: this.dataDirectory, load: directory => this.#publishSource(directory), onSent: job => this.#recordPublication(job) });
     this.registry = new ProjectRegistry(this.dataDirectory, { scanRoots: () => [this.projectsDirectory] });
     this.injected = { media: Boolean(media), renderer: Boolean(renderer), setup: Boolean(setup) };
     this.defaults = { roots: { projects: this.projectsDirectory, media: path.join(this.dataDirectory, 'media'), renderCache: path.resolve(renderCacheDirectory || path.join(this.dataDirectory, 'render')), tools: path.resolve(toolsDirectory || path.join(this.dataDirectory, 'tools')), renderOutput: null }, limits: { cacheMaxBytes: null, minFreeBytes: 2 * 1024 ** 3 } };
@@ -91,7 +94,7 @@ export class LocalApplicationService {
   /** Carrega as configurações uma vez e aplica as raízes aos serviços. */
   ready() {
     this.readyPromise ||= this.settingsStore.read().then(async settings => {
-      this.#apply(settings); await this.#prepareComponents(); this.google.start();
+      this.#apply(settings); await this.#prepareComponents(); this.google.start(); this.publisher.watch();
       await this.mediaOps.jobs.restore(); await this.renderQueue.restore();
       for (const job of this.renderQueue.jobs) if (job.payload?.options?.output) this.renderOutputReservations.add(job.payload.options.output);
       if (!this.optionalModelsTimer && this.setup.reconcileOptionalModels) {
@@ -135,6 +138,27 @@ export class LocalApplicationService {
 
   // ---- Configurações e armazenamento (F15) ----
 
+  /** Vídeo principal renderizado e thumbnail escolhida, para a publicação. */
+  async #publishSource(directory) {
+    await this.ready();
+    const { project } = await this.registerProject(directory);
+    const { renders } = await this.productionOutputs({ path: directory });
+    const video = renders.find(item => !item.name.includes('/') && !item.name.includes('\\'));
+    const packaging = project.creative?.packaging || {};
+    const chosen = project.media.find(item => item.id === (packaging.thumbnailA || packaging.thumbnailMediaId));
+    return { project, video: video ? path.join(path.resolve(directory), 'output', video.name) : null, thumbnail: chosen ? await this.resolveMediaPath(chosen) : null };
+  }
+  /** Só o YouTube entra no registro de publicação do projeto. */
+  async #recordPublication(job) {
+    if (job.platform !== 'youtube') return;
+    const { project } = await this.registerProject(job.directory);
+    await this.runProjectAction({ path: job.directory, baseRevision: project.revision, action: { type: 'publication.set', published: true, publishedAt: job.at || localToday(), url: job.url } });
+  }
+  async publishAccounts() { return this.publisher.accounts(); }
+  async publishPlan(input) { await this.ready(); return this.publisher.plan(input); }
+  async publishStart(input) { await this.ready(); return this.publisher.start(input); }
+  async publishStatus(input) { await this.ready(); return this.publisher.status(input); }
+  async publishCancel(input) { await this.ready(); return this.publisher.cancel(input); }
   googleStatus() { return this.google.status(); }
   googleConfigure(input) { return this.google.configure(input); }
   googleConnect(input) { return this.google.connect(input); }
@@ -636,6 +660,7 @@ export class LocalApplicationService {
     const running = state => ['running', 'queued', 'paused', 'downloading'].includes(state);
     const items = [
       ...(this.google.running ? [{ kind: 'google', label: 'sincronização Google em andamento' }] : []),
+      ...this.publisher.busy(),
       ...this.mediaOps.jobs.list().filter(job => running(job.state)).map(job => ({ kind: job.kind, label: job.label })),
       ...this.renderQueue.list().filter(job => ['running', 'queued'].includes(job.state)).map(job => ({ kind: 'render', label: `Render ${job.projectId}`, resumes: true })),
       ...this.setup.jobs().filter(job => running(job.state)).map(job => ({ kind: 'setup', label: job.label || job.id })),
@@ -651,6 +676,7 @@ export class LocalApplicationService {
     this.queueShutdown.dispose();
     clearInterval(this.optionalModelsTimer);
     this.google.close();
+    await this.publisher.close();
     for (const job of this.mediaOps.jobs.list()) if (['queued', 'running'].includes(job.state)) { try { this.mediaOps.jobs.cancel(job.id); } catch { /* já terminou */ } }
     for (const job of this.setup.jobs()) if (['running', 'downloading'].includes(job.state)) { try { this.setup.cancel(job.id); } catch { /* já terminou */ } }
     for (const job of this.storage.jobs()) if (job.state === 'running') { try { this.storage.cancel(job.id); } catch { /* já terminou */ } }

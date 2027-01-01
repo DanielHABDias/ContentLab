@@ -51,7 +51,7 @@ Os dados padrão ficam em `.contentlab/`: projetos criados sem pasta escolhida f
 
 **ID de produção.** Todo projeto tem um ID único entre vídeos longos e Shorts, numa sequência só e nunca reutilizada: `VD_0003` (longo) ou `SH_0004` (Short). Ele é atribuído na criação (interface, `project_create`, CLI `project.create`), é imutável e aparece no cartão e no cabeçalho do projeto e em `project_list`/`project_get`/`project.inspect` (`productionId`). O contador fica em `production-counter.json`, ao lado de `recent-projects.json` (escrita atômica e trava entre processos). Projetos criados antes disso são migrados na primeira leitura: se o título começa com um número (`001 — …`) e ele está livre, o projeto assume esse número (também `VD_0015 — …`); os demais recebem os menores números livres em ordem de criação. Títulos, pastas e `project.json` dos projetos existentes não mudam. O mesmo ID é usado na linha da planilha, no Doc de roteiro e nas thumbnails do Google Drive; se a planilha já tiver números à frente, o contador avança e nunca reaproveita (veja `docs/GOOGLE-DRIVE.md`).
 
-**Publicação e agendamento (registro manual).** O Content Lab nunca publica nem agenda no YouTube: a pessoa registra no app (ou por `project_publication_set`) o que fez lá. A data pode ser futura: marcado com data depois de hoje (data local) o projeto fica **Agendado**; quando o dia chega, vira **Publicado** sozinho (estado derivado na leitura, nada é regravado). Filtros da lista: Em produção, Agendados, Publicados e Todos; agendado não conta como publicado nem como em produção.
+**Publicação e agendamento (registro manual).** Para enviar pelo app, veja [publicar e agendar](docs/PUBLICACAO.md). Para o que foi publicado por fora, a pessoa registra no app (ou por `project_publication_set`) o que fez lá. A data pode ser futura: marcado com data depois de hoje (data local) o projeto fica **Agendado**; quando o dia chega, vira **Publicado** sozinho (estado derivado na leitura, nada é regravado). Filtros da lista: Em produção, Agendados, Publicados e Todos; agendado não conta como publicado nem como em produção.
 
 No Linux, os seletores nativos usam `zenity`. Se ele não estiver disponível, instale-o pelo gerenciador do sistema. Cancelar um seletor não altera o projeto.
 
@@ -130,7 +130,7 @@ npm run contentlab -- package.restore pedido-restauracao.json
 
 Modelo de ameaças, retenção e licenças: [docs/SEGURANCA_E_PRIVACIDADE.md](docs/SEGURANCA_E_PRIVACIDADE.md).
 
-Tudo funciona localmente. A aplicação não publica em redes sociais nem exige hospedagem ou API paga. URLs e mídias dependem dos direitos do usuário. Clonagem de voz exige consentimento registrado. Componentes TSX passam por validação e devem renderizar em processo isolado.
+Tudo funciona localmente. A aplicação só publica em redes sociais com aprovação explícita e não exige hospedagem ou API paga. URLs e mídias dependem dos direitos do usuário. Clonagem de voz exige consentimento registrado. Componentes TSX passam por validação e devem renderizar em processo isolado.
 
 ## Documentação de uso
 

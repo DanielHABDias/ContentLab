@@ -42,6 +42,7 @@
     "@remotion/three": "^4.0.543",
     "@vitejs/plugin-react": "latest",
     "lucide-react": "latest",
+    "playwright-core": "1.66.0",
     "react": "latest",
     "react-dom": "latest",
     "remotion": "4.0.543",

@@ -15,6 +15,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { projectStatus } from './project-status.js';
 import { secondaryAudioShape } from '../server/secondary-audio.js';
+import { publishShape } from '../publish/service.js';
 import { sceneRegisterShape, sceneRenderShape } from '../core/custom-scenes.js';
 import { FLOW_STAGES } from '../core/contracts.js';
 import { pipelineShape } from '../server/pipeline-operations.js';
@@ -66,6 +67,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
   const groups = {
     narracao: ['voice_options', 'narration_generate', 'narration_assemble', 'narration_transcribe', 'narration_transcript'],
     entrega: ['creative_write', 'secondary_audio', 'deliverable_build'],
+    publicacao: ['publish_accounts', 'publish_plan', 'publish_start', 'publish_status', 'publish_cancel'],
   };
   const catalog = new Map();
   const tool = (server, name, description, shape, handler) => {
@@ -81,12 +83,12 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     } else if (active) register(server, name, description, shape, handler);
   };
   const server = new McpServer({ name: 'content-lab', version: '2.1.0-rc.5' }, { capabilities: { resources: { subscribe: true } }, instructions: [
-    'Content Lab produz vídeos localmente (ideia → título e thumbnail → roteiro → mídia → narração → edição → render). Nunca publica nada. Procedimento completo: skill contentlab:operar, quando instalada.',
+    'Content Lab produz vídeos localmente (ideia → título e thumbnail → roteiro → mídia → narração → edição → render). Só publica com publish_start, após OK explícito ao publish_plan. Procedimento completo: skill contentlab:operar, quando instalada.',
     'Antes de project_create, respeite o modo explícito do pedido; padrão review. Se a pessoa pediu automático, use autonomous sem perguntar de novo. Depois de criar ou retomar, contentlab_open com o path.',
     'Preencha em cada etapa o que project_get indica como `missing`. Em review, stage_wait_decision; stage_approve com userApproved=true só se a pessoa aprovar no chat. Em autonomous, stage_approve direto.',
     'Quem narra é decidido na ETAPA NARRAÇÃO: narrationBy começa null. Chame voice_options; se voice_options não tiver perfil disponível só resta narrationBy="creator". Montar a narração não transcreve: rode narration_transcribe + job_wait (Whisper large-v3) no áudio final e leia narration_transcript antes de editar. Sem isso, Narração e Edição não são aprovadas.',
     'Andamento: project_status. packaging.description/tags = YouTube; packaging.meta (Instagram/Facebook) e packaging.tiktok à parte. Outro idioma: secondary_audio após o render, sem projeto novo.',
-    'Use contentlab_tools para buscar ou ativar comandos adicionais; activate="narracao" ou "entrega" registra o grupo. Edição: motion_knowledge com escopo do canal (memória é referência, pedido atual vence); scene_register + scene_render para TSX autoral completo (2D/2.5D/3D), job_wait importa a cena como mídia. motion_components e presets são opcionais; motion_plan_set → motion_preview → motion_preview_get (imagem no chat). Em revisão, aprove a prancha atual com motion_preview_approve após OK explícito e então stage_approve edit; não renderize antes. Em autonomous, a aprovação humana da prancha não é obrigatória.',
+    'Use contentlab_tools para buscar ou ativar comandos adicionais; activate="narracao", "entrega" ou "publicacao" registra o grupo. Edição: motion_knowledge com escopo do canal (memória é referência, pedido atual vence); scene_register + scene_render para TSX autoral completo (2D/2.5D/3D), job_wait importa a cena como mídia. motion_components e presets são opcionais; motion_plan_set → motion_preview → motion_preview_get (imagem no chat). Em revisão, aprove a prancha atual com motion_preview_approve após OK explícito e então stage_approve edit; não renderize antes. Em autonomous, a aprovação humana da prancha não é obrigatória.',
     'queue_shutdown: consulte status livremente; arm com userApproved=true somente quando a pessoa pedir expressamente desligar o computador após a fila, nunca por inferência nem como parte de um fluxo automático. disarm cancela.',
     'Fluxo antecipado: pipeline_start recebe plano com âncoras por frase e cenas TSX registradas, gera/alinha a voz, resolve tempos reais, renderiza e entrega localmente. Respeita revisão; ambiguidade para sem inventar tempos. Consulte job_status depois; cliente compatível pode assinar contentlab://pipeline/jobs para notificações de mudança, sem garantia de despertar a IA.',
     'Trabalhos longos devolvem jobId: use job_wait. Render é diferente: render_start só envia à fila. Avise e encerre o turno, inclusive em autonomous; não use job_wait para acompanhar render nem prometa avisar; espere a pessoa voltar ao chat. Aí, um job_status; se concluído, confira o MP4 e siga para deliverable_build e project_export.',
@@ -156,11 +158,17 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     return { revision: updated.project.revision, ...flowOf(updated.project) };
   });
 
-  tool(server, 'project_publication_set', 'Registra ou desfaz uma publicação ou um agendamento que a pessoa já fez. Não publica no YouTube. Se a hora for conhecida, envie publishedAt ISO 8601 com fuso (ex.: 2026-12-25T19:00:00-03:00). Data simples continua válida quando a hora é desconhecida.', { path: projectPath, published: z.boolean(), publishedAt: z.union([z.iso.date(), z.iso.datetime({offset:true})]).nullable().optional(), url: z.string().url().nullable().optional() }, async ({ path, ...value }) => {
+  tool(server, 'project_publication_set', 'Registra ou desfaz uma publicação ou um agendamento que a pessoa já fez. Não envia nada (para enviar use publish_plan/publish_start). Se a hora for conhecida, envie publishedAt ISO 8601 com fuso (ex.: 2026-12-25T19:00:00-03:00). Data simples continua válida quando a hora é desconhecida.', { path: projectPath, published: z.boolean(), publishedAt: z.union([z.iso.date(), z.iso.datetime({offset:true})]).nullable().optional(), url: z.string().url().nullable().optional() }, async ({ path, ...value }) => {
     const { project } = await openProject(path);
     const updated = await api('/projects/action', { path, baseRevision: project.revision, action: { type: 'publication.set', ...value } });
     return { revision: updated.project.revision, publication: updated.project.publication, publicationState: updated.card?.publicationState ?? 'none' };
   });
+
+  tool(server, 'publish_accounts', 'Quais redes estão conectadas. Não devolve senhas nem tokens; conectar é com node scripts/publish-setup.mjs, fora da conversa.', {}, async () => api('/publish/accounts', {}));
+  tool(server, 'publish_plan', 'Monta e devolve exatamente o que sairá em cada rede (vídeo, textos, horário, avisos e problemas), sem enviar nada. Mostre à pessoa.', { path: projectPath, ...publishShape }, async args => api('/publish/plan', args));
+  tool(server, 'publish_start', 'Publica ou agenda o plano aprovado. Envie os mesmos campos do publish_plan mais o planId, e userApproved=true somente após OK explícito da pessoa a esse plano.', { path: projectPath, ...publishShape, planId: z.string(), userApproved: z.boolean() }, async args => api('/publish/start', args));
+  tool(server, 'publish_status', 'Envios e agendamentos: estado, link e erro. uncertain = conferir na rede antes de repetir; missed = o app estava fechado na hora.', { path: projectPath.optional() }, async args => api('/publish/status', args));
+  tool(server, 'publish_cancel', 'Cancela um agendamento local (Instagram ou TikTok) ainda não enviado.', { id: z.string() }, async args => api('/publish/cancel', args));
 
   tool(server, 'project_status', 'Uma chamada para "como está?": etapa e o que falta, trabalhos em andamento com fase, progresso e tempo restante, takes de voz prontos, último vídeo renderizado, áudio secundário, entrega e o próximo passo sugerido. Não traz textos nem mídias (use project_get).', { path: projectPath }, async ({ path }) => projectStatus(api, path));
 
@@ -441,7 +449,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
 
   tool(server, 'project_run', 'Avançado: aplica uma ação validada do núcleo (ex.: timeline.edit, project.update). Use as ferramentas específicas quando existirem.', { path: projectPath, action: z.record(z.string(), z.unknown()) }, async ({ path, action }) => { const { project } = await openProject(path); const updated = await api('/projects/action', { path, baseRevision: project.revision, action }); return { revision: updated.project.revision }; });
 
-  register(server, 'contentlab_tools', 'Busca ferramentas por nome ou uso. activate registra nesta sessão, sem executar, um nome exato ou um grupo: narracao, entrega. Atualize tools/list após ativar.', {
+  register(server, 'contentlab_tools', 'Busca ferramentas por nome ou uso. activate registra nesta sessão, sem executar, um nome exato ou um grupo: narracao, entrega, publicacao. Atualize tools/list após ativar.', {
     query: z.string().max(80).default(''), offset: z.number().int().min(0).default(0),
     limit: z.number().int().min(1).max(10).default(6), activate: z.string().max(80).optional(),
   }, async ({ query, offset, limit, activate }) => {

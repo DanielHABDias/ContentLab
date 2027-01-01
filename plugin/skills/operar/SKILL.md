@@ -5,9 +5,9 @@ description: "Quando o usuário solicitar Content Lab, use esta entrada para pre
 
 # Operar o Content Lab
 
-O app é local e neutro: marca, personagem e regra editorial vêm do canal. Usar as ferramentas do MCP; nunca editar `project.json` ou a timeline à mão. O Content Lab não publica.
+O app é local e neutro: marca, personagem e regra editorial vêm do canal. Usar as ferramentas do MCP; nunca editar `project.json` ou a timeline à mão. Publicar exige OK explícito: [publicação](references/publicacao.md).
 
-Ferramenta fora do conjunto compacto: `contentlab_tools` (`query`, depois `activate`). Grupos: `narracao`, `entrega` (textos, outro idioma, pacote).
+Ferramenta fora do conjunto compacto: `contentlab_tools` (`query`, depois `activate`). Grupos: `narracao`, `entrega`, `publicacao`.
 
 ## Começar ou retomar
 
@@ -59,7 +59,7 @@ Fila global: `queue_list`, `queue_cancel`, `queue_cancel_all`, `queue_clear_hist
 - Use mídia externa pertinente como B-roll e motion design autoral; não redesenhe tudo. Abra [composição e mídia](references/composicao.md) antes de editar. Consulte `motion_components` quando útil e `motion_kit` para presets antigos; peça só cenas, grupo ou partes necessários, nunca `completo`.
 - `narration_transcript` por trecho (`offset`, `limit`).
 - `script_edit` para mudar uma fala; não reenviar o roteiro.
-- Responda com ID, mudança e erro.
+- Responda com ID e erro.
 
 ## Sob demanda
 
