@@ -17,6 +17,7 @@ test.skipIf(process.env.CONTENTLAB_NATIVE_SMOKE !== '1')('WebView nativa executa
   let loaded;
   const done = new Promise(resolve => { loaded = resolve; });
   const server = createServer((req, res) => {
+    process.stderr.write(`[servidor] ${req.url}\n`);
     if (req.url === '/loaded') loaded();
     res.setHeader('content-type', 'text/html');
     res.end("<script>if(new URLSearchParams(location.search).get('project')==='meu projeto')fetch('/loaded')</script>");
@@ -24,7 +25,7 @@ test.skipIf(process.env.CONTENTLAB_NATIVE_SMOKE !== '1')('WebView nativa executa
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const port = server.address().port;
   const child = fork('scripts/desktop-window.mjs', ['http://127.0.0.1:' + port + '/?project=meu%20projeto'], {
-    execArgv: [], env: { ...process.env, CONTENTLAB_DATA_DIR: root, CONTENTLAB_PORT: String(port) }, stdio: ['ignore','ignore','inherit','ipc'],
+    execArgv: [], env: { ...process.env, CONTENTLAB_DATA_DIR: root, CONTENTLAB_PORT: String(port), CONTENTLAB_WEBVIEW_DEBUG: '1' }, stdio: ['ignore','ignore','inherit','ipc'],
   });
   let timer;
   try {

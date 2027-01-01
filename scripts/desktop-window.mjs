@@ -34,6 +34,8 @@ export async function openDesktopWindow(url) {
   }
 }
 
+const trace = (...parts) => { if (process.env.CONTENTLAB_WEBVIEW_DEBUG === '1') process.stderr.write(`[janela] ${parts.join(' ')}\n`); };
+
 async function show(url) {
   if (!local(url)) throw new Error('Endereço inválido.');
   if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) throw new Error('Sessão sem display.');
@@ -47,7 +49,7 @@ async function show(url) {
     const win = app.createBrowserWindow({ title: 'Content Lab', width: 1200, height: 800 });
     const view = win.createWebview({
       webContext, enableDevtools: false, enableDragRegionHelpers: false,
-      navigationHandler: local,
+      navigationHandler: link => { trace('navegação', link, local(link)); return local(link); },
       newWindowHandler: ({ url: link }) => {
         if (local(link)) setImmediate(() => createWindow(link, false));
         else if (/^https?:\/\//i.test(link)) {
@@ -64,15 +66,19 @@ async function show(url) {
       },
     });
     if (main) {
+      view.on('page-load-started', event => trace('início', event.url));
       view.on('page-load-finished', event => {
+        trace('fim', event.url);
         if (local(event.url) && process.connected) process.send({ ready: true });
       });
       win.on('close', () => app.exit());
     }
     view.loadUrl(target);
+    trace('loadUrl', target);
   }
   createWindow(url, true);
   app.run();
+  trace('run');
 }
 
 if (process.argv[1] && path.relative(file, process.argv[1]) === '') {
