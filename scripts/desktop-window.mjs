@@ -45,11 +45,24 @@ async function show(url) {
   const data = path.join(dataDirectory, 'webview');
   await mkdir(data, { recursive: true });
   const webContext = app.createWebContext({ dataDirectory: data });
+  // No Windows os eventos page-load da biblioteca às vezes não chegam, mesmo com a página aberta.
+  // A navegação local aceita serve de prova reserva, para o lançador não fechar uma janela boa.
+  let reported = false, fallback;
+  const ready = () => {
+    clearTimeout(fallback);
+    if (reported || !process.connected) return;
+    reported = true;
+    process.send({ ready: true });
+  };
   function createWindow(target, main) {
     const win = app.createBrowserWindow({ title: 'Content Lab', width: 1200, height: 800 });
     const view = win.createWebview({
       webContext, enableDevtools: false, enableDragRegionHelpers: false,
-      navigationHandler: link => { trace('navegação', link, local(link)); return local(link); },
+      navigationHandler: link => {
+        trace('navegação', link, local(link));
+        if (main && local(link) && !reported) fallback ??= setTimeout(() => { trace('sem evento de carga'); ready(); }, 5000);
+        return local(link);
+      },
       newWindowHandler: ({ url: link }) => {
         if (local(link)) setImmediate(() => createWindow(link, false));
         else if (/^https?:\/\//i.test(link)) {
@@ -69,7 +82,7 @@ async function show(url) {
       view.on('page-load-started', event => trace('início', event.url));
       view.on('page-load-finished', event => {
         trace('fim', event.url);
-        if (local(event.url) && process.connected) process.send({ ready: true });
+        if (local(event.url)) ready();
       });
       win.on('close', () => app.exit());
     }
