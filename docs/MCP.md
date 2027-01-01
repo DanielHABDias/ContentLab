@@ -10,7 +10,7 @@ O Content Lab nunca publica nada sozinho: ele entrega o vídeo e o pacote, e voc
 
 ## Descoberta e edição pontual
 
-O plugin 1.4 inicia com `CONTENTLAB_MCP_PROFILE=compact`. Os comandos principais e `contentlab_tools` ficam visíveis. Para localizar ferramentas adicionais use `{"query":"transcri","limit":4}`. Para registrar uma delas, envie `{"activate":"media_transcript"}` e atualize `tools/list`. A ativação é por sessão e não executa a ferramenta. Clientes sem suporte à atualização dinâmica podem iniciar o servidor diretamente sem o perfil compacto. Nesse caso todos os nomes anteriores continuam registrados.
+O plugin 1.4 inicia com `CONTENTLAB_MCP_PROFILE=compact`. Os comandos principais e `contentlab_tools` ficam visíveis. Para localizar ferramentas adicionais use `{"query":"transcri","limit":4}`. Para registrar uma delas, envie `{"activate":"media_transcript"}` e atualize `tools/list`. A ativação é por sessão e não executa a ferramenta. Dois grupos ativam de uma vez o que a etapa usa: `{"activate":"narracao"}` (voz e transcrição) e `{"activate":"entrega"}` (`creative_write`, `secondary_audio`, `deliverable_build`). Clientes sem suporte à atualização dinâmica podem iniciar o servidor diretamente sem o perfil compacto. Nesse caso todos os nomes anteriores continuam registrados.
 
 No perfil compacto, `motion_plan_set` valida o plano integral com o mesmo contrato e devolve um resumo. Para ler o resultado, peça o beat desejado. Consulte [JSX e TSX](MOTION.md#autoria-em-jsx-e-tsx).
 

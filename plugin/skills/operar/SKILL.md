@@ -7,7 +7,7 @@ description: "Quando o usuário solicitar Content Lab, use esta entrada para pre
 
 O app é local e neutro: marca, personagem e regra editorial vêm do canal. Usar as ferramentas do MCP; nunca editar `project.json` ou a timeline à mão. O Content Lab não publica.
 
-Ferramenta fora do conjunto compacto: `contentlab_tools` (`query`, depois `activate`).
+Ferramenta fora do conjunto compacto: `contentlab_tools` (`query`, depois `activate`). Grupos: `narracao`, `entrega` (textos, outro idioma, pacote).
 
 ## Começar ou retomar
 
@@ -30,7 +30,7 @@ Quem narra **não** se decide aqui; fica para a etapa Narração.
 | Entrega | `deliverable_build`, `project_export` | MP4 assistido |
 
 - **Aprovação:** em `review`, mostre a prancha real antes do render, regenere após mudanças; `stage_wait_decision`; usar `stage_approve` com `userApproved: true` só quando a pessoa aprovar no chat. Em `autonomous`, `stage_approve` direto. Silêncio não aprova.
-- **Voz de IA:** confira `voice_options`. OmniVoice: BF16 padrão; F32 só se a pessoa escolher (voice_precision_set). 48 passos, seed 42. Preset e clone. Priorize fala natural, pontuação, ritmo e pausas; sem reações artificiais por padrão. Use [laughter]/[sigh] com parcimônia; [surprise-ah]/[question-en] só se indispensáveis, teste trecho curto (podem exagerar volume/timbre). [voice: whisper] é experimental. Veja voice_options para tokens aceitos. Colchetes visuais não são narrados; emoção livre não é suportada. Sem perfil disponível, gravação manual.
+- **Voz de IA:** confira `voice_options`. OmniVoice: BF16 padrão; F32 só se a pessoa escolher (voice_precision_set). 48 passos, seed 42. Preset e clone. Priorize fala natural e pausas; sem reações artificiais. Use [laughter]/[sigh] com parcimônia; [surprise-ah]/[question-en] só se indispensáveis, teste trecho curto. [voice: whisper] é experimental. Colchetes visuais não são narrados; emoção livre não é suportada. Sem perfil disponível, gravação manual.
 - **Transcrição:** montar não transcreve. O áudio final precisa de Whisper `large-v3` completo antes de aprovar Narração ou editar. Falha preserva o áudio: corrigir e repetir.
 - **Andamento:** `project_status`, uma chamada.
 - **Plataformas:** `description`/`tags` = YouTube; `meta` e `tiktok` à parte.

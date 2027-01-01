@@ -18,6 +18,8 @@ test('MCP: descrições por plataforma, andamento em uma chamada e áudio secund
   const call = async (name, args) => { const result = await client.callTool({ name, arguments: args }); if (result.isError) throw new Error(result.content[0].text); return JSON.parse(result.content[0].text); };
   try {
     await client.connect(transport);
+    await call('contentlab_tools', { activate: 'entrega' });
+    await call('contentlab_tools', { activate: 'narracao' });
     const names = (await client.listTools()).tools.map(tool => tool.name);
     expect(names).toEqual(expect.arrayContaining(['project_status', 'secondary_audio', 'creative_write', 'narration_transcribe', 'deliverable_build']));
     const { path: project } = await call('project_create', { title: 'Vídeo de teste', type: 'long', mode: 'review' });

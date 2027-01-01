@@ -61,7 +61,12 @@ async function findJob(path, jobId) {
 export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE === 'compact' } = {}) {
   const essential = new Set(['contentlab_status', 'contentlab_start', 'project_list', 'project_get', 'project_create',
     'media_list', 'media_import_files', 'video_analyze', 'motion_components', 'motion_knowledge', 'motion_plan_get',
-    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'motion_preview_get', 'motion_preview_approve', 'render_start', 'queue_shutdown', 'job_status', 'job_wait', 'scene_register', 'scene_render', 'pipeline_start', 'project_status', 'secondary_audio', 'creative_write', 'voice_options', 'narration_generate', 'narration_assemble', 'narration_transcribe', 'narration_transcript', 'deliverable_build']);
+    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'motion_preview_get', 'motion_preview_approve', 'render_start', 'queue_shutdown', 'job_status', 'job_wait', 'scene_register', 'scene_render', 'pipeline_start', 'project_status']);
+  // O perfil compacto fica abaixo de 26 ferramentas; um grupo ativa de uma vez o que a etapa usa.
+  const groups = {
+    narracao: ['voice_options', 'narration_generate', 'narration_assemble', 'narration_transcribe', 'narration_transcript'],
+    entrega: ['creative_write', 'secondary_audio', 'deliverable_build'],
+  };
   const catalog = new Map();
   const tool = (server, name, description, shape, handler) => {
     const active = !compact || essential.has(name);
@@ -80,8 +85,8 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     'Antes de project_create, respeite o modo explícito do pedido; padrão review. Se a pessoa pediu automático, use autonomous sem perguntar de novo. Depois de criar ou retomar, contentlab_open com o path.',
     'Preencha em cada etapa o que project_get indica como `missing`. Em review, stage_wait_decision; stage_approve com userApproved=true só se a pessoa aprovar no chat. Em autonomous, stage_approve direto.',
     'Quem narra é decidido na ETAPA NARRAÇÃO: narrationBy começa null. Chame voice_options; se voice_options não tiver perfil disponível só resta narrationBy="creator". Montar a narração não transcreve: rode narration_transcribe + job_wait (Whisper large-v3) no áudio final e leia narration_transcript antes de editar. Sem isso, Narração e Edição não são aprovadas.',
-    'Para saber o andamento use project_status (uma chamada). Descrições: packaging.description/tags são do YouTube; packaging.meta (Instagram e Facebook) e packaging.tiktok têm texto próprio. Outro idioma não é outro projeto nem outro vídeo: gere com secondary_audio depois do render.',
-    'Use contentlab_tools para buscar ou ativar comandos adicionais. Edição: motion_knowledge com escopo do canal (memória é referência, pedido atual vence); scene_register + scene_render para TSX autoral completo (2D/2.5D/3D), job_wait importa a cena como mídia. motion_components e presets são opcionais; motion_plan_set → motion_preview → motion_preview_get (imagem no chat). Em revisão, aprove a prancha atual com motion_preview_approve após OK explícito e então stage_approve edit; não renderize antes. Em autonomous, a aprovação humana da prancha não é obrigatória.',
+    'Andamento: project_status. packaging.description/tags = YouTube; packaging.meta (Instagram/Facebook) e packaging.tiktok à parte. Outro idioma: secondary_audio após o render, sem projeto novo.',
+    'Use contentlab_tools para buscar ou ativar comandos adicionais; activate="narracao" ou "entrega" registra o grupo. Edição: motion_knowledge com escopo do canal (memória é referência, pedido atual vence); scene_register + scene_render para TSX autoral completo (2D/2.5D/3D), job_wait importa a cena como mídia. motion_components e presets são opcionais; motion_plan_set → motion_preview → motion_preview_get (imagem no chat). Em revisão, aprove a prancha atual com motion_preview_approve após OK explícito e então stage_approve edit; não renderize antes. Em autonomous, a aprovação humana da prancha não é obrigatória.',
     'queue_shutdown: consulte status livremente; arm com userApproved=true somente quando a pessoa pedir expressamente desligar o computador após a fila, nunca por inferência nem como parte de um fluxo automático. disarm cancela.',
     'Fluxo antecipado: pipeline_start recebe plano com âncoras por frase e cenas TSX registradas, gera/alinha a voz, resolve tempos reais, renderiza e entrega localmente. Respeita revisão; ambiguidade para sem inventar tempos. Consulte job_status depois; cliente compatível pode assinar contentlab://pipeline/jobs para notificações de mudança, sem garantia de despertar a IA.',
     'Trabalhos longos devolvem jobId: use job_wait. Render é diferente: render_start só envia à fila. Avise e encerre o turno, inclusive em autonomous; não use job_wait para acompanhar render nem prometa avisar; espere a pessoa voltar ao chat. Aí, um job_status; se concluído, confira o MP4 e siga para deliverable_build e project_export.',
@@ -436,18 +441,21 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
 
   tool(server, 'project_run', 'Avançado: aplica uma ação validada do núcleo (ex.: timeline.edit, project.update). Use as ferramentas específicas quando existirem.', { path: projectPath, action: z.record(z.string(), z.unknown()) }, async ({ path, action }) => { const { project } = await openProject(path); const updated = await api('/projects/action', { path, baseRevision: project.revision, action }); return { revision: updated.project.revision }; });
 
-  register(server, 'contentlab_tools', 'Busca ferramentas por nome ou uso. activate registra um nome exato nesta sessão sem executá-lo. Atualize tools/list após ativar.', {
+  register(server, 'contentlab_tools', 'Busca ferramentas por nome ou uso. activate registra nesta sessão, sem executar, um nome exato ou um grupo: narracao, entrega. Atualize tools/list após ativar.', {
     query: z.string().max(80).default(''), offset: z.number().int().min(0).default(0),
     limit: z.number().int().min(1).max(10).default(6), activate: z.string().max(80).optional(),
   }, async ({ query, offset, limit, activate }) => {
     if (activate) {
-      const entry = catalog.get(activate);
-      if (!entry) throw new AppError('Nome desconhecido. Busque com contentlab_tools(query) e use o nome retornado em activate.', 'UNKNOWN_TOOL');
-      if (!entry.active) {
-        register(server, activate, entry.description, entry.shape, entry.handler);
-        entry.active = true;
+      const names = groups[activate] ?? [activate];
+      for (const name of names) {
+        const entry = catalog.get(name);
+        if (!entry) throw new AppError('Nome desconhecido. Busque com contentlab_tools(query) e use o nome retornado em activate.', 'UNKNOWN_TOOL');
+        if (!entry.active) {
+          register(server, name, entry.description, entry.shape, entry.handler);
+          entry.active = true;
+        }
       }
-      return { active: activate };
+      return { active: groups[activate] ? names : activate };
     }
     const matches = [...catalog].filter(([name, entry]) => (name + ' ' + entry.description).toLowerCase().includes(query.toLowerCase()));
     return { items: matches.slice(offset, offset + limit).map(([name, entry]) => ({ name, active: entry.active, use: entry.description.slice(0, 110) })),
