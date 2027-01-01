@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, test } from 'vitest';
@@ -217,4 +217,16 @@ test('motor único tem plano privado e modo manual desativa síntese', async () 
  expect(await setup.voicePlan()).toMatchObject({mode:'manual',status:'disabled'});
  expect(await setup.voicePlan({mode:'omnivoice'})).toMatchObject({mode:'omnivoice',status:'ready',engine:'omnivoice-gguf'});
  await expect(setup.install({ids:['voxcpm2'],consent:['voxcpm2']})).rejects.toMatchObject({code:'UNKNOWN_ITEM'});
+});
+
+test('item archive baixa o zip, extrai só os arquivos do catálogo e fica pronto', async () => {
+  const root = await temp();
+  const catalog = [{ id: 'whisper-cli', label: 'Whisper', group: 'ai', kind: 'archive', consent: true, version: '1', destination: 'bin/whisper-cli.exe',
+    files: [{ from: 'Release/whisper-cli.exe', to: 'bin/whisper-cli.exe' }], artifacts: { 'win32-x64': { url: 'https://example.invalid/w.zip', size: 3, sha256: 'x' } } }];
+  const setup = new SetupService({ toolsDirectory: root, catalog, platform: 'win32', arch: 'x64', env: {},
+    download: async ({ destination }) => { await mkdir(path.dirname(destination), { recursive: true }); await writeFile(destination, 'zip'); return { status: 'installed' }; },
+    run: async (command, args) => { if (command !== 'tar') throw Object.assign(new Error('ausente'), { code: 'ENOENT' }); const out = path.join(args[args.indexOf('-C') + 1], 'Release'); await mkdir(out, { recursive: true }); await writeFile(path.join(out, 'whisper-cli.exe'), 'bin'); return { stdout: '', stderr: '' }; } });
+  const [job] = await setup.install({ ids: ['whisper-cli'], consent: ['whisper-cli'] });
+  expect((await setup.waitFor(job.id)).state).toBe('completed');
+  expect((await setup.status()).items[0]).toMatchObject({ ready: true, managed: true });
 });
