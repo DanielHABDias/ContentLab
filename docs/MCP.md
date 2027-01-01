@@ -10,7 +10,7 @@ O Content Lab nunca publica nada sozinho: ele entrega o vídeo e o pacote, e voc
 
 ## Descoberta e edição pontual
 
-O plugin 1.4 inicia com `CONTENTLAB_MCP_PROFILE=compact`. Os comandos principais e `contentlab_tools` ficam visíveis. Para localizar ferramentas adicionais use `{"query":"transcri","limit":4}`. Para registrar uma delas, envie `{"activate":"media_transcript"}` e atualize `tools/list`. A ativação é por sessão e não executa a ferramenta. Clientes sem suporte à atualização dinâmica podem iniciar o servidor diretamente sem o perfil compacto. Nesse caso todos os nomes anteriores continuam registrados.
+O plugin 1.4 inicia com `CONTENTLAB_MCP_PROFILE=compact`. Os comandos principais e `contentlab_tools` ficam visíveis. Para localizar ferramentas adicionais use `{"query":"transcri","limit":4}`. Para registrar uma delas, envie `{"activate":"media_transcript"}` e atualize `tools/list`. A ativação é por sessão e não executa a ferramenta. Dois grupos ativam de uma vez o que a etapa usa: `{"activate":"narracao"}` (voz e transcrição) e `{"activate":"entrega"}` (`creative_write`, `secondary_audio`, `deliverable_build`). Clientes sem suporte à atualização dinâmica podem iniciar o servidor diretamente sem o perfil compacto. Nesse caso todos os nomes anteriores continuam registrados.
 
 No perfil compacto, `motion_plan_set` valida o plano integral com o mesmo contrato e devolve um resumo. Para ler o resultado, peça o beat desejado. Consulte [JSX e TSX](MOTION.md#autoria-em-jsx-e-tsx).
 
@@ -28,6 +28,13 @@ No perfil compacto, `motion_plan_set` valida o plano integral com o mesmo contra
 ### Memória de edição
 
 Use `motion_knowledge` com o escopo do canal/projeto antes de editar (preferências e técnicas, sem obrigar presets). A busca retorna resumos limitados; consulte `get` só nos IDs relevantes. O vault Markdown tem links e é editável no Obsidian, sem depender de instalação. [Contrato da memória](MOTION-KNOWLEDGE.md).
+
+## Andamento, plataformas e outro idioma
+
+- `project_status` responde "como está?" em uma chamada: etapa e o que falta, trabalhos com fase e tempo restante, takes prontos, vídeo, áudio secundário, entrega e o próximo passo.
+- Embalagem por plataforma: `packaging.description` e `tags` são do YouTube; `packaging.meta` (Instagram e Facebook) e `packaging.tiktok` têm `description` e `tags` próprias. A entrega grava `descricao-youtube.txt`, `descricao-meta.txt` e `descricao-tiktok.txt`.
+- Um vídeo principal, com a narração principal. Outro idioma é só um arquivo de áudio: `secondary_audio` recebe as falas traduzidas com o tempo no vídeo (`at`, `until` opcional), gera a voz, encaixa (acelerando no máximo 12%), mistura a mesma trilha e os mesmos efeitos e grava `output/audio-secundario/audio-en.wav` na duração exata. Se uma fala não couber, o job volta `status: "shorten_text"` com os trechos a encurtar; as falas já geradas ficam em cache. `voiceFile` aceita uma fala pronta. Exige o plano de motion; gere depois do render.
+- `narration_assemble` aceita `speed` (0,85 a 1,2), `gapMs` e `questionGapMs` para o ritmo e o respiro entre falas.
 
 ## Conectar
 
@@ -105,6 +112,8 @@ Um servidor MCP não inicia mensagens no chat por conta própria. Depois de envi
 | `timeline_auto_assemble` | Coloca a narração no áudio, distribui as mídias pela duração e cria legendas sincronizadas por cena. Opcionalmente: cenas HQ (`scenes: "auto"` ou lista), trilha com ducking (`music`), SFX nas trocas (`sfx`). Em 9:16 aplica as áreas seguras de Shorts |
 | `chapters_get` | Capítulos a partir dos tempos reais da narração |
 | `thumbnails_generate` | Gera A/B (só A no Short) pelo kit; fundo quadrinhos, meio-tom, vinheta, borda e texto frontal parametrizados; salva receitas e prévias de 320px. Consulte docs/MOTION.md |
+| `project_status` | Andamento completo em uma chamada, com o próximo passo |
+| `secondary_audio` | Áudio de outro idioma, só o arquivo, na duração do vídeo principal |
 | `render_start` | Envia o render à fila persistente; o agente avisa e encerra a resposta |
 | `queue_list` | Fila global de processamento, posições e histórico; um trabalho por vez entre todos os projetos |
 | `queue_shutdown` | `action: status\|arm\|disarm`; consulta, arma ou desarma o desligamento normal do PC 5 min após concluir toda a fila. Para `arm`, exija pedido explícito da pessoa e `userApproved: true`; nunca arme automaticamente, inclusive em modo autônomo. Falha/cancelamento/fechamento desarmam; trabalho novo reinicia a espera. |

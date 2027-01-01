@@ -73,6 +73,17 @@ export function defaultCatalog() {
       destination: 'bin/whisper-cli', executable: true,
     },
     {
+      // Windows não tem compilador por padrão: usa o binário oficial do whisper.cpp, fixado por SHA-256.
+      id: 'whisper-cli', label: 'Whisper large-v3 (transcrição)', group: 'ai', kind: 'archive', required: false, consent: true, platforms: ['win32'],
+      description: 'Transcrição local em português com o modelo mais preciso do Whisper. Instala junto o motor whisper.cpp oficial para Windows, o modelo large-v3 (cerca de 2,9 GB) e o Silero VAD.', version: '1.8.6',
+      bundle: ['whisper-large-v3', 'silero-vad'],
+      detect: { command: 'whisper-cli', args: ['--help'] }, tool: 'whisper-cli',
+      license: 'MIT', origin: 'https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.6',
+      artifacts: { 'win32-x64': { url: 'https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.6/whisper-bin-x64.zip', size: 4093849, sha256: 'b07ea0b1b4115a38e1a7b07debf581f0b77d999925f8acb8f39d322b0ba0a822' } },
+      files: ['whisper-cli.exe', 'whisper-vad-speech-segments.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dll'].map(name => ({ from: `Release/${name}`, to: `bin/${name}` })),
+      destination: 'bin/whisper-cli.exe', executable: true,
+    },
+    {
       id: 'whisper-large-v3', label: 'Modelo Whisper large-v3', group: 'ai', kind: 'download', required: false, consent: true, partOf: 'whisper-cli',
       description: 'Modelo de transcrição em português (cerca de 2,9 GB).', version: 'ggml-large-v3',
       license: 'MIT (pesos OpenAI Whisper)', origin: 'https://huggingface.co/ggerganov/whisper.cpp',

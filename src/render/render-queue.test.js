@@ -25,3 +25,15 @@ test('progress bursts coalesce project snapshots and persist the completed state
     expect((await restored.restore())[0]).toMatchObject({ state: 'completed', progress: 1, output });
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test('pedido de cancelamento persistido prevalece na retomada', async () => {
+  const { writeFile } = await import('node:fs/promises');
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'contentlab-cancel-'));
+  try {
+    const file = path.join(directory, 'jobs.json');
+    await writeFile(file, JSON.stringify({ jobs: [{ id: 'render_cancel', projectPath: directory, state: 'running', cancelRequested: true }] }));
+    const queue = new RenderQueue(file, { render() { throw Error('Render cancelado executou'); } });
+    expect((await queue.restore())[0].state).toBe('cancelled');
+    expect(JSON.parse(await readFile(file, 'utf8')).jobs[0].state).toBe('cancelled');
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});

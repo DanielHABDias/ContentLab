@@ -29,6 +29,7 @@ import { SettingsScreen } from './SettingsScreen.jsx';
 import { DependencyNotice, FeatureList, StageGate, isStageBlocked } from './DependencyGate.jsx';
 import { STAGE_REQUIREMENTS, featureBlock } from '../core/capabilities.js';
 import { missingStageArtifacts, packagingVariants } from '../core/workflow.js';
+import { PLATFORMS, platformCopy } from '../core/platforms.js';
 import { readMcpFirstPreference, writeMcpFirstPreference, timelinePresentation } from './mcp-first-preference.js';
 
 const stageLabels = { brief: 'Ideia', packaging: 'Título e thumbnail', script: 'Roteiro', media: 'Mídia', narration: 'Narração', edit: 'Edição', review: 'Revisão e render' };
@@ -178,9 +179,17 @@ function PackagingPanel({ path, project, value, media, onPatch, readOnly, saving
     {editing && <ThumbnailEditor key={`${path}:${editing}`} label={editing} path={path} project={project} value={value} media={media}
       onChange={(key, next) => onPatch({ [key]: next })} onGenerated={onGenerated} onClose={closeEditor} readOnly={readOnly} saving={saving}/>}
     <details className="packaging-metadata">
-      <summary>Descrição, tags e SEO</summary>
-      <label className="packaging-field">Descrição<textarea readOnly={readOnly} rows={5} value={value.description} onChange={event => onPatch({ description: event.target.value })}/></label>
-      <label className="packaging-field">Tags<input readOnly={readOnly} value={value.tags} onChange={event => onPatch({ tags: event.target.value })}/></label>
+      <summary>Descrições por plataforma, tags e SEO</summary>
+      {PLATFORMS.map(platform => {
+        const copy = platformCopy(value, platform.id);
+        const patch = next => onPatch(platform.id === 'youtube' ? next : { [platform.id]: { ...copy, ...next } });
+        return <fieldset className="platform-copy" key={platform.id}>
+          <legend>{platform.label}</legend>
+          <label className="packaging-field">Descrição ({platform.label})<textarea readOnly={readOnly} rows={4} value={copy.description} onChange={event => patch({ description: event.target.value })}/></label>
+          <span className={`field-hint ${copy.description.length > platform.limit ? 'over-limit' : ''}`}>{copy.description.length} de {platform.limit} caracteres</span>
+          <label className="packaging-field">{platform.tagsLabel}<input readOnly={readOnly} value={copy.tags} onChange={event => patch({ tags: event.target.value })}/></label>
+        </fieldset>;
+      })}
       <label className="packaging-field">Notas de SEO<textarea readOnly={readOnly} rows={3} value={value.seo} onChange={event => onPatch({ seo: event.target.value })}/></label>
     </details>
   </section>;

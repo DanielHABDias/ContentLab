@@ -170,7 +170,7 @@ export class MediaOperations {
     const cachedWords = meta ? (await store.read(mediaId))?.words : null;
     if (!force && !hasRunawayRepetition(cachedWords || []) && meta && meta.sha256 === key.sha256 && meta.model === key.model && meta.language === key.language && (!requireWords || (meta.words > 0 && validWordTimings(cachedWords)))) {
       // Recuperar uma gravação de metadados que falhou depois de salvar o resultado em disco.
-      if (!media.transcript || media.transcript.model !== key.model || media.transcript.words !== (meta.words || 0)) await this.app.runProjectAction({ path: directory, baseRevision: project.revision, action: { type: 'media.transcript.set', mediaId, transcript: { status: 'raw', model: key.model, language: key.language, segments: meta.segments, words: meta.words || 0, updatedAt: new Date().toISOString() } } });
+      if (!media.transcript || media.transcript.model !== key.model || media.transcript.language !== key.language || media.transcript.words !== (meta.words || 0)) await this.app.runProjectAction({ path: directory, baseRevision: project.revision, action: { type: 'media.transcript.set', mediaId, transcript: { status: 'raw', model: key.model, language: key.language, segments: meta.segments, words: meta.words || 0, updatedAt: new Date().toISOString() } } });
       return { status: 'unchanged', segments: meta.segments };
     }
     if (this.jobs.list({ projectPath: directory }).some(job => job.kind === 'transcription' && ['queued', 'running'].includes(job.state) && job.result === null && job.label.endsWith(mediaId))) throw new LifecycleError('TRANSCRIPTION_RUNNING', 'Esta mídia já está sendo transcrita');

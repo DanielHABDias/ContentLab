@@ -6,12 +6,15 @@ import { editScript, scriptChapters, scriptChaptersSchema, scriptEditSchema } fr
 // MCP do Content Lab: o agente comanda o app real (mesmo núcleo, pastas e Recentes da interface)
 // pela API local. Trabalhos longos (narração, render, importação) devolvem um jobId na hora;
 // narração/importação podem usar `job_wait`; render é envio à fila e fim do turno.
+import { openDesktopWindow } from '../../scripts/desktop-window.mjs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { projectStatus } from './project-status.js';
+import { secondaryAudioShape } from '../server/secondary-audio.js';
 import { sceneRegisterShape, sceneRenderShape } from '../core/custom-scenes.js';
 import { FLOW_STAGES } from '../core/contracts.js';
 import { pipelineShape } from '../server/pipeline-operations.js';
@@ -58,7 +61,12 @@ async function findJob(path, jobId) {
 export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE === 'compact' } = {}) {
   const essential = new Set(['contentlab_status', 'contentlab_start', 'project_list', 'project_get', 'project_create',
     'media_list', 'media_import_files', 'video_analyze', 'motion_components', 'motion_knowledge', 'motion_plan_get',
-    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'motion_preview_get', 'motion_preview_approve', 'render_start', 'queue_shutdown', 'job_status', 'job_wait', 'scene_register', 'scene_render', 'pipeline_start']);
+    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'motion_preview_get', 'motion_preview_approve', 'render_start', 'queue_shutdown', 'job_status', 'job_wait', 'scene_register', 'scene_render', 'pipeline_start', 'project_status']);
+  // O perfil compacto fica abaixo de 26 ferramentas; um grupo ativa de uma vez o que a etapa usa.
+  const groups = {
+    narracao: ['voice_options', 'narration_generate', 'narration_assemble', 'narration_transcribe', 'narration_transcript'],
+    entrega: ['creative_write', 'secondary_audio', 'deliverable_build'],
+  };
   const catalog = new Map();
   const tool = (server, name, description, shape, handler) => {
     const active = !compact || essential.has(name);
@@ -77,7 +85,8 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     'Antes de project_create, respeite o modo explícito do pedido; padrão review. Se a pessoa pediu automático, use autonomous sem perguntar de novo. Depois de criar ou retomar, contentlab_open com o path.',
     'Preencha em cada etapa o que project_get indica como `missing`. Em review, stage_wait_decision; stage_approve com userApproved=true só se a pessoa aprovar no chat. Em autonomous, stage_approve direto.',
     'Quem narra é decidido na ETAPA NARRAÇÃO: narrationBy começa null. Chame voice_options; se voice_options não tiver perfil disponível só resta narrationBy="creator". Montar a narração não transcreve: rode narration_transcribe + job_wait (Whisper large-v3) no áudio final e leia narration_transcript antes de editar. Sem isso, Narração e Edição não são aprovadas.',
-    'Use contentlab_tools para buscar ou ativar comandos adicionais. Edição: motion_knowledge com escopo do canal (memória é referência, pedido atual vence); scene_register + scene_render para TSX autoral completo (2D/2.5D/3D), job_wait importa a cena como mídia. motion_components e presets são opcionais; motion_plan_set → motion_preview → motion_preview_get (imagem no chat). Em revisão, aprove a prancha atual com motion_preview_approve após OK explícito e então stage_approve edit; não renderize antes. Em autonomous, a aprovação humana da prancha não é obrigatória.',
+    'Andamento: project_status. packaging.description/tags = YouTube; packaging.meta (Instagram/Facebook) e packaging.tiktok à parte. Outro idioma: secondary_audio após o render, sem projeto novo.',
+    'Use contentlab_tools para buscar ou ativar comandos adicionais; activate="narracao" ou "entrega" registra o grupo. Edição: motion_knowledge com escopo do canal (memória é referência, pedido atual vence); scene_register + scene_render para TSX autoral completo (2D/2.5D/3D), job_wait importa a cena como mídia. motion_components e presets são opcionais; motion_plan_set → motion_preview → motion_preview_get (imagem no chat). Em revisão, aprove a prancha atual com motion_preview_approve após OK explícito e então stage_approve edit; não renderize antes. Em autonomous, a aprovação humana da prancha não é obrigatória.',
     'queue_shutdown: consulte status livremente; arm com userApproved=true somente quando a pessoa pedir expressamente desligar o computador após a fila, nunca por inferência nem como parte de um fluxo automático. disarm cancela.',
     'Fluxo antecipado: pipeline_start recebe plano com âncoras por frase e cenas TSX registradas, gera/alinha a voz, resolve tempos reais, renderiza e entrega localmente. Respeita revisão; ambiguidade para sem inventar tempos. Consulte job_status depois; cliente compatível pode assinar contentlab://pipeline/jobs para notificações de mudança, sem garantia de despertar a IA.',
     'Trabalhos longos devolvem jobId: use job_wait. Render é diferente: render_start só envia à fila. Avise e encerre o turno, inclusive em autonomous; não use job_wait para acompanhar render nem prometa avisar; espere a pessoa voltar ao chat. Aí, um job_status; se concluído, confira o MP4 e siga para deliverable_build e project_export.',
@@ -91,16 +100,18 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     return { running: true, url: `http://127.0.0.1:${port}/`, version: about.app.version, essentialsReady: setup.essentialsReady, narration: { cloned: ready('omnivoice-gguf'), profiles }, transcription: ready('whisper-cli') && ready('whisper-large-v3'), urlImport: ready('yt-dlp'), missingOptional: setup.items.filter(item => !item.ready && !item.required).map(item => ({ id: item.id, label: item.label })) };
   });
 
-  tool(server, 'contentlab_start', 'Abre o Content Lab em segundo plano (interface + API) se ainda não estiver aberto. Navegador e preparo automático de narração são opcionais.', { openBrowser: z.boolean().default(false), prepareNarration: z.boolean().default(false).describe('Somente se a tarefa exige narração e o preparo foi autorizado') }, async ({ openBrowser, prepareNarration }) => {
-    if (await running()) return { running: true, alreadyRunning: true, url: `http://127.0.0.1:${port}/` };
-    const child = spawn(process.execPath, [path.join(root, 'scripts', 'start.mjs'), ...(openBrowser ? [] : ['--no-browser'])], { cwd: root, stdio: 'ignore', env: { ...process.env, CONTENTLAB_PORT: String(port), ...(prepareNarration ? {} : { CONTENTLAB_SKIP_NARRATION_SETUP: '1' }) } });
+  tool(server, 'contentlab_start', 'Abre o Content Lab em segundo plano (interface + API) se ainda não estiver aberto. Janela nativa e preparo automático de narração são opcionais.', { openBrowser: z.boolean().default(false), prepareNarration: z.boolean().default(false).describe('Somente se a tarefa exige narração e o preparo foi autorizado') }, async ({ openBrowser, prepareNarration }) => {
+    const url = `http://127.0.0.1:${port}/`;
+    if (await running()) { if (openBrowser) await openDesktopWindow(url); return { running: true, alreadyRunning: true, url }; }
+    const child = spawn(process.execPath, [path.join(root, 'scripts', 'start.mjs'), '--no-browser'], { cwd: root, stdio: 'ignore', env: { ...process.env, CONTENTLAB_PORT: String(port), ...(prepareNarration ? {} : { CONTENTLAB_SKIP_NARRATION_SETUP: '1' }) } });
     await new Promise(resolve => child.on('exit', resolve));
     for (let attempt = 0; attempt < 40 && !(await running()); attempt += 1) await sleep(250);
     if (!(await running())) throw new AppError('O Content Lab não abriu; veja .contentlab/logs/server.log', 'START_FAILED');
-    return { running: true, url: `http://127.0.0.1:${port}/` };
+    if (openBrowser) await openDesktopWindow(url);
+    return { running: true, url };
   });
 
-  tool(server, 'contentlab_open', 'Abre o Content Lab no navegador padrão da pessoa, direto no projeto (path), para ela acompanhar o trabalho e aprovar etapas. Liga o app se ele estiver desligado.', { path: projectPath.optional() }, async ({ path: project }) => {
+  tool(server, 'contentlab_open', 'Abre o Content Lab na janela nativa, direto no projeto (path), para ela acompanhar o trabalho e aprovar etapas. Liga o app se ele estiver desligado.', { path: projectPath.optional() }, async ({ path: project }) => {
     if (!(await running())) {
       const child = spawn(process.execPath, [path.join(root, 'scripts', 'start.mjs'), '--no-browser'], { cwd: root, stdio: 'ignore', env: { ...process.env, CONTENTLAB_PORT: String(port) } });
       await new Promise(resolve => child.on('exit', resolve));
@@ -108,11 +119,8 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
       if (!(await running())) throw new AppError('O Content Lab não abriu; veja .contentlab/logs/server.log', 'START_FAILED');
     }
     const url = `http://127.0.0.1:${port}/${project ? `?project=${encodeURIComponent(project)}` : ''}`;
-    const [command, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
-    const opener = spawn(command, args, { detached: true, stdio: 'ignore' });
-    const opened = await new Promise(resolve => { opener.once('error', () => resolve(false)); opener.once('spawn', () => resolve(true)); });
-    opener.unref();
-    return opened ? { opened: true, url } : { opened: false, url, hint: 'Não consegui abrir o navegador: passe este endereço para a pessoa abrir.' };
+    try { await openDesktopWindow(url); return { opened: true, url }; }
+    catch (error) { return { opened: false, url, code: error.code, hint: error.message }; }
   });
 
   tool(server, 'contentlab_stop', 'Desliga o Content Lab. Sem force, recusa e lista o trabalho em andamento.', { force: z.boolean().default(false) }, async ({ force }) => api('/server/shutdown', { force }));
@@ -120,7 +128,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
   tool(server, 'project_list', 'Recentes. Filtre por productionId, título ou ID e pagine com limit e offset. Sem argumentos mantém a listagem completa.', {
     busca: z.string().trim().min(1).max(120).optional(), offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(50).optional(),
   }, async ({ busca, offset = 0, limit }) => {
-    const matches = (await api('/projects')).projects.filter(item => !busca ||
+    const matches = (await api('/projects?withSize=0')).projects.filter(item => !busca ||
       [item.id, item.productionId, item.title].some(value => value?.toLowerCase().includes(busca.toLowerCase())));
     const end = offset + (limit ?? (busca || offset ? 10 : matches.length));
     const projects = matches.slice(offset, end).map(item => ({
@@ -154,19 +162,27 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     return { revision: updated.project.revision, publication: updated.project.publication, publicationState: updated.card?.publicationState ?? 'none' };
   });
 
+  tool(server, 'project_status', 'Uma chamada para "como está?": etapa e o que falta, trabalhos em andamento com fase, progresso e tempo restante, takes de voz prontos, último vídeo renderizado, áudio secundário, entrega e o próximo passo sugerido. Não traz textos nem mídias (use project_get).', { path: projectPath }, async ({ path }) => projectStatus(api, path));
+
+  tool(server, 'secondary_audio', 'Segundo áudio em outro idioma, só o arquivo (o vídeo principal continua um só, com a narração principal). Envie as falas traduzidas com o tempo de cada uma no vídeo (use narration_transcript para os tempos); a voz é gerada, encaixada e mixada com a mesma trilha e efeitos, na duração exata. Se uma fala não couber, o job volta status shorten_text dizendo quais encurtar; reenviar só gera o que mudou. Alternativa: voiceFile com a fala já pronta. Devolve jobId (job_wait). Sai em output/audio-secundario/ e entra na entrega.', { path: projectPath, ...secondaryAudioShape }, async args => { const job = await api('/production/secondary-audio', args); return { jobId: job.id, hint: 'Use job_wait.' }; });
+
   tool(server, 'project_get', 'Resumo do projeto: etapa atual e o que falta, estados das etapas, pedidos de mudança, textos, mídias e timeline.', { path: projectPath }, async ({ path }) => summary(path));
 
   tool(server, 'creative_write', 'Escreve/atualiza ideia (brief), roteiro (script) e embalagem (packaging). Campos omitidos são mantidos.', {
     path: projectPath,
     brief: z.object({ thesis: z.string(), audience: z.string(), promise: z.string(), notes: z.string() }).partial().optional(),
     script: z.object({ chapters: scriptChaptersSchema.describe('Capítulos ordenados com blocos narration (só fala), scene (descrição de cena/som original, não narrada) e direction (instruções, não narradas). Títulos nunca são narrados.'), sources: z.string(), visual: z.string(), hook: z.string(), development: z.string(), payoff: z.string() }).partial().optional(),
-    packaging: z.object({ titleA: z.string(), titleB: z.string().describe('Só no vídeo longo: Short tem um título só (titleA), sem teste A/B'), description: z.string(), tags: z.string(), seo: z.string() }).partial().optional(),
+    packaging: z.object({ titleA: z.string(), titleB: z.string().describe('Só no vídeo longo: Short tem um título só (titleA), sem teste A/B'), description: z.string().describe('Descrição do YouTube'), tags: z.string().describe('Tags do YouTube'), seo: z.string(), meta: z.object({ description: z.string(), tags: z.string() }).partial().describe('Instagram e Facebook: legenda e hashtags'), tiktok: z.object({ description: z.string(), tags: z.string() }).partial().describe('TikTok: legenda e hashtags') }).partial().optional(),
   }, async ({ path, brief, script, packaging }) => {
     const { project } = await openProject(path);
     const creative = structuredClone(project.creative);
     if (brief) creative.brief = { ...creative.brief, ...brief };
     if (script) creative.script = { ...creative.script, ...script };
-    if (packaging) creative.packaging = { ...creative.packaging, ...packaging };
+    if (packaging) {
+      const merged = { ...creative.packaging, ...packaging };
+      for (const id of ['meta', 'tiktok']) if (packaging[id]) merged[id] = { ...creative.packaging?.[id], ...packaging[id] };
+      creative.packaging = merged;
+    }
     const updated = await api('/projects/action', { path, baseRevision: project.revision, action: { type: 'creative.update', creative } });
     return { revision: updated.project.revision, currentStage: (await summary(path)).currentStage };
   });
@@ -260,13 +276,13 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     return { jobId: job.id, label: job.label, profileId: chosen, hint: 'Use job_wait; depois narration_assemble.' };
   });
 
-  tool(server, 'narration_assemble', 'Monta os takes mais recentes das cenas geradas, em WAV 48 kHz. A voz gerada não passa por outro filtro; ajuste somente ritmo das pausas e volume. Devolve jobId.', { path: projectPath, pauseStyle: z.enum(['short','natural','calm','original']).optional(), volumePercent: z.number().min(10).max(200).optional() }, async ({ path, pauseStyle = 'original', volumePercent = 100 }) => {
+  tool(server, 'narration_assemble', 'Monta os takes mais recentes das cenas geradas, em WAV 48 kHz. A voz gerada não passa por outro filtro; ajuste pausas, volume, ritmo (speed) e o respiro entre falas (gapMs; questionGapMs depois de pergunta). Devolve jobId.', { path: projectPath, pauseStyle: z.enum(['short','natural','calm','original']).optional(), volumePercent: z.number().min(10).max(200).optional(), speed: z.number().min(0.85).max(1.2).optional().describe('1 = ritmo do motor; 1.05 = 5% mais rápido'), gapMs: z.number().int().min(0).max(2000).optional().describe('silêncio entre falas'), questionGapMs: z.number().int().min(0).max(2000).optional() }, async ({ path, pauseStyle = 'original', volumePercent = 100, speed, gapMs, questionGapMs }) => {
     const state = await api('/narration/state', { path });
     const generated = state.narration.takes.filter(take => take.origin === 'generated' && !take.stale);
     const bySceneLatest = new Map(); for (const take of generated) bySceneLatest.set(take.sceneId, take);
     const takeIds = state.scenes.map(scene => bySceneLatest.get(scene.id)?.id).filter(Boolean);
     if (!takeIds.length) throw new AppError('Nenhuma cena narrada ainda: use narration_generate', 'NARRATION_MISSING');
-    const treatment = { pauseStyle, volumePercent };
+    const treatment = { pauseStyle, volumePercent, ...Object.fromEntries(Object.entries({ speed, gapMs, questionGapMs }).filter(([, value]) => value !== undefined)) };
     const job = await api('/narration/assemble', { path, baseRevision: state.narration.revision, takeIds, treatment });
     return { jobId: job.id, scenes: takeIds.length, treatment, hint: 'Use job_wait. A montagem não transcreve: depois rode narration_transcribe + job_wait e leia narration_transcript para editar.' };
   });
@@ -425,18 +441,21 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
 
   tool(server, 'project_run', 'Avançado: aplica uma ação validada do núcleo (ex.: timeline.edit, project.update). Use as ferramentas específicas quando existirem.', { path: projectPath, action: z.record(z.string(), z.unknown()) }, async ({ path, action }) => { const { project } = await openProject(path); const updated = await api('/projects/action', { path, baseRevision: project.revision, action }); return { revision: updated.project.revision }; });
 
-  register(server, 'contentlab_tools', 'Busca ferramentas por nome ou uso. activate registra um nome exato nesta sessão sem executá-lo. Atualize tools/list após ativar.', {
+  register(server, 'contentlab_tools', 'Busca ferramentas por nome ou uso. activate registra nesta sessão, sem executar, um nome exato ou um grupo: narracao, entrega. Atualize tools/list após ativar.', {
     query: z.string().max(80).default(''), offset: z.number().int().min(0).default(0),
     limit: z.number().int().min(1).max(10).default(6), activate: z.string().max(80).optional(),
   }, async ({ query, offset, limit, activate }) => {
     if (activate) {
-      const entry = catalog.get(activate);
-      if (!entry) throw new Error('Ferramenta desconhecida');
-      if (!entry.active) {
-        register(server, activate, entry.description, entry.shape, entry.handler);
-        entry.active = true;
+      const names = groups[activate] ?? [activate];
+      for (const name of names) {
+        const entry = catalog.get(name);
+        if (!entry) throw new AppError('Nome desconhecido. Busque com contentlab_tools(query) e use o nome retornado em activate.', 'UNKNOWN_TOOL');
+        if (!entry.active) {
+          register(server, name, entry.description, entry.shape, entry.handler);
+          entry.active = true;
+        }
       }
-      return { active: activate };
+      return { active: groups[activate] ? names : activate };
     }
     const matches = [...catalog].filter(([name, entry]) => (name + ' ' + entry.description).toLowerCase().includes(query.toLowerCase()));
     return { items: matches.slice(offset, offset + limit).map(([name, entry]) => ({ name, active: entry.active, use: entry.description.slice(0, 110) })),

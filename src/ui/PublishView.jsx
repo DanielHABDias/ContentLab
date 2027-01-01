@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Copy, Download, Film, FolderOpen, Image as ImageIcon, Loader2, PencilLine, Tag, Type, AlignLeft } from 'lucide-react';
+import { AudioLines, ArrowLeft, Check, Copy, Download, Film, FolderOpen, Image as ImageIcon, Loader2, PencilLine, Tag, Type, AlignLeft } from 'lucide-react';
 import { localApi } from './local-api.js';
 import { mediaUrl } from './MediaLibrary.jsx';
 import { outputUrl } from './MotionStudio.jsx';
 import { packagingVariants } from '../core/workflow.js';
+import { PLATFORMS, platformCopy } from '../core/platforms.js';
 import { ProductionIdTag, PublicationControl, PublishedBadge, ScheduledBadge, stateOf } from './Publication.jsx';
 
 /** O projeto chegou ao fim da edição: a tela de apresentação substitui o fluxo ao abrir. */
@@ -86,19 +87,33 @@ export function PublishView({ details, busy = false, onSetPublication, onBack, o
       </div>
     </section>
 
-    <section className="publish-section" aria-labelledby="publish-description">
-      <div className="publish-heading"><h2 id="publish-description"><AlignLeft size={19} aria-hidden="true"/> Descrição</h2><CopyButton text={packaging.description} label="descrição"/></div>
-      {packaging.description ? <pre className="publish-text">{packaging.description}</pre> : <p className="empty-state">Sem descrição ainda.</p>}
-    </section>
-
-    <section className="publish-section" aria-labelledby="publish-tags">
-      <div className="publish-heading"><h2 id="publish-tags"><Tag size={19} aria-hidden="true"/> Tags</h2><CopyButton text={packaging.tags} label="tags"/></div>
-      {packaging.tags ? <ul className="publish-tags">{packaging.tags.split(',').map(tag => tag.trim()).filter(Boolean).map(tag => <li key={tag}>{tag}</li>)}</ul> : <p className="empty-state">Sem tags ainda.</p>}
-    </section>
+    {PLATFORMS.map(platform => {
+      const copy = platformCopy(packaging, platform.id);
+      const youtube = platform.id === 'youtube';
+      const tags = copy.tags.split(youtube ? ',' : /[\s,]+/).map(tag => tag.trim()).filter(Boolean);
+      return <section className="publish-section" key={platform.id} aria-labelledby={`publish-${platform.id}`}>
+        <div className="publish-heading"><h2 id={`publish-${platform.id}`}><AlignLeft size={19} aria-hidden="true"/> {platform.label}</h2><div className="publish-variant-actions">
+          <CopyButton text={copy.description} label={youtube ? 'descrição' : `legenda ${platform.label}`}/>
+          {tags.length > 0 && <CopyButton text={copy.tags} label={youtube ? 'tags' : `hashtags ${platform.label}`}/>}
+        </div></div>
+        {copy.description ? <pre className="publish-text">{copy.description}</pre> : <p className="empty-state">Sem descrição ainda.</p>}
+        {tags.length > 0 && <ul className="publish-tags"><li className="tags-icon" aria-hidden="true"><Tag size={14}/></li>{tags.map(tag => <li key={tag}>{tag}</li>)}</ul>}
+      </section>;
+    })}
 
     <section className="publish-section" aria-labelledby="publish-video">
       <div className="publish-heading"><h2 id="publish-video"><Film size={19} aria-hidden="true"/> Vídeo final</h2>{latest && <span className="muted">{latest.name}</span>}</div>
       {!outputs ? <p className="empty-state">Carregando o vídeo…</p> : latest ? <video className={`publish-video ${vertical ? 'vertical' : ''}`} controls preload="metadata" src={outputUrl(path, latest.name, latest.modifiedAt)} aria-label="Vídeo final"/> : <p className="empty-state">Nenhum vídeo renderizado ainda.</p>}
     </section>
+
+    {(outputs?.secondaryAudio || []).length > 0 && <section className="publish-section" aria-labelledby="publish-audio">
+      <div className="publish-heading"><h2 id="publish-audio"><AudioLines size={19} aria-hidden="true"/> Áudio secundário</h2><span className="muted">Só o arquivo: suba como faixa de outro idioma</span></div>
+      {outputs.secondaryAudio.map(track => <div className="publish-audio" key={track.language}>
+        <span className="field-label">{track.language === 'en' ? 'Inglês' : 'Português'}</span>
+        <audio controls preload="metadata" src={outputUrl(path, track.name, track.createdAt)} aria-label={`Áudio secundário ${track.language}`}/>
+        <a className="copy-button" href={outputUrl(path, track.name, track.createdAt)} download={`audio-${track.language}.wav`}><Download size={15} aria-hidden="true"/><span>Baixar</span></a>
+        {track.outdated && <p className="empty-state">O vídeo mudou depois deste áudio. Gere de novo.</p>}
+      </div>)}
+    </section>}
   </main>;
 }

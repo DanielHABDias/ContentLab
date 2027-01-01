@@ -27,7 +27,7 @@ npm run dev
 Na primeira execução abre o assistente **Prepare seu computador** (também disponível em “Dependências” no menu lateral):
 
 - **Essenciais** (Node, FFmpeg, FFprobe, zenity) são pacotes do sistema: o assistente mostra o comando para a sua distribuição (apt, dnf, pacman, zypper; brew/winget como contrato) e nunca executa `sudo`.
-- **Narração** acompanha a preparação básica automática. **URLs, troca de rosto e OmniVoice** são opcionais. O OmniVoice nativo usa commit e pesos Q8_0 fixados e verificados, com consentimento. Veja [OMNIVOICE](docs/OMNIVOICE.md).
+- **Narração** acompanha a preparação básica automática. **URLs, troca de rosto e OmniVoice** são opcionais. O OmniVoice nativo usa commit e pesos da precisão selecionada fixados e verificados, com consentimento. Veja [OMNIVOICE](docs/OMNIVOICE.md).
 - Etapas e recursos que dependem de algo ausente ficam bloqueados: Mídia, Narração, Edição e Revisão exigem FFmpeg/FFprobe; URL exige yt-dlp; transcrição exige whisper.cpp e os pesos; voz sintética privada exige OmniVoice instalado e opt-in. O aviso de bloqueio tem um botão que abre Dependências com os itens necessários já marcados, e o servidor recusa a operação com `DEPENDENCY_MISSING`.
 - Tudo vai para `.tools/` (ou `CONTENTLAB_TOOLS_DIR`), sem alterar Python/Node globais. Downloads usam arquivo `.partial`, podem ser pausados, retomados (HTTP Range), cancelados ou repetidos, e só são promovidos após conferir o SHA-256. O estado fica em `.tools/setup-state.json`; a segunda inicialização não baixa de novo, e uma mudança de versão/checksum no catálogo pede atualização.
 - “Agora não” é lembrado; a interface básica funciona sem voz e transcrição.
@@ -41,7 +41,7 @@ Pelo terminal: `npm run doctor` (JSON), `npm run doctor -- --text` (legível) e 
 npm run app
 ```
 
-Compila a interface se algo mudou, sobe a interface e a API (um único processo) em segundo plano, abre o navegador e libera o terminal; pode fechá-lo. Para desligar tudo (servidor, renders, importações, voz, downloads), use o botão **Desligar** na barra lateral do app ou `npm run app:stop` (`-- --force` interrompe trabalho em andamento; renders interrompidos continuam ao abrir de novo). `npm run app:status` diz se está aberto. Log em `.contentlab/logs/server.log`.
+Compila a interface se algo mudou, sobe a interface e a API (um único processo) em segundo plano, abre a janela nativa e libera o terminal; pode fechá-lo. Para desligar tudo (servidor, renders, importações, voz, downloads), use o botão **Desligar** na barra lateral do app ou `npm run app:stop` (`-- --force` interrompe trabalho em andamento; renders interrompidos continuam ao abrir de novo). `npm run app:status` diz se está aberto. Log em `.contentlab/logs/server.log`.
 
 O MCP não fica rodando: o cliente (Claude) inicia `npm run mcp` sob demanda via stdio e o encerra sozinho.
 
@@ -81,7 +81,7 @@ A aba **Documentação**, na barra lateral, mostra o que todo projeto traz do ki
 
 
 
-O único motor de voz IA é **OmniVoice GGUF Q8 nativo**, sem VoiceStudio separado. Voz Portuguese Explainer ou clonagem autorizada, PT/EN, em modo experimental. [Instalação e notas do modelo](docs/OMNIVOICE.md).
+O único motor de voz IA é **OmniVoice GGUF BF16 (FP32 opcional) nativo**, sem VoiceStudio separado. Voz Portuguese Explainer ou clonagem autorizada, PT/EN, em modo experimental. [Instalação e notas do modelo](docs/OMNIVOICE.md).
 
 ### Personagem do projeto
 
@@ -158,3 +158,7 @@ Tudo funciona localmente. A aplicação não publica em redes sociais nem exige 
 - Seletor não abre: confirme que a sessão é gráfica e que `zenity` está instalado.
 - Projeto não aparece em Recentes: abra novamente a pasta. Cartão com “Pasta não encontrada”: a pasta foi movida ou apagada; abra-a no novo local e remova a entrada antiga.
 - “Restaurar” falhou: o item já saiu da lixeira ou existe outra pasta no local original; mova-a e tente de novo.
+
+### Janela desktop e operação sem interface
+
+No checkout atual, `npm run app` abre uma WebView nativa no endereço de loopback do servidor. O Windows usa WebView2. No Linux x64, o binário da janela requer glibc 2.39 ou posterior, WebKitGTK 4.1 e sessão gráfica. Use `npm run app -- --no-browser` para operar só pelo MCP ou pela API. Fechar a janela permite que a fila continue. O botão Desligar encerra o servidor. A composição Remotion continua usando seu próprio Chromium headless.

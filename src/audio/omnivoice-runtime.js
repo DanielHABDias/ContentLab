@@ -16,6 +16,7 @@ export const WEIGHTS=Object.freeze([
  {name:'omnivoice-tokenizer-F32.gguf',size:734300704,sha256:'83820c6316da023076af7c1d06de5e38dcd09ae9f42203675bf8b3bd9a58e330'},
 ]);
 export const weightsForPrecision=precision=>WEIGHTS.filter(item=>item.name.endsWith('-'+voicePrecision(precision)+'.gguf'));
+export const weightUrl = item => 'https://huggingface.co/Serveurperso/OmniVoice-GGUF/resolve/' + WEIGHT_COMMIT + '/' + item.name;
 const exec=promisify(execFile);
 const hashes=new Map();
 async function verified(file,expected){
@@ -139,16 +140,7 @@ export class OmniVoiceRuntime {
     onPhase('Baixando/verificando '+item.name);
     if(!await verified(destination,item)){
      if(this.binary===this.bundledBinary && destination.includes(path.join('tools','omnivoice','models')) && !destination.startsWith(this.root+path.sep))throw Error('Peso embutido corrompido; reinstale o pacote verificado.');
-     const publicUrl='https://github.com/DanielHABDias/ContentLab/releases/download/omnivoice-runtime-040c8b3/'+item.name;
-     const progress=p=>onProgress({received:completed+p.received,total});
-     try{
-      await this.download({...item,url:publicUrl,destination,signal,onProgress:progress});
-     }catch(error){
-      if(signal?.aborted)throw error;
-      // The identical immutable SHA-256 is required for both sources.
-      await this.download({...item,url:'https://github.com/DanielHABDias/ContentLab/releases/download/omnivoice-runtime-040c8b3/'+item.name,destination,signal,onProgress:progress});
-     }
-
+     await this.download({...item, url:weightUrl(item), destination, signal, onProgress:p=>onProgress({received:completed+p.received,total})});
     }
     completed+=item.size;onProgress({received:completed,total});
    }

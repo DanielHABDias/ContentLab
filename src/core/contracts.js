@@ -4,6 +4,8 @@ import { scriptChaptersSchema } from './script.js';
 import { z } from 'zod';
 import kitCatalog from '../motion/kit/catalog.json' with { type: 'json' };
 
+const platformCopySchema = z.object({ description: z.string().default(''), tags: z.string().default('') });
+
 export const idSchema = z.string().regex(/^[a-z][a-z0-9_-]{2,63}$/);
 export const aspectRatioSchema = z.enum(['16:9', '9:16', '1:1', '4:5']);
 export const stageStateSchema = z.enum(['pending', 'active', 'changes_requested', 'approved', 'invalidated']);
@@ -289,7 +291,7 @@ export const projectSchema = z.object({
   creative: z.object({
     brief: z.object({ thesis: z.string(), audience: z.string(), promise: z.string(), notes: z.string() }),
     script: z.object({ hook: z.string().default(''), development: z.string().default(''), payoff: z.string().default(''), visual: z.string().default(''), sources: z.string().default(''), chapters: scriptChaptersSchema.nullable().default(null) }),
-    packaging: z.object({ titleA: z.string(), titleB: z.string(), description: z.string(), tags: z.string(), seo: z.string(), thumbnailMediaId: idSchema.nullable(), thumbnailA: idSchema.nullable().default(null), thumbnailB: idSchema.nullable().default(null), thumbnailVariants: z.array(thumbnailVariantSchema).max(2).default([]) }),
+    packaging: z.object({ titleA: z.string(), titleB: z.string(), description: z.string(), tags: z.string(), seo: z.string(), meta: platformCopySchema.optional(), tiktok: platformCopySchema.optional(), thumbnailMediaId: idSchema.nullable(), thumbnailA: idSchema.nullable().default(null), thumbnailB: idSchema.nullable().default(null), thumbnailVariants: z.array(thumbnailVariantSchema).max(2).default([]) }),
   }).default({
     brief: { thesis: '', audience: '', promise: '', notes: '' },
     script: { hook: '', development: '', payoff: '', visual: '', sources: '' },

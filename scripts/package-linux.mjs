@@ -42,7 +42,7 @@ await packageOmniVoiceModels({destination:path.join(staging,'app','tools','omniv
 await cp(path.join(root, 'assets'), path.join(staging, 'app', 'assets'), { recursive: true });
 await cp(path.join(root, 'plugin'), path.join(staging, 'app', 'plugin'), { recursive: true });
 await mkdir(path.join(staging, 'app', 'scripts'), { recursive: true });
-for (const file of ['contentlab-installer.mjs', 'bootstrap.mjs', 'start.mjs']) await copyFile(path.join(root, 'scripts', file), path.join(staging, 'app', 'scripts', file));
+for (const file of ['contentlab-installer.mjs', 'bootstrap.mjs', 'start.mjs', 'desktop-window.mjs']) await copyFile(path.join(root, 'scripts', file), path.join(staging, 'app', 'scripts', file));
 for (const file of ['package.json', 'package-lock.json', 'LICENSE']) await copyFile(path.join(root, file), path.join(staging, 'app', file));
 await cp(path.join(root, 'licenses'), path.join(staging, 'licenses'), { recursive: true });
 await copyFile(path.join(root, 'docs', 'LICENCAS_AUDIO_TEMPO_REAL.md'), path.join(staging, 'licenses', 'AUDIO_TEMPO_REAL.md'));

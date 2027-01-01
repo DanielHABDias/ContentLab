@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { cp, mkdir, stat, copyFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { WEIGHTS, WEIGHT_COMMIT } from '../src/audio/omnivoice-runtime.js';
+import { WEIGHTS, weightUrl } from '../src/audio/omnivoice-runtime.js';
 import { downloadVerified } from '../src/setup/downloader.js';
 const notices=fileURLToPath(new URL('../licenses/omnivoice/',import.meta.url));
 async function valid(file,item){try{if((await stat(file)).size!==item.size)return false;const hash=createHash('sha256');for await(const chunk of createReadStream(file))hash.update(chunk);return hash.digest('hex')===item.sha256;}catch{return false;}}
@@ -17,13 +17,7 @@ export async function packageOmniVoiceModels({destination,sourceDirectory}){
    if(!await valid(source,item))throw Error('Peso local não confere: '+item.name);
    await copyFile(source,target);
   }else{
-   // Preserve the exact pair in our release; both origins must pass the pinned digest.
-   try{
-    await downloadVerified({...item,destination:target,url:'https://huggingface.co/Serveurperso/OmniVoice-GGUF/resolve/'+WEIGHT_COMMIT+'/'+item.name});
-   }catch{
-    await downloadVerified({...item,destination:target,url:'https://huggingface.co/Serveurperso/OmniVoice-GGUF/resolve/'+WEIGHT_COMMIT+'/'+item.name});
-   }
-
+   await downloadVerified({...item,destination:target,url:weightUrl(item)});
   }
   if(!await valid(target,item))throw Error('Peso inválido: '+item.name);
  }

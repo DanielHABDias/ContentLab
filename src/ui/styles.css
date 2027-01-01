@@ -1004,3 +1004,12 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-vi
 .recorded-voice-treatment .treat-groups { margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .recorded-voice-treatment .treat-group { min-width: 0; }
 .recorded-voice-treatment .treat-actions { margin: 12px 0; }
+
+.platform-copy { margin: 16px 0 0; padding: 4px 14px 14px; border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.platform-copy legend { padding: 0 6px; font-weight: 600; color: var(--lime); }
+.field-hint.over-limit { color: #ff6b7d; }
+.publish-text + .publish-tags { margin-top: 14px; }
+.publish-tags li.tags-icon { display: flex; align-items: center; color: var(--lime); }
+.publish-audio { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.publish-audio + .publish-audio { margin-top: 14px; }
+.publish-audio audio { flex: 1; min-width: 220px; }

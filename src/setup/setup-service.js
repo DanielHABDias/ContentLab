@@ -2,7 +2,7 @@ import { OmniVoiceRuntime, weightsForPrecision } from '../audio/omnivoice-runtim
 import { omniVoiceModel, voicePrecision, OMNIVOICE_STEPS } from '../core/voice-modes.js';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { copyFile, chmod, mkdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import { copyFile, chmod, mkdir, mkdtemp, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -13,7 +13,7 @@ import { detectHardware, planOmniVoiceRuntime } from './hardware.js';
 const execFileAsync = promisify(execFile);
 const STATE_SCHEMA = 'contentlab-setup-v1';
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const INSTALLABLE = ['download', 'build', 'omnivoice'];
+const INSTALLABLE = ['download', 'archive', 'build', 'omnivoice'];
 
 async function defaultRun(command, args, options = {}) {
   const { stdout, stderr } = await execFileAsync(command, args, { timeout: 10_000, maxBuffer: 8 * 1024 * 1024, ...options });
@@ -201,7 +201,7 @@ export class SetupService {
   #start(item, id = `setup_${randomUUID().slice(0, 8)}`) {
     const job = { id, itemId: item.id, item, state: 'running', phase: 'Preparando', received: 0, total: artifactFor(item, this.platform, this.arch)?.size || null, error: null, code: null, controller: new AbortController(), startedAt: new Date().toISOString(), finishedAt: null };
     this.#jobs.set(id, job);
-    job.promise = (item.kind==='omnivoice' ? new OmniVoiceRuntime({toolsDirectory:this.toolsDirectory,precision:item.precision}).install({signal:job.controller.signal,onPhase:phase=>{job.phase=phase;},onProgress:({received,total})=>{job.received=received;job.total=total;}}) : item.kind === 'build' ? this.#build(item, job) : this.#fetch(item, job))
+    job.promise = (item.kind==='omnivoice' ? new OmniVoiceRuntime({toolsDirectory:this.toolsDirectory,precision:item.precision}).install({signal:job.controller.signal,onPhase:phase=>{job.phase=phase;},onProgress:({received,total})=>{job.received=received;job.total=total;}}) : item.kind === 'build' ? this.#build(item, job) : item.kind === 'archive' ? this.#archive(item, job) : this.#fetch(item, job))
       .then(async result => { if (item.runtime === 'face-model') { job.phase = 'Verificando inferência local'; await this.afterModelInstall?.(item); } job.state = 'completed'; if (job.total) job.received = job.total; job.phase = result.status === 'already-installed' ? 'Já estava instalado' : 'Instalado e verificado'; if(item.kind!=='omnivoice')await this.#record(item, result); })
       .catch(error => {
         if (job.controller.signal.aborted && job.controller.signal.reason === 'pause') { job.state = 'paused'; job.phase = 'Pausado; o progresso foi preservado'; return; }
@@ -218,6 +218,29 @@ export class SetupService {
     if (item.runtime === 'face-model') await this.beforeModelPublish?.(item);
     job.phase = 'Baixando';
     return await this.download({ ...artifact, destination: await this.destination(item), beforePublish: () => this.beforeModelPublish?.(item), executable: item.executable, signal: job.controller.signal, onProgress: ({ received, total }) => { job.received = received; job.total = total; } });
+  }
+
+  /** Baixa um .zip fixado por SHA-256 e extrai só os arquivos do catálogo (o tar do Windows lê zip). */
+  async #archive(item, job) {
+    const artifact = artifactFor(item, this.platform, this.arch);
+    if (!artifact) throw new SetupError('UNSUPPORTED_PLATFORM', `${item.label} não tem download oficial para ${this.platform}-${this.arch}`);
+    const signal = job.controller.signal;
+    const zip = path.join(this.toolsDirectory, 'downloads', `${item.id}-${item.version}.zip`);
+    job.phase = 'Baixando';
+    await this.download({ ...artifact, destination: zip, signal, onProgress: ({ received, total }) => { job.received = received; job.total = total; } });
+    job.phase = 'Extraindo';
+    const staging = await mkdtemp(path.join(this.toolsDirectory, 'downloads', 'extrair-'));
+    try {
+      // No Windows, o tar.exe do System32 (bsdtar) lê zip; um tar GNU no PATH não leria.
+      const tar = this.platform === 'win32' && this.env.SystemRoot ? path.join(this.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+      await this.run(tar, ['-xf', zip, '-C', staging, ...item.files.map(file => file.from)], { signal });
+      for (const file of item.files) {
+        const target = path.join(this.toolsDirectory, file.to);
+        await mkdir(path.dirname(target), { recursive: true });
+        await copyFile(path.join(staging, file.from), `${target}.partial`); await chmod(`${target}.partial`, 0o755); await rename(`${target}.partial`, target);
+      }
+    } finally { await rm(staging, { recursive: true, force: true }); await rm(zip, { force: true }); }
+    return { status: 'installed', path: path.join(this.toolsDirectory, item.destination) };
   }
 
   async #build(item, job) {
@@ -308,7 +331,7 @@ export class SetupService {
     const save = async () => {
       const state = await this.#readState();
       const artifact = artifactFor(item, this.platform, this.arch);
-      state.items[item.id] = { version: item.version || null, sha256: artifact?.sha256 || item.wheel?.sha256 || null, size: artifact?.size || null, commit: item.source?.commit || null, revision: item.weights?.revision || null, torchBuild: result.torchBuild || null, device: result.device || null, path: result.path, installedAt: new Date().toISOString() };
+      state.items[item.id] = { version: item.version || null, sha256: artifact?.sha256 || item.wheel?.sha256 || null, size: item.kind === 'archive' ? null : artifact?.size || null, commit: item.source?.commit || null, revision: item.weights?.revision || null, torchBuild: result.torchBuild || null, device: result.device || null, path: result.path, installedAt: new Date().toISOString() };
       await this.#writeState(state);
     };
     const pending = this.#recordQueue.then(save);
@@ -351,7 +374,7 @@ export class SetupService {
       }
     }
     if (item.kind === 'download') return artifact ? { ...info, ready: false, installable: true, problem: 'Não instalado' } : { ...info, ready: false, reason: `Sem download oficial para ${this.platform}-${this.arch}`, problem: 'Indisponível nesta plataforma' };
-    if (item.kind === 'build') return { ...info, ready: false, installable: true, problem: 'Não instalado' };
+    if (item.kind === 'build' || (item.kind === 'archive' && artifact)) return { ...info, ready: false, installable: true, problem: 'Não instalado' };
     if (item.kind === 'manual') return { ...info, ready: false, reason: 'Instalação manual', problem: 'Não encontrado' };
     return { ...info, ready: false, problem: 'Não encontrado no sistema' };
   }
