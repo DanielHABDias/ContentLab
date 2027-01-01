@@ -22,7 +22,7 @@ export async function writePrivate(file, value) {
     await chmod(file, 0o600);
 }
 export class GoogleAuth {
-    constructor(directory, { fetcher = fetch } = {}) { this.file = path.join(directory, 'credentials.json'); this.fetcher = fetcher; this.pending = null; this.lastError = null; }
+    constructor(directory, { fetcher = fetch, scope = DRIVE_SCOPE } = {}) { this.scope = scope; this.file = path.join(directory, 'credentials.json'); this.fetcher = fetcher; this.pending = null; this.lastError = null; }
     async configure(json) {
         const c = typeof json === 'string' ? JSON.parse(json) : json;
         if (c?.schema === 'contentlab-google-connection-v1') {
@@ -95,8 +95,8 @@ export class GoogleAuth {
                     throw new Error('Autorização cancelada.');
                 const tokens = await this.tokenRequest({ ...cfg.client, code: u.searchParams.get('code'), code_verifier: verifier, redirect_uri: redirect, grant_type: 'authorization_code' });
                 if (this.pending?.server !== server) throw new Error('Conexão cancelada.');
-                if (tokens.scope && !tokens.scope.split(' ').includes(DRIVE_SCOPE))
-                    throw new Error('Permissão para os arquivos do Drive não concedida.');
+                if (tokens.scope && !tokens.scope.split(' ').includes(this.scope))
+                    throw new Error(this.scope === DRIVE_SCOPE ? 'Permissão para os arquivos do Drive não concedida.' : 'Permissão solicitada não concedida.');
                 const refresh = tokens.refresh_token || cfg.tokens?.refresh_token;
                 if (!refresh)
                     throw new Error('Reconecte e permita acesso contínuo.');
@@ -118,7 +118,7 @@ export class GoogleAuth {
         timer.unref();
         server.unref();
         this.pending = { server, timer };
-        const params = new URLSearchParams({ ...cfg.client, redirect_uri: redirect, response_type: 'code', scope: DRIVE_SCOPE, state, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent' });
+        const params = new URLSearchParams({ ...cfg.client, redirect_uri: redirect, response_type: 'code', scope: this.scope, state, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent' });
         params.delete('client_secret');
         if (picker) {
             params.set('trigger_onepick', 'true');

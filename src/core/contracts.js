@@ -284,7 +284,7 @@ export const projectSchema = z.object({
   timeline: timelineSchema,
   motion: motionPlanSchema.nullable().default(null),
   character: characterSchema.nullable().default(null),
-  // Registro manual da pessoa (o Content Lab nunca publica nem agenda no YouTube). `publishedAt` pode ser FUTURA: published + data
+  // Registro de publicação (manual, ou feito após um envio aprovado ao YouTube). `publishedAt` pode ser FUTURA: published + data
   // depois de hoje = “agendado”, derivado na leitura (core/publication.js); ao chegar a data vira “publicado” sem gravar nada.
   // Não é etapa de aprovação: reabrir etapas não desfaz.
   publication: z.object({ published: z.boolean().default(false), publishedAt: z.string().max(40).nullable().default(null), url: z.string().max(500).nullable().default(null) }).default({ published: false, publishedAt: null, url: null }),

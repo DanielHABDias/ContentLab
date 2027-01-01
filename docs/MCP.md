@@ -2,7 +2,7 @@
 
 O MCP do Content Lab permite que um chat (Claude ou outro cliente MCP) **opere o app de verdade**. Ele usa o mesmo núcleo, as mesmas pastas e os mesmos Recentes da interface. Tudo o que o agente faz aparece no app, e o que você aprova no app o agente enxerga.
 
-O Content Lab nunca publica nada sozinho: ele entrega o vídeo e o pacote, e você decide.
+O Content Lab nunca publica nada sozinho: o envio às redes só sai depois que você aprova o plano ([publicar e agendar](PUBLICACAO.md)).
 
 ## Cenas autorais 2D, 2.5D e 3D
 

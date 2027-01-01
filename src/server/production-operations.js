@@ -733,7 +733,7 @@ export class ProductionOperations {
     const byWord = Boolean(narration && (await this.#narrationWords(directory, narration)).length);
     const checks = this.#checks(project, latest && await this.#probe(latest.output), latest, files, chapters, byWord);
     for (const track of secondary) checks.push({ id: `audio-${track.language}`, label: `Áudio secundário ${track.language.toUpperCase()}`, ok: !track.outdated, detail: track.outdated ? 'o vídeo mudou depois dele: gere de novo com secondary_audio' : `${track.durationSeconds} s` });
-    await writeFile(path.join(target, 'verificacao.md'), `# Verificação da entrega\n\n${checks.map(item => `- [${item.ok ? 'x' : ' '}] **${item.label}${item.advisory ? ' (decisão sua)' : ''}:** ${item.detail}`).join('\n')}\n\nA publicação é manual: o Content Lab não envia nada para redes sociais. Assista ao vídeo inteiro antes de publicar.\n`);
+    await writeFile(path.join(target, 'verificacao.md'), `# Verificação da entrega\n\n${checks.map(item => `- [${item.ok ? 'x' : ' '}] **${item.label}${item.advisory ? ' (decisão sua)' : ''}:** ${item.detail}`).join('\n')}\n\nA entrega não publica nada: o envio às redes é um passo separado, com aprovação. Assista ao vídeo inteiro antes de publicar.\n`);
     files.push('verificacao.md');
     return { directory: target, files, video: latest?.output || null, chapters, checks, complete: checks.every(item => item.ok || item.advisory) };
   }
