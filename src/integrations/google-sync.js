@@ -1,3 +1,4 @@
+import { PLATFORMS, platformCopy } from '../core/platforms.js';
 import path from 'node:path';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
@@ -29,7 +30,10 @@ export function documentContent(project) { const p = []; const add = (text, styl
     if (project.creative?.brief?.[k])
         add(project.creative.brief[k]); add('Embalagem — NÃO NARRAR', 'HEADING_1'); for (const k of ['titleA', ...(project.type === 'short' ? [] : ['titleB']), 'description'])
     if (project.creative?.packaging?.[k])
-        add(project.creative.packaging[k]); for (const c of scriptChapters(project.creative?.script || {})) {
+        add(project.creative.packaging[k]); for (const platform of PLATFORMS.filter(item => item.id !== 'youtube')) {
+    const copy = platformCopy(project.creative?.packaging, platform.id);
+    if (copy.description) { add(platform.label, 'HEADING_2'); add([copy.description, copy.tags].filter(Boolean).join('\n')); }
+} for (const c of scriptChapters(project.creative?.script || {})) {
     add(c.title, 'HEADING_1');
     for (const b of c.blocks) {
         add(`${BLOCK_LABELS[b.type]}${b.type === 'narration' ? '' : ' — NÃO NARRAR'}`, 'HEADING_2');

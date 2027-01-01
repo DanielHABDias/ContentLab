@@ -248,7 +248,7 @@ export class NarrationOperations {
     if (baseRevision !== undefined && baseRevision !== session.revision) throw Object.assign(new Error(`A narração mudou (revisão ${session.revision}); recarregue antes de montar`), { code: 'NARRATION_CONFLICT' });
     const settings = normalizeTreatment(treatment);
     const ids = takeIds?.length ? takeIds : session.takes.map(take => take.id);
-    const parts = this.#parts(store, session, ids);
+    const parts = this.#parts(store, session, ids, await this.#pacing(directory, session, ids, settings));
     const privateTest = ids.some(id=>session.takes.find(take=>take.id===id)?.usage==='private-noncommercial-test');
     const ai = await this.#pauseTools(settings);
     return this.jobs.start({ kind: 'narration.assemble', projectPath: directory, estimate: workEstimate(parts.reduce((sum,p)=>sum+Math.max(0,(p.end||0)-(p.start||0)),0), settings.pauseStyle==='original' ? .5 : 2, 'assemble:'+settings.pauseStyle, 15), label: `Montar narração (${ids.length} take${ids.length === 1 ? '' : 's'})`, run: ({ signal, progress }) => this.app.activities.track(directory, 'montagem de narração', async activitySignal => {
@@ -554,6 +554,25 @@ export class NarrationOperations {
    * Gera a narração das cenas do roteiro com a voz clonada do perfil (OmniVoice, consentimento
    * obrigatório). Retorna um job; cenas já geradas com o mesmo texto e perfil vêm do cache.
    */
+  /** Sintetiza falas avulsas (áudio secundário) sem criar takes nem tocar na narração principal. Reaproveita o que já foi gerado. */
+  async synthesizeLines({ profileId, language, privateTest, directory, lines, signal, onLine = () => {} }) {
+    await this.app.requireFeature('voice.synthetic');
+    if (!this.omni || privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY','Confirme que esta geração é para teste privado não comercial.');
+    if (!profileId) throw new LifecycleError('VOICE_PROFILE_REQUIRED', 'Escolha um perfil de voz (voice_options).');
+    const profile = await this.#generationProfile(profileId);
+    const settings = { ...this.app.settings.voice, language: language === 'pt' ? 'Portuguese' : 'English' };
+    const voice = await this.voiceFactory(settings);
+    await mkdir(directory, { recursive: true });
+    const files = [];
+    for (const [index, text] of lines.entries()) {
+      signal?.throwIfAborted();
+      const file = path.join(directory, `${generationKey({ model: voice.model || voiceIdentity(settings), profile, text })}.wav`);
+      if (!await stat(file).catch(() => null)) await voice.generate({ text, profile, output: file, signal });
+      files.push(file); onLine(index + 1);
+    }
+    return files;
+  }
+
   async generate({ path: directory, profileId, sceneIds, privateTest, language }) {
     await this.app.requireFeature('voice.synthetic');
     if (!this.omni || privateTest !== true) throw new LifecycleError('OMNIVOICE_TEST_ONLY','Confirme que esta geração é para teste privado não comercial.');
@@ -677,13 +696,27 @@ export class NarrationOperations {
     return { ...report, deleted: !failures.length, failures };
   }
 
-  #parts(store, session, takeIds) {
+  /** Ritmo e respiro por take: o respiro é maior depois de uma fala que termina em pergunta. */
+  async #pacing(directory, session, takeIds, settings) {
+    const { speed, gapMs, questionGapMs } = settings;
+    if (speed === undefined && gapMs === undefined && questionGapMs === undefined) return null;
+    const scenes = new Map(scenesFromScript((await readProjectDirectory(directory)).creative?.script).map(scene => [scene.id, scene.text]));
+    return takeIds.map((id, index) => {
+      const question = /\?["”')\]]*\s*$/.test(scenes.get(requireTake(session, id).sceneId) || '');
+      const gap = index === takeIds.length - 1 ? 0 : question ? questionGapMs ?? gapMs : gapMs;
+      return { speed, gapAfter: (gap || 0) / 1000 };
+    });
+  }
+
+  #parts(store, session, takeIds, pacing = null) {
     if (!Array.isArray(takeIds) || !takeIds.length) throw new Error('Selecione ao menos um take');
-    return takeIds.flatMap(id => {
+    return takeIds.flatMap((id, index) => {
       const take = requireTake(session, id);
       const file = store.resolve(take.file);
       const originalFile = take.origin === 'generated' ? file : store.resolve(take.original);
-      return takeSegments(take).map(part => ({file, originalFile, ...part}));
+      const segments = takeSegments(take).map(part => ({file, originalFile, ...part}));
+      if (pacing) segments.forEach((part, position) => Object.assign(part, { speed: pacing[index].speed, gapAfter: position === segments.length - 1 ? pacing[index].gapAfter : 0 }));
+      return segments;
     });
   }
 }

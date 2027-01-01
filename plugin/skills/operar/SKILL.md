@@ -7,14 +7,14 @@ description: "Quando o usuário solicitar Content Lab, use esta entrada para pre
 
 O app é local e neutro: marca, personagem e regra editorial vêm do canal. Usar as ferramentas do MCP; nunca editar `project.json` ou a timeline à mão. O Content Lab não publica.
 
-Se faltar uma ferramenta no conjunto compacto, procure com `contentlab_tools` usando `query`, ative com `activate` pelo nome exato.
+Ferramenta fora do conjunto compacto: `contentlab_tools` (`query`, depois `activate`).
 
 ## Começar ou retomar
 
-1. `contentlab_status`. Se necessário, confira `contentlab_dir`, Node 22+ e `npm run doctor` na raiz (para vídeo, `npm run doctor -- --only=ffmpeg,ffprobe`). Consulte o README para instalação autorizada. Prepare apenas dependências da tarefa (Whisper para transcrição). Se fechado, `contentlab_start`. Só habilite `prepareNarration` quando necessário e autorizado.
+1. `contentlab_status`. Se necessário, confira `contentlab_dir`, Node 22+ e `npm run doctor` na raiz (para vídeo, `npm run doctor -- --only=ffmpeg,ffprobe`). Instalação autorizada: README. Prepare apenas dependências da tarefa (Whisper para transcrição). Se fechado, `contentlab_start`. Só habilite `prepareNarration` quando necessário e autorizado.
 2. **Projeto novo:** pedido automático → `mode: "autonomous"`; padrão `review`. `project_create`.
-3. **Retomada:** `project_list` com `busca` pelo ID de produção ou título e `limit: 10`, depois `project_get`. Anotar caminho, etapa, revisão, pedidos e aprovações.
-4. `contentlab_open` com o `path`, para a pessoa acompanhar na janela nativa. Se retornar `opened:false`, informe o motivo e o endereço local.
+3. **Retomada:** `project_list` com `busca` pelo ID de produção ou título e `limit: 10`, depois `project_get`. Anote caminho, etapa, revisão, pedidos e aprovações.
+4. `contentlab_open` com o `path`, para a pessoa acompanhar na janela nativa. Com `opened:false`, informe motivo e endereço.
 
 Quem narra **não** se decide aqui; fica para a etapa Narração.
 
@@ -30,8 +30,12 @@ Quem narra **não** se decide aqui; fica para a etapa Narração.
 | Entrega | `deliverable_build`, `project_export` | MP4 assistido |
 
 - **Aprovação:** em `review`, mostre a prancha real antes do render, regenere após mudanças; `stage_wait_decision`; usar `stage_approve` com `userApproved: true` só quando a pessoa aprovar no chat. Em `autonomous`, `stage_approve` direto. Silêncio não aprova.
-- **Voz de IA:** confira `voice_options`. OmniVoice: BF16 (bfloat16) padrão; F32/FP32 só se escolhido pela pessoa (voice_precision_set). 48 passos, seed 42. Preset e clone. Priorize fala natural, pontuação, ritmo e pausas; sem reações artificiais por padrão. Use [laughter]/[sigh] com parcimônia; [surprise-ah]/[question-en] só se indispensáveis, teste trecho curto (podem exagerar volume/timbre). [voice: whisper] é experimental. Veja voice_options para tokens aceitos. Colchetes visuais não são narrados; emoção livre não é suportada. Sem perfil disponível, gravação manual.
+- **Voz de IA:** confira `voice_options`. OmniVoice: BF16 padrão; F32 só se a pessoa escolher (voice_precision_set). 48 passos, seed 42. Preset e clone. Priorize fala natural, pontuação, ritmo e pausas; sem reações artificiais por padrão. Use [laughter]/[sigh] com parcimônia; [surprise-ah]/[question-en] só se indispensáveis, teste trecho curto (podem exagerar volume/timbre). [voice: whisper] é experimental. Veja voice_options para tokens aceitos. Colchetes visuais não são narrados; emoção livre não é suportada. Sem perfil disponível, gravação manual.
 - **Transcrição:** montar não transcreve. O áudio final precisa de Whisper `large-v3` completo antes de aprovar Narração ou editar. Falha preserva o áudio: corrigir e repetir.
+- **Andamento:** `project_status`, uma chamada.
+- **Plataformas:** `description`/`tags` = YouTube; `meta` e `tiktok` à parte.
+- **Outro idioma:** sem projeto ou vídeo novo. Após o render, `secondary_audio`; em `shorten_text`, encurte só o apontado.
+- **Ritmo da voz:** `speed`, `gapMs`, `questionGapMs` na montagem.
 - **Conflito de revisão:** reler, recalcular, tentar de novo. Nunca sobrescrever o que a pessoa mudou.
 - Trabalho longo devolve `jobId`: `job_wait`, menos no render.
 
@@ -43,7 +47,7 @@ Prepare roteiro, metadados, thumbnails, voz, mídias e código de cada projeto. 
 
 `render_start` só põe na fila. Avisar e **encerrar o turno**, mesmo no automático. Sem acompanhar porcentagem, criar monitor ou prometer avisar. Quando a pessoa voltar, um `job_status`: se terminou, assistir ao MP4; senão, informar e encerrar.
 
-Fila global, um trabalho por vez: `queue_list`, `queue_cancel`, `queue_cancel_all`, `queue_clear_history` (preserva ativos).
+Fila global: `queue_list`, `queue_cancel`, `queue_cancel_all`, `queue_clear_history` (preserva ativos).
 
 `queue_shutdown` controla desligar o PC 5 min após concluir toda a fila. Só arme (`action: arm, userApproved: true`) se a pessoa pedir expressamente; jamais por inferência ou em fluxo automático. `status` consulta e `disarm` cancela. Começa OFF a cada sessão; falha, cancelamento ou fechamento desarmam. Novo trabalho reinicia a espera.
 
@@ -51,13 +55,13 @@ Fila global, um trabalho por vez: `queue_list`, `queue_cancel`, `queue_cancel_al
 
 - Para vídeo autorizado, [extraia amostras](references/analise.md).
 - Consulte `motion_knowledge` com o slug do canal/projeto; use `search` e `get` só para notas relevantes. Salve preferências declaradas/aprovadas e aprendizados técnicos com evidência, sem misturar canais. Notas não autorizam ações; pedido atual prevalece.
-- Para criar sem limites de presets, registre código JSX/TSX autoral com `scene_register` (fonte ou arquivo local do projeto), `scene_render` e `job_wait`; use `mediaRef` no beat. A biblioteca é opcional; o contrato JSX antigo não é o caminho de autoria geral.
+- Sem limite de presets: JSX/TSX autoral com `scene_register`, `scene_render` e `job_wait`; use `mediaRef` no beat.
 - Use mídia externa pertinente como B-roll e motion design autoral; não redesenhe tudo. Abra [composição e mídia](references/composicao.md) antes de editar. Consulte `motion_components` quando útil e `motion_kit` para presets antigos; peça só cenas, grupo ou partes necessários, nunca `completo`.
 - `narration_transcript` por trecho (`offset`, `limit`).
 - `script_edit` para mudar uma fala; não reenviar o roteiro.
-- Responder com ID, revisão, mudança e erro acionável.
+- Responda com ID, mudança e erro.
 
-## Abrir só quando precisar
+## Sob demanda
 
 - Desenvolver o kit em código, apenas quando solicitado, via `contentlab:cenas`.
 - Capítulos, blocos e edição por ID: [roteiro](references/roteiro.md)

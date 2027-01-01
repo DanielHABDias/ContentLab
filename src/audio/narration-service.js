@@ -146,7 +146,7 @@ export async function renderParts(ffmpeg, parts, output, { filters = [], limitSe
   const inputs = files.flatMap(file => ['-i', file]);
   const chains = parts.map((part, index) => {
     const trim = part.end > 0 ? `atrim=start=${round(part.start || 0)}:end=${round(part.end)},` : part.start > 0 ? `atrim=start=${round(part.start)},` : '';
-    return `[${files.indexOf(part.file)}:a]${trim}asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=mono[p${index}]`;
+    return `[${files.indexOf(part.file)}:a]${trim}asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=mono${part.speed && part.speed !== 1 ? `,atempo=${part.speed}` : ''}${part.gapAfter > 0 ? `,apad=pad_dur=${part.gapAfter}` : ''}[p${index}]`;
   });
   const joined = `${parts.map((_, index) => `[p${index}]`).join('')}concat=n=${parts.length}:v=0:a=1[joined]`;
   const tail = filters.length ? `;[joined]${filters.join(',')}[out]` : ';[joined]anull[out]';

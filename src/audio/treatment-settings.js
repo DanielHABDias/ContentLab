@@ -21,5 +21,13 @@ export function normalizeTreatment(input = {}) {
   if (!Object.hasOwn(PAUSE_STYLES, pauseStyle)) throw Error('Escolha um ritmo de cortes válido.');
   const volumePercent = Number(input.volumePercent ?? 100);
   if (!(volumePercent >= 10 && volumePercent <= 200)) throw Error('Volume deve ficar entre 10% e 200%.');
-  return { pauseStyle, volumePercent };
+  // Ritmo e respiro entre takes (só gravados quando pedidos, para não mudar montagens antigas).
+  const extra = {};
+  for (const [key, min, max, message] of [['speed', .85, 1.2, 'Ritmo deve ficar entre 0,85× e 1,2×'], ['gapMs', 0, 2000, 'Respiro entre falas deve ficar entre 0 e 2000 ms'], ['questionGapMs', 0, 2000, 'Respiro depois de pergunta deve ficar entre 0 e 2000 ms']]) {
+    if (input[key] === undefined || input[key] === null) continue;
+    const value = Number(input[key]);
+    if (!(value >= min && value <= max)) throw Error(message);
+    extra[key] = value;
+  }
+  return { pauseStyle, volumePercent, ...extra };
 }

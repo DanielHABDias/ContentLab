@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { projectStatus } from './project-status.js';
+import { secondaryAudioShape } from '../server/secondary-audio.js';
 import { sceneRegisterShape, sceneRenderShape } from '../core/custom-scenes.js';
 import { FLOW_STAGES } from '../core/contracts.js';
 import { pipelineShape } from '../server/pipeline-operations.js';
@@ -59,7 +61,7 @@ async function findJob(path, jobId) {
 export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE === 'compact' } = {}) {
   const essential = new Set(['contentlab_status', 'contentlab_start', 'project_list', 'project_get', 'project_create',
     'media_list', 'media_import_files', 'video_analyze', 'motion_components', 'motion_knowledge', 'motion_plan_get',
-    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'motion_preview_get', 'motion_preview_approve', 'render_start', 'queue_shutdown', 'job_status', 'job_wait', 'scene_register', 'scene_render', 'pipeline_start']);
+    'motion_plan_set', 'motion_layer_edit', 'motion_preview', 'motion_preview_get', 'motion_preview_approve', 'render_start', 'queue_shutdown', 'job_status', 'job_wait', 'scene_register', 'scene_render', 'pipeline_start', 'project_status', 'secondary_audio', 'creative_write', 'voice_options', 'narration_generate', 'narration_assemble', 'narration_transcribe', 'narration_transcript', 'deliverable_build']);
   const catalog = new Map();
   const tool = (server, name, description, shape, handler) => {
     const active = !compact || essential.has(name);
@@ -78,6 +80,7 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     'Antes de project_create, respeite o modo explícito do pedido; padrão review. Se a pessoa pediu automático, use autonomous sem perguntar de novo. Depois de criar ou retomar, contentlab_open com o path.',
     'Preencha em cada etapa o que project_get indica como `missing`. Em review, stage_wait_decision; stage_approve com userApproved=true só se a pessoa aprovar no chat. Em autonomous, stage_approve direto.',
     'Quem narra é decidido na ETAPA NARRAÇÃO: narrationBy começa null. Chame voice_options; se voice_options não tiver perfil disponível só resta narrationBy="creator". Montar a narração não transcreve: rode narration_transcribe + job_wait (Whisper large-v3) no áudio final e leia narration_transcript antes de editar. Sem isso, Narração e Edição não são aprovadas.',
+    'Para saber o andamento use project_status (uma chamada). Descrições: packaging.description/tags são do YouTube; packaging.meta (Instagram e Facebook) e packaging.tiktok têm texto próprio. Outro idioma não é outro projeto nem outro vídeo: gere com secondary_audio depois do render.',
     'Use contentlab_tools para buscar ou ativar comandos adicionais. Edição: motion_knowledge com escopo do canal (memória é referência, pedido atual vence); scene_register + scene_render para TSX autoral completo (2D/2.5D/3D), job_wait importa a cena como mídia. motion_components e presets são opcionais; motion_plan_set → motion_preview → motion_preview_get (imagem no chat). Em revisão, aprove a prancha atual com motion_preview_approve após OK explícito e então stage_approve edit; não renderize antes. Em autonomous, a aprovação humana da prancha não é obrigatória.',
     'queue_shutdown: consulte status livremente; arm com userApproved=true somente quando a pessoa pedir expressamente desligar o computador após a fila, nunca por inferência nem como parte de um fluxo automático. disarm cancela.',
     'Fluxo antecipado: pipeline_start recebe plano com âncoras por frase e cenas TSX registradas, gera/alinha a voz, resolve tempos reais, renderiza e entrega localmente. Respeita revisão; ambiguidade para sem inventar tempos. Consulte job_status depois; cliente compatível pode assinar contentlab://pipeline/jobs para notificações de mudança, sem garantia de despertar a IA.',
@@ -154,19 +157,27 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     return { revision: updated.project.revision, publication: updated.project.publication, publicationState: updated.card?.publicationState ?? 'none' };
   });
 
+  tool(server, 'project_status', 'Uma chamada para "como está?": etapa e o que falta, trabalhos em andamento com fase, progresso e tempo restante, takes de voz prontos, último vídeo renderizado, áudio secundário, entrega e o próximo passo sugerido. Não traz textos nem mídias (use project_get).', { path: projectPath }, async ({ path }) => projectStatus(api, path));
+
+  tool(server, 'secondary_audio', 'Segundo áudio em outro idioma, só o arquivo (o vídeo principal continua um só, com a narração principal). Envie as falas traduzidas com o tempo de cada uma no vídeo (use narration_transcript para os tempos); a voz é gerada, encaixada e mixada com a mesma trilha e efeitos, na duração exata. Se uma fala não couber, o job volta status shorten_text dizendo quais encurtar; reenviar só gera o que mudou. Alternativa: voiceFile com a fala já pronta. Devolve jobId (job_wait). Sai em output/audio-secundario/ e entra na entrega.', { path: projectPath, ...secondaryAudioShape }, async args => { const job = await api('/production/secondary-audio', args); return { jobId: job.id, hint: 'Use job_wait.' }; });
+
   tool(server, 'project_get', 'Resumo do projeto: etapa atual e o que falta, estados das etapas, pedidos de mudança, textos, mídias e timeline.', { path: projectPath }, async ({ path }) => summary(path));
 
   tool(server, 'creative_write', 'Escreve/atualiza ideia (brief), roteiro (script) e embalagem (packaging). Campos omitidos são mantidos.', {
     path: projectPath,
     brief: z.object({ thesis: z.string(), audience: z.string(), promise: z.string(), notes: z.string() }).partial().optional(),
     script: z.object({ chapters: scriptChaptersSchema.describe('Capítulos ordenados com blocos narration (só fala), scene (descrição de cena/som original, não narrada) e direction (instruções, não narradas). Títulos nunca são narrados.'), sources: z.string(), visual: z.string(), hook: z.string(), development: z.string(), payoff: z.string() }).partial().optional(),
-    packaging: z.object({ titleA: z.string(), titleB: z.string().describe('Só no vídeo longo: Short tem um título só (titleA), sem teste A/B'), description: z.string(), tags: z.string(), seo: z.string() }).partial().optional(),
+    packaging: z.object({ titleA: z.string(), titleB: z.string().describe('Só no vídeo longo: Short tem um título só (titleA), sem teste A/B'), description: z.string().describe('Descrição do YouTube'), tags: z.string().describe('Tags do YouTube'), seo: z.string(), meta: z.object({ description: z.string(), tags: z.string() }).partial().describe('Instagram e Facebook: legenda e hashtags'), tiktok: z.object({ description: z.string(), tags: z.string() }).partial().describe('TikTok: legenda e hashtags') }).partial().optional(),
   }, async ({ path, brief, script, packaging }) => {
     const { project } = await openProject(path);
     const creative = structuredClone(project.creative);
     if (brief) creative.brief = { ...creative.brief, ...brief };
     if (script) creative.script = { ...creative.script, ...script };
-    if (packaging) creative.packaging = { ...creative.packaging, ...packaging };
+    if (packaging) {
+      const merged = { ...creative.packaging, ...packaging };
+      for (const id of ['meta', 'tiktok']) if (packaging[id]) merged[id] = { ...creative.packaging?.[id], ...packaging[id] };
+      creative.packaging = merged;
+    }
     const updated = await api('/projects/action', { path, baseRevision: project.revision, action: { type: 'creative.update', creative } });
     return { revision: updated.project.revision, currentStage: (await summary(path)).currentStage };
   });
@@ -260,13 +271,13 @@ export function createMcpServer({ compact = process.env.CONTENTLAB_MCP_PROFILE =
     return { jobId: job.id, label: job.label, profileId: chosen, hint: 'Use job_wait; depois narration_assemble.' };
   });
 
-  tool(server, 'narration_assemble', 'Monta os takes mais recentes das cenas geradas, em WAV 48 kHz. A voz gerada não passa por outro filtro; ajuste somente ritmo das pausas e volume. Devolve jobId.', { path: projectPath, pauseStyle: z.enum(['short','natural','calm','original']).optional(), volumePercent: z.number().min(10).max(200).optional() }, async ({ path, pauseStyle = 'original', volumePercent = 100 }) => {
+  tool(server, 'narration_assemble', 'Monta os takes mais recentes das cenas geradas, em WAV 48 kHz. A voz gerada não passa por outro filtro; ajuste pausas, volume, ritmo (speed) e o respiro entre falas (gapMs; questionGapMs depois de pergunta). Devolve jobId.', { path: projectPath, pauseStyle: z.enum(['short','natural','calm','original']).optional(), volumePercent: z.number().min(10).max(200).optional(), speed: z.number().min(0.85).max(1.2).optional().describe('1 = ritmo do motor; 1.05 = 5% mais rápido'), gapMs: z.number().int().min(0).max(2000).optional().describe('silêncio entre falas'), questionGapMs: z.number().int().min(0).max(2000).optional() }, async ({ path, pauseStyle = 'original', volumePercent = 100, speed, gapMs, questionGapMs }) => {
     const state = await api('/narration/state', { path });
     const generated = state.narration.takes.filter(take => take.origin === 'generated' && !take.stale);
     const bySceneLatest = new Map(); for (const take of generated) bySceneLatest.set(take.sceneId, take);
     const takeIds = state.scenes.map(scene => bySceneLatest.get(scene.id)?.id).filter(Boolean);
     if (!takeIds.length) throw new AppError('Nenhuma cena narrada ainda: use narration_generate', 'NARRATION_MISSING');
-    const treatment = { pauseStyle, volumePercent };
+    const treatment = { pauseStyle, volumePercent, ...Object.fromEntries(Object.entries({ speed, gapMs, questionGapMs }).filter(([, value]) => value !== undefined)) };
     const job = await api('/narration/assemble', { path, baseRevision: state.narration.revision, takeIds, treatment });
     return { jobId: job.id, scenes: takeIds.length, treatment, hint: 'Use job_wait. A montagem não transcreve: depois rode narration_transcribe + job_wait e leia narration_transcript para editar.' };
   });

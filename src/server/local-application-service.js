@@ -581,6 +581,7 @@ export class LocalApplicationService {
   productionMotionPreviewApprove(input) { return this.productionOps.motionPreviewApprove(input); }
   productionScenePreview(input) { return this.productionOps.scenePreview(input); }
   productionOutputs(input) { return this.productionOps.outputs(input); }
+  productionSecondaryAudio(input) { return this.productionOps.secondaryAudio(input); }
   productionOutputFile(input) { return this.productionOps.outputFile(input); }
   productionRevealOutput(input) { return this.productionOps.revealOutput(input); }
   voicePlan() { return this.narrationOps.voicePlan(); }

@@ -11,6 +11,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { readProjectDirectory } from './project-registry.js';
 import { publicationState } from '../core/publication.js';
+import { listSecondaryAudio, startSecondaryAudio } from './secondary-audio.js';
+import { PLATFORMS, platformCopy } from '../core/platforms.js';
 import { NarrationStore, scenesFromScript } from '../audio/narration-service.js';
 import { TranscriptStore, validWordTimings, hasRunawayRepetition } from '../media/transcript-store.js';
 import { alignWindows, impact, planMotion } from './motion-planner.js';
@@ -352,14 +354,14 @@ export class ProductionOperations {
     const board = await this.motionBoard?.status(directory);
     const authoredBoard = await this.motionBoard?.status(directory, null, 'authored');
     const previews = board ? board.current ? board.frames.map(frame => ({ name: path.relative(root, frame.file), second: frame.seconds, number: frame.number, beatId: frame.beatId, modifiedAt: board.createdAt })) : [] : legacyPreviews;
-    return { previews, board, authoredBoard, scenePreviews: manifest, renders: await files(root, /\.mp4$/i), thumbnails: await files(path.join(root, 'thumbnails'), /\.(png|jpe?g)$/i), delivery: existsSync(path.join(root, 'entrega')) };
+    return { previews, board, authoredBoard, scenePreviews: manifest, renders: await files(root, /\.mp4$/i), thumbnails: await files(path.join(root, 'thumbnails'), /\.(png|jpe?g)$/i), delivery: existsSync(path.join(root, 'entrega')), secondaryAudio: (await listSecondaryAudio(directory, await readProjectDirectory(directory).catch(() => null))).map(({ file, ...item }) => item) };
   }
 
   /** Arquivo de output/ para ver no app (só imagem e vídeo, sem sair da pasta). */
   async outputFile({ path: directory, name }) {
     const root = path.join(path.resolve(directory), 'output');
     const file = path.resolve(root, String(name || ''));
-    const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.mp4': 'video/mp4' };
+    const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.mp4': 'video/mp4', '.wav': 'audio/wav' };
     if (!file.startsWith(root + path.sep) || !types[path.extname(file).toLowerCase()]) throw Object.assign(new Error('Arquivo fora da pasta de saída do projeto'), { code: 'FORBIDDEN_PATH' });
     const info = await stat(file).catch(() => null);
     if (!info?.isFile()) throw Object.assign(new Error('Arquivo não encontrado'), { code: 'NOT_FOUND' });
@@ -703,21 +705,34 @@ export class ProductionOperations {
     const { chapters } = project.type === 'long' ? await this.chapters({ path: directory }) : { chapters: [] };
     const chapterText = chapters.length >= 3 ? `\n## Capítulos\n\n${chapters.map(item => `${item.stamp} ${item.title}`).join('\n')}\n` : '';
     const titles = project.type === 'short' ? `- Título: ${packaging.titleA}` : `- Título A: ${packaging.titleA}\n- Título B: ${packaging.titleB}`;
-    await writeFile(path.join(target, 'embalagem.md'), `# Embalagem\n\n${titles}\n\n## Descrição\n\n${packaging.description}\n${chapterText}\n## Tags\n\n${packaging.tags}\n\n## SEO\n\n${packaging.seo}\n`);
+    const sections = PLATFORMS.map(platform => {
+      const copy = platformCopy(packaging, platform.id);
+      return `## ${platform.label}\n\n${copy.description}\n${platform.id === 'youtube' ? chapterText.replace('## Capítulos', '### Capítulos') : ''}\n### Tags\n\n${copy.tags}\n`;
+    }).join('\n');
+    await writeFile(path.join(target, 'embalagem.md'), `# Embalagem\n\n${titles}\n\n${sections}\n## SEO\n\n${packaging.seo}\n`);
     const files = ['roteiro.md', 'embalagem.md'];
+    // Um texto pronto para colar por plataforma.
+    for (const platform of PLATFORMS) {
+      const copy = platformCopy(packaging, platform.id); const name = `descricao-${platform.id}.txt`;
+      if (!copy.description.trim()) { await rm(path.join(target, name), { force: true }); continue; }
+      const extra = platform.id === 'youtube' ? chapterText.replace('## Capítulos\n\n', '') : copy.tags.trim() ? `\n${copy.tags}\n` : '';
+      await writeFile(path.join(target, name), `${copy.description}\n${extra}`); files.push(name);
+    }
+    const secondary = await listSecondaryAudio(directory, project);
+    for (const language of ['en', 'pt']) await rm(path.join(target, `audio-${language}.wav`), { force: true });
+    for (const track of secondary.filter(item => !item.outdated)) { const name = `audio-${track.language}.wav`; await copyFile(track.file, path.join(target, name)); files.push(name); }
     for (const label of packagingVariants(project)) {
       const media = project.media.find(item => item.id === packaging[`thumbnail${label}`]);
       const source = media && await this.app.resolveMediaPath(media);
       if (source) { const name = `thumbnail-${label}${path.extname(source) || '.png'}`; await copyFile(source, path.join(target, name)); files.push(name); }
     }
-    const renderState = await this.app.listRenderJobs({ path: directory });
-    const renders = [...renderState.jobs, ...(renderState.latestCompleted ? [renderState.latestCompleted] : [])].filter(job => job.state === 'completed' && job.output && existsSync(job.output));
-    const latest = renders.sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt)))[0];
+    const latest = await this.#latestRender(directory);
     if (latest) { const name = `video${path.extname(latest.output)}`; const destination = path.join(target, name); await rm(destination, { force: true }); await link(latest.output, destination).catch(() => copyFile(latest.output, destination)); files.push(name); }
     const session = await new NarrationStore(directory).read().catch(() => ({}));
     const narration = session.assembled?.mediaId && project.media.find(item => item.id === session.assembled.mediaId);
     const byWord = Boolean(narration && (await this.#narrationWords(directory, narration)).length);
     const checks = this.#checks(project, latest && await this.#probe(latest.output), latest, files, chapters, byWord);
+    for (const track of secondary) checks.push({ id: `audio-${track.language}`, label: `Áudio secundário ${track.language.toUpperCase()}`, ok: !track.outdated, detail: track.outdated ? 'o vídeo mudou depois dele: gere de novo com secondary_audio' : `${track.durationSeconds} s` });
     await writeFile(path.join(target, 'verificacao.md'), `# Verificação da entrega\n\n${checks.map(item => `- [${item.ok ? 'x' : ' '}] **${item.label}${item.advisory ? ' (decisão sua)' : ''}:** ${item.detail}`).join('\n')}\n\nA publicação é manual: o Content Lab não envia nada para redes sociais. Assista ao vídeo inteiro antes de publicar.\n`);
     files.push('verificacao.md');
     return { directory: target, files, video: latest?.output || null, chapters, checks, complete: checks.every(item => item.ok || item.advisory) };
@@ -742,6 +757,32 @@ export class ProductionOperations {
     const words = narration ? await this.#narrationWords(directory, narration) : [];
     const music = project.motion?.music ? musicFor(project) : null;
     return { narration: voice.source ? (await this.app.resolveMediaPath(voice.source)) || voice.source.uri : null, narrationSeconds: narration?.metadata?.durationSeconds || 0, words, voiceMediaId: voice.voiceMediaId, music: music ? (await this.app.resolveMediaPath(music)) || music.uri : null };
+  }
+
+  /** Segundo áudio (outro idioma), só arquivo, com a duração do vídeo principal. Devolve um job. */
+  async secondaryAudio({ path: directory, ...input }) {
+    await this.app.ready();
+    const renderer = new MotionRenderer(path.join(this.app.dataDirectory, 'render'), { ffmpeg: this.ffmpeg });
+    const ffprobe = this.app.media?.ffprobe || 'ffprobe';
+    return startSecondaryAudio({
+      jobs: this.app.mediaOps.jobs, activities: this.app.activities, directory, input, tools: { ffmpeg: this.ffmpeg, ffprobe }, loudness: -14,
+      // Duração do vídeo já renderizado; sem render, a do plano.
+      duration: async project => {
+        const latest = await this.#latestRender(directory);
+        const probed = latest && await this.#probe(latest.output);
+        if (probed?.duration) return probed.duration;
+        const inputs = await this.motionInputs(directory, project);
+        return Math.max(...project.motion.beats.map(beat => beat.at + beat.duration), inputs.narrationSeconds || 0);
+      },
+      synthesize: options => this.app.narrationOps.synthesizeLines(options),
+      renderBed: async (project, options) => { project.motionInputs = await this.motionInputs(directory, project); return renderer.audioBed(project, options); },
+    });
+  }
+
+  async #latestRender(directory) {
+    const state = await this.app.listRenderJobs({ path: directory });
+    return [...state.jobs, ...(state.latestCompleted ? [state.latestCompleted] : [])].filter(job => job.state === 'completed' && job.output && existsSync(job.output))
+      .sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt)))[0];
   }
 
   /** Catálogo do kit para o agente: cenas, props, humores, pacote de personagem e SFX. */

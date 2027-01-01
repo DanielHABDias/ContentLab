@@ -76,6 +76,11 @@ export class MotionRenderer {
     return this.render(project, { stills: { seconds, directory }, scale, output: null, signal });
   }
 
+  /** WAV da composição sem a narração principal: base do áudio secundário (outro idioma). */
+  async audioBed(project, { output, words, signal, onProgress }) {
+    return this.render(project, { output: null, signal, onProgress, scale: 0.5, bed: { output, words } });
+  }
+
   /** Clipes de revisão da composição, sem recortar/recriar o plano nem normalizar cada trecho. */
   async sceneClips(project, { scenes, directory, signal, onScene, reuse, scale = 0.5 }) {
     return this.render(project, { output: null, signal, scale, sceneClips: { scenes, directory, onScene, reuse } });
@@ -151,11 +156,11 @@ export class MotionRenderer {
     return assets;
   }
 
-  async render(project, { output, signal, onProgress = () => {}, scale = 1, stills = null, sceneClips = null, cacheOwner = null }) {
+  async render(project, { output, signal, onProgress = () => {}, scale = 1, stills = null, sceneClips = null, bed = null, cacheOwner = null }) {
     const plan = await compilePlan(project.motion); const inputs = project.motionInputs || {};
     const [width, height] = SIZES[project.aspectRatio] || SIZES['16:9'];
     const fps = project.timeline?.fps || 30;
-    const diagnostics = !stills && !sceneClips ? createMotionDiagnostics() : null;
+    const diagnostics = !stills && !sceneClips && !bed ? createMotionDiagnostics() : null;
     let diagnosticStatus = 'failed';
     diagnostics?.phase('staging');
     let work;
@@ -172,7 +177,7 @@ export class MotionRenderer {
       for (const name of used) await place(path.join(KIT_ASSETS, 'sfx', `${name}.wav`), path.join(publicDir, 'sfx', `${name}.wav`));
       const assets = await this.#stageMedia(project, mediaRefs(plan), publicDir);
       let narration = null; let music = null;
-      if (plan.narration !== false && inputs.narration) {
+      if (!bed && plan.narration !== false && inputs.narration) {
         const extension = path.extname(inputs.narration);
         const filename = inputs.voiceMediaId ? `narracao-${inputs.voiceMediaId}${extension}` : `narracao${extension}`;
         await place(inputs.narration, path.join(publicDir, 'media', filename)); narration = `public:media/${filename}`;
@@ -185,6 +190,8 @@ export class MotionRenderer {
       if (plan.beats.some(beat => beat.scene === 'telafinal')) await place(path.join(KIT_ASSETS, 'backgrounds/comic-page.png'), path.join(publicDir, 'assets/kit/backgrounds/comic-page.png'));
       const end = Math.max(...plan.beats.map(beat => beat.at + beat.duration), (inputs.narrationSeconds || 0) + pauseTotal(plan.pausas));
       const props = { plan: { fps, width: even(width * scale), height: even(height * scale), duration: end, beats: plan.beats, captions: plan.captions, musicVolume: plan.music?.volume, duck: plan.music?.duck, musicPause: plan.music?.pausa, musicFade: plan.music?.fade, musicStart: plan.music?.inicio, musicRamp: plan.music?.rampa, musicParts: plan.music?.trechos || [], pausas: plan.pausas || [], voiceVolume: plan.voz?.volume, ...(plan.textura ? { textura: plan.textura } : {}) }, assets, narration, music, personagem, words: plan.narration !== false ? inputs.words || [] : [] };
+      // Cama de áudio (sem a voz principal): as janelas da outra fala entram como "palavras" só para a trilha abaixar sob elas.
+      if (bed) { props.narration = null; props.words = bed.words; props.plan = { ...props.plan, captions: false, pausas: [] }; }
       const scaled = scale === 1 ? props : { ...props, plan: { ...props.plan, width, height } };
 
       diagnostics?.phase('bundle');
@@ -193,9 +200,16 @@ export class MotionRenderer {
       const serveUrl = await bundle({ entryPoint: KIT_ENTRY, outDir: path.join(work, 'bundle'), publicDir, enableCaching: true, onProgress: () => {} });
       const inputProps = scaled;
       const chromiumOptions = chromium(plan);
-      const browserExecutable = stills ? process.env.CONTENTLAB_BROWSER_EXECUTABLE || undefined : undefined;
+      const browserExecutable = stills || bed ? process.env.CONTENTLAB_BROWSER_EXECUTABLE || undefined : undefined;
       diagnostics?.phase('selectComposition');
       const composition = await selectComposition({ serveUrl, id: 'KitMotion', inputProps, chromiumOptions, browserExecutable, logLevel: 'error' });
+      if (bed) {
+        onProgress({ phase: 'Mixando trilha e efeitos', progress: 0.5 });
+        const { cancelSignal, cancel: stop } = makeCancelSignal(); signal?.addEventListener('abort', stop, { once: true });
+        try { await renderIncrementalWav(renderMedia, { serveUrl, composition, inputProps, scale, chromiumOptions, browserExecutable, ...renderResources(), logLevel: 'error', cancelSignal }, bed.output); }
+        finally { signal?.removeEventListener('abort', stop); }
+        return { status: 'completed', output: bed.output };
+      }
       if (stills) {
         const { renderStill } = await import('@remotion/renderer'); await mkdir(stills.directory, { recursive: true }); const files = [];
         for (const [index, second] of stills.seconds.entries()) { signal?.throwIfAborted(); const file = path.join(stills.directory, `still-${index}.png`); await renderStill({ serveUrl, composition, frame: Math.min(composition.durationInFrames - 1, Math.max(0, Math.round(second * fps))), output: file, inputProps, scale, chromiumOptions, browserExecutable, logLevel: 'error' }); files.push(file); }
