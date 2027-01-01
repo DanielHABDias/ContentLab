@@ -45,11 +45,23 @@ async function show(url) {
   const data = path.join(dataDirectory, 'webview');
   await mkdir(data, { recursive: true });
   const webContext = app.createWebContext({ dataDirectory: data });
+  let reported = false;
+  const ready = () => {
+    if (reported || !process.connected) return;
+    reported = true;
+    process.send({ ready: true });
+  };
   function createWindow(target, main) {
     const win = app.createBrowserWindow({ title: 'Content Lab', width: 1200, height: 800 });
     const view = win.createWebview({
       webContext, enableDevtools: false, enableDragRegionHelpers: false,
-      navigationHandler: link => { trace('navegação', link, local(link)); return local(link); },
+      navigationHandler: link => {
+        trace('navegação', link, local(link));
+        // No Windows o loop do Node pode ficar parado no bombeamento nativo até chegar outra mensagem da janela:
+        // page-load e timers não saem. Avisa aqui, ainda dentro da chamada nativa.
+        if (process.platform === 'win32' && main && local(link)) ready();
+        return local(link);
+      },
       newWindowHandler: ({ url: link }) => {
         if (local(link)) setImmediate(() => createWindow(link, false));
         else if (/^https?:\/\//i.test(link)) {
@@ -69,7 +81,7 @@ async function show(url) {
       view.on('page-load-started', event => trace('início', event.url));
       view.on('page-load-finished', event => {
         trace('fim', event.url);
-        if (local(event.url) && process.connected) process.send({ ready: true });
+        if (local(event.url)) ready();
       });
       win.on('close', () => app.exit());
     }
@@ -77,9 +89,7 @@ async function show(url) {
     trace('loadUrl', target);
   }
   createWindow(url, true);
-  // No Windows a integração "auto" da biblioteca às vezes para o loop do Node depois de a página abrir:
-  // eventos, timers e a resposta ao lançador não saem. O bombeamento por timer mantém o loop vivo.
-  app.run(process.platform === 'win32' ? { eventLoop: 'timer' } : undefined);
+  app.run();
   trace('run');
 }
 
